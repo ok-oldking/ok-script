@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from ok.util.handler import Handler, ExitEvent
 from ok.util.logger import Logger
 from ok.util.file import get_path_relative_to_exe
-from ok.core.ui_config import resolve_ui_config, resolve_window_size
+from ok.core.ui_config import resolve_gui_icon, resolve_ui_config, resolve_window_size
 os.environ["PYTHONIOENCODING"] = "utf-8"
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         ImageCaptureMethod,
         NemuIpcCaptureMethod,
         WindowsGraphicsCaptureMethod,
+        WindowsGraphicsCaptureHDRMethod,
     )
     from ok.device.interaction import (
         BaseInteraction,
@@ -66,7 +67,6 @@ if TYPE_CHECKING:
         WaitFailedException,
     )
     from ok.task.task import BaseTask, FindFeature, OCR, TriggerTask
-    from ok.task.web import WebCustomTab, WebTabConfig, task_tab_action, task_tab_query
     from ok.util.Analytics import Analytics
     from ok.util.GlobalConfig import (GlobalConfig, register_app_launcher_options,
                                       register_basic_options, register_notification_options)
@@ -125,6 +125,7 @@ _LAZY_IMPORTS = {
     'BrowserCaptureMethod': ('ok.device.capture', 'BrowserCaptureMethod'),
     'ADBCaptureMethod': ('ok.device.capture', 'ADBCaptureMethod'),
     'WindowsGraphicsCaptureMethod': ('ok.device.capture', 'WindowsGraphicsCaptureMethod'),
+    'WindowsGraphicsCaptureHDRMethod': ('ok.device.capture', 'WindowsGraphicsCaptureHDRMethod'),
     'BitBltCaptureMethod': ('ok.device.capture', 'BitBltCaptureMethod'),
     'NemuIpcCaptureMethod': ('ok.device.capture', 'NemuIpcCaptureMethod'),
     'DesktopDuplicationCaptureMethod': ('ok.device.capture', 'DesktopDuplicationCaptureMethod'),
@@ -132,10 +133,6 @@ _LAZY_IMPORTS = {
     'DiagnosisTask': ('ok.task.DiagnosisTask', 'DiagnosisTask'),
     'BaseTask': ('ok.task.task', 'BaseTask'),
     'TriggerTask': ('ok.task.task', 'TriggerTask'),
-    'WebTabConfig': ('ok.task.web', 'WebTabConfig'),
-    'WebCustomTab': ('ok.task.web', 'WebCustomTab'),
-    'task_tab_action': ('ok.task.web', 'task_tab_action'),
-    'task_tab_query': ('ok.task.web', 'task_tab_query'),
     'FindFeature': ('ok.task.task', 'FindFeature'),
     'OCR': ('ok.task.task', 'OCR'),
     'Feature': ('ok.feature.Feature', 'Feature'),
@@ -161,7 +158,6 @@ _LAZY_IMPORTS = {
     'calculate_color_percentage': ('ok.util.color', 'calculate_color_percentage'),
     'get_mask_in_color_range': ('ok.util.color', 'get_mask_in_color_range'),
     'is_pure_black': ('ok.util.color', 'is_pure_black'),
-    'run_web': ('ok.ui.web.server', 'run_web'),
 }
 
 __all__ = [
@@ -221,7 +217,7 @@ _OK_CONFIG_DEFAULTS = {
 
 
 def _create_ok_config(config):
-    """Load UI state once for both the Qt and headless/web facades."""
+    """Load UI state once for both the Qt and headless facades."""
     from ok.util.config import Config
 
     defaults = dict(_OK_CONFIG_DEFAULTS)
@@ -231,15 +227,35 @@ def _create_ok_config(config):
 
 
 class _OverlayConfigMixin:
+    def _blur_enabled(self):
+        executor = getattr(og, 'executor', None)
+        return (callable(self.config.get('blur_area'))
+                and bool(getattr(executor, 'basic_options', {}).get('Enable Blur', False)))
+
+    def _overlay_needed(self):
+        return self.ok_config.get('use_overlay', False) or self._blur_enabled()
+
     def overlay_state(self):
         return {'boxes': bool(self.ok_config.get('use_overlay', False))}
 
     def initialize_overlay(self):
         """Apply persisted overlay state independently of the active UI."""
-        if self.ok_config.get('use_overlay', False):
+        if self._overlay_needed():
             overlay = self.get_overlay_view()
             if overlay is not None:
-                overlay.set_boxes_enabled(True)
+                overlay.set_boxes_enabled(self.ok_config.get('use_overlay', False))
+
+    def _on_blur_patches(self, patches):
+        # A live setting change can enable blur without a new window geometry event.
+        # The new overlay does not receive the signal currently being dispatched.
+        if self._blur_enabled() and self.overlay_window is None:
+            overlay = self.get_overlay_view()
+            if overlay is not None:
+                overlay.update_blur_patches(patches)
+
+    def _on_clear_blur_patches(self):
+        if not self._overlay_needed() and self.overlay_window is not None:
+            self._close_overlay(wait=False)
 
     def _close_overlay(self, wait=True):
         overlay = self.overlay_window
@@ -269,7 +285,7 @@ class _OverlayConfigMixin:
         overlay = self.overlay_window
         if name == 'boxes' and value:
             overlay = self.get_overlay_view()
-        elif name == 'boxes' and not value and overlay is not None:
+        elif name == 'boxes' and not value and overlay is not None and not self._blur_enabled():
             self._close_overlay()
             return self.overlay_state()
         if overlay is not None:
@@ -294,6 +310,8 @@ class App(_OverlayConfigMixin):
         self.global_config = task_executor.global_config if task_executor else None
         from ok.ui.qt.util.app import init_app_config
         self.app, self.locale = init_app_config()
+        from ok.ui.qt.common.config import cfg as ui_config
+        ui_config.language_changed.connect(self._on_language_changed)
         install_qt_event_dispatcher()
         self.app.aboutToQuit.connect(self._close_device_manager)
         if task_executor is not None:
@@ -301,6 +319,8 @@ class App(_OverlayConfigMixin):
             task_executor.load_tr()
         self.ok_config = _create_ok_config(config)
         communicate.quit.connect(self.quit)
+        communicate.blur_overlay.connect(self._on_blur_patches)
+        communicate.clear_blur_overlay.connect(self._on_clear_blur_patches)
 
         self.about = self.config.get('about')
         self.title = self.config.get('gui_title')
@@ -315,7 +335,7 @@ class App(_OverlayConfigMixin):
         self.overlay_window = None
         self.main_window = None
         self.exit_event = exit_event
-        self.icon = QIcon(get_path_relative_to_exe(config.get('gui_icon')) or ":/icon/icon.ico")
+        self.icon = QIcon(get_path_relative_to_exe(resolve_gui_icon(config)))
 
         from ok.core.start_controller import StartController
         self.start_controller = StartController(self.config, exit_event)
@@ -341,6 +361,9 @@ class App(_OverlayConfigMixin):
         logger.debug('init app end')
 
     def quit(self):
+        from ok.core.events import communicate
+        communicate.blur_overlay.disconnect(self._on_blur_patches)
+        communicate.clear_blur_overlay.disconnect(self._on_clear_blur_patches)
         self.exit_event.set()
         self._close_overlay(wait=False)
         self._close_device_manager()
@@ -412,10 +435,8 @@ class App(_OverlayConfigMixin):
         self.show_message_window(title, content)
 
     def update_overlay(self, visible, x, y, window_width, window_height, width, height, scaling):
-        if not self.ok_config.get('use_overlay', False):
-            # Treat the setting as an absolute lifecycle gate. In particular,
-            # a configured blur callback must not resurrect a disabled native
-            # window (and its input/expiry workers).
+        if not self._overlay_needed():
+            # Keep the native window only while debug boxes or UID blur need it.
             if self.overlay_window is not None:
                 self._close_overlay(wait=False)
             return
@@ -427,7 +448,7 @@ class App(_OverlayConfigMixin):
 
     def get_overlay_view(self):
         """Return the overlay widget exposed to tasks, custom tabs, and my_app."""
-        if not self.ok_config.get('use_overlay', False):
+        if not self._overlay_needed():
             return None
         if self.overlay_window is None:
             from ok.core.events import communicate
@@ -442,6 +463,44 @@ class App(_OverlayConfigMixin):
         self.do_show_main()
 
     def do_show_main(self):
+        self._create_main_window()
+        self.main_window.show()
+        self.main_window.bring_to_front()
+
+        logger.debug(f'show_main_window end')
+
+    def _on_language_changed(self):
+        # The signal comes from a widget in the window being replaced; rebuild once it returns.
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, self._apply_language)
+
+    def _apply_language(self):
+        from ok.ui.qt.util.app import install_translator
+        self.locale = install_translator(self.app)
+        self.po_translation = None
+        if og.executor is not None:
+            og.executor.locale = self.locale
+            og.executor.load_tr()
+        logger.info(f'language changed to {self.locale.name()}')
+
+        old_window = self.main_window
+        if old_window is None:
+            return
+        # Every page translates its text on construction, so build a fresh window.
+        visible = old_window.isVisible()
+        old_window.update_ok_config()
+        old_window.dispose()
+        self._create_main_window()
+        # Startup work in the first showEvent has already run for this process.
+        self.main_window.shown = True
+        self.main_window.switch_to(self.main_window.setting_tab)
+        if visible:
+            self.main_window.show()
+            self.main_window.bring_to_front()
+        old_window.hide()
+        old_window.deleteLater()
+
+    def _create_main_window(self):
         from ok.ui.qt.MainWindow import MainWindow
 
         self.main_window = MainWindow(self, self.config, self.ok_config, self.icon, self.title, self.version,
@@ -462,11 +521,6 @@ class App(_OverlayConfigMixin):
         if og.my_app:
             if hasattr(og.my_app, 'on_show_main_window'):
                 og.my_app.on_show_main_window(self.main_window)
-
-        self.main_window.show()
-        self.main_window.bring_to_front()
-
-        logger.debug(f'show_main_window end')
 
     def exec(self):
         logger.info('app.exec()')
@@ -515,6 +569,8 @@ class HeadlessApp(_OverlayConfigMixin):
         self.to_translate = None
         communicate.quit.connect(self.quit)
         communicate.adb_devices.connect(self.sync_overlay_source)
+        communicate.blur_overlay.connect(self._on_blur_patches)
+        communicate.clear_blur_overlay.connect(self._on_clear_blur_patches)
 
         self.locale = LocaleName(config.get("locale", "en_US"))
         from ok.core.start_controller import StartController
@@ -523,14 +579,9 @@ class HeadlessApp(_OverlayConfigMixin):
         self.notification_manager = None
         if task_executor is not None:
             from ok.notification import NotificationManager
-            ui_config = resolve_ui_config(config)
-            is_web = (config.get('web_runtime')
-                      or (ui_config is not None and ui_config['type'] == 'web'))
-            notification_kwargs = {'system_notifier': None} if is_web else {}
             self.notification_manager = NotificationManager(
                 self.global_config, task_executor, exit_event,
-                app_name=config.get('gui_title'), app_icon=config.get('gui_icon'),
-                **notification_kwargs)
+                app_name=config.get('gui_title'), app_icon=config.get('gui_icon'))
         communicate.notification.connect(self.show_notification)
 
         og.app = self
@@ -562,6 +613,8 @@ class HeadlessApp(_OverlayConfigMixin):
         from ok.core.events import communicate
         communicate.adb_devices.disconnect(self.sync_overlay_source)
         communicate.notification.disconnect(self.show_notification)
+        communicate.blur_overlay.disconnect(self._on_blur_patches)
+        communicate.clear_blur_overlay.disconnect(self._on_clear_blur_patches)
         if self.notification_manager is not None:
             self.notification_manager.stop()
         if self.exit_event:
@@ -581,7 +634,7 @@ class HeadlessApp(_OverlayConfigMixin):
             self.notification_manager.submit(translated_title, translated_message, images)
 
     def get_overlay_view(self):
-        if not self.ok_config.get('use_overlay', False):
+        if not self._overlay_needed():
             return None
         if self.overlay_window is None:
             from ok.core.events import communicate
@@ -636,12 +689,8 @@ class OK:
         import pyappify
         from ok.util.config import Config
 
+        config['gui_icon'] = resolve_gui_icon(config)
         self.config = config
-        ui_config = resolve_ui_config(config)
-        if ui_config is not None and ui_config["type"] == "web":
-            from ok.ui.web.requirements import check_web_requirements
-            check_web_requirements()
-
         check_mutex_fn = _resolve('check_mutex')
         config_logger_fn = _resolve('config_logger')
         global_config_class = _resolve('GlobalConfig')
@@ -652,8 +701,11 @@ class OK:
         default_start_method = _resolve('WINDOWS_START_METHOD_START')
         wgc_available = _resolve('windows_graphics_available')
 
+        self.args = parse_arguments()
+        use_gui = resolve_ui_config(config) is not None and not self.args.get('headless', False)
         if config.get('check_mutex', True):
-            if not check_mutex_fn():
+            acquired = check_mutex_fn(gui=True) if use_gui else check_mutex_fn()
+            if not acquired:
                 raise RuntimeError(
                     'Another application instance is still running and could not be stopped safely.')
         og.ok = self
@@ -667,15 +719,20 @@ class OK:
         config['debug'] = config.get("debug", False)
         self.debug = config['debug']
         config_logger_fn(self.config)
+        from ok.core.plugin_staging import apply_pending_plugin_changes
+        self.plugin_change_results = apply_pending_plugin_changes()
         logger.info(f"ok-script init {config.get('version')}, {sys.argv}, pid={os.getpid()} config: {config}")
         if self.debug:
             logger.debug(f"environment contains {len(os.environ)} entries")
-        pyappify.logger = logger
+        # pyappify logs printf-style (log.info("%s", value)), which ok's Logger does not accept.
+        from ok.util.logger import get_std_logger
+        pyappify.logger = get_std_logger('pyappify')
         logger.info(
             f"pyappify  app_version:{pyappify.app_version}, app_profile:{pyappify.app_profile}, pyappify_version:{pyappify.pyappify_version} pyappify_upgradeable:{pyappify.pyappify_upgradeable}, pyappify_executable:{pyappify.pyappify_executable}")
-        self.args = parse_arguments()
         self._runtime_start_lock = threading.Lock()
         self._runtime_started = False
+        self._mcp_server = None
+        self._mcp_start_deferred = False
         self.task_executor = None
         self._app = None
         self._headless_app = None
@@ -687,7 +744,7 @@ class OK:
             capture_methods = windows_config.get('capture_method', [])
             available_methods = []
             for method in capture_methods:
-                if method == 'WGC':
+                if method in ('WGC', 'WGC_HDR'):
                     if wgc_available():
                         available_methods.append(method)
                 else:
@@ -738,18 +795,21 @@ class OK:
         logger.info(f'OK start id:{id(self)} pid:{os.getpid()}')
         try:
             ui_config = resolve_ui_config(self.config)
-            if ui_config is not None and ui_config["type"] == "web":
-                from ok.ui.web.server import run_web
-                return run_web(
-                    self.config,
-                    open_browser=ui_config["launch_mode"] != "server",
-                    launch_mode=ui_config["launch_mode"],
-                    ok_instance=self,
-                )
             use_gui = (ui_config is not None and ui_config["type"] == "qt"
                        and not self.args.get('headless', False))
+            if use_gui and not self.init_error:
+                # Loading the MCP SDK takes about half a second; the main window
+                # starts the server once it has been painted.
+                self._mcp_start_deferred = True
+            else:
+                self.start_mcp_server()
             task_arg = self.args.get('task', 0)
             has_task = bool(task_arg) if isinstance(task_arg, str) else task_arg > 0
+            if not use_gui:
+                # The GUI creates shortcuts once its main window is shown.
+                from ok.util.GlobalConfig import basic_options
+                from ok.util.shortcut import create_app_shortcut
+                create_app_shortcut(self.global_config.get_config(basic_options))
             if not use_gui and has_task:
                 self.run_task(task_arg, exit_after=self.args.get('exit', False))
                 return
@@ -759,7 +819,8 @@ class OK:
                 logger.debug('start app.exec()')
                 self.app.exec()
             else:
-                self.task_executor.start()
+                if self._mcp_server is None:
+                    self.task_executor.start()
                 try:
                     task_thread = threading.Thread(target=self.wait_task)
                     task_thread.start()
@@ -778,12 +839,63 @@ class OK:
             if self._app or self._headless_app:
                 self.quit()
 
+    def _mcp_enabled(self):
+        from ok.util.GlobalConfig import ENABLE_MCP_SERVER, basic_options
+        config = self.config.get('mcp') or {}
+        return bool(config.get('enabled', False)
+                    or self.global_config.get_config(basic_options).get(ENABLE_MCP_SERVER, False))
+
+    def take_deferred_mcp_start(self):
+        """Whether the GUI still owes the MCP server start that ``start`` postponed."""
+        deferred = getattr(self, '_mcp_start_deferred', False)
+        self._mcp_start_deferred = False
+        return deferred and self._mcp_server is None and self._mcp_enabled()
+
+    def start_mcp_server(self):
+        """Start the optional localhost bridge after runtime initialization."""
+        config = self.config.get('mcp') or {}
+        if not self._mcp_enabled() or self._mcp_server is not None:
+            return
+        from ok.core.mcp_server import LocalMcpServer
+        server = LocalMcpServer(self, config)
+        server.start()
+        self._mcp_server = server
+
+    def stop_mcp_server(self):
+        """Stop only this runtime's MCP server, leaving the application running."""
+        server = self._mcp_server
+        if server is None:
+            return
+        server.stop()
+        server.join()
+        if server._thread is not None and server._thread.is_alive():
+            raise RuntimeError('MCP server is still stopping; try again shortly')
+        self._mcp_server = None
+
+    def set_mcp_enabled(self, enabled):
+        """Apply a confirmed GUI preference immediately and persist on success."""
+        from ok.util.GlobalConfig import ENABLE_MCP_SERVER, basic_options
+        previous = self.config.get('mcp')
+        self.config['mcp'] = {**(previous or {}), 'enabled': enabled}
+        try:
+            if enabled:
+                self.start_mcp_server()
+            else:
+                self.stop_mcp_server()
+        except Exception:
+            if previous is None:
+                self.config.pop('mcp', None)
+            else:
+                self.config['mcp'] = previous
+            raise
+        self.global_config.get_config(basic_options)[ENABLE_MCP_SERVER] = enabled
+
     def start_runtime(self):
         """Start UI-independent runtime initialization exactly once.
 
-        Qt calls this after its main window is visible, while the web adapter
-        calls it from the ASGI lifespan. Device discovery and configured
-        automatic startup therefore have one owner in the core runtime.
+        Qt calls this after its main window is visible. Device discovery and
+        configured automatic startup therefore have one owner in the core
+        runtime.
         """
         with self._runtime_start_lock:
             if self._runtime_started:
@@ -1016,7 +1128,8 @@ class OK:
                                           default_threshold=template_matching.get('default_threshold', 0.8),
                                           feature_processor=template_matching.get('feature_processor'),
                                           hcenter_features=template_matching.get('hcenter_features'),
-                                          vcenter_features=template_matching.get('vcenter_features'))
+                                          vcenter_features=template_matching.get('vcenter_features'),
+                                          template_folder=template_matching.get('template_folder', os.path.join('assets', 'templates')))
         ocr_target_height = 0
         if ocr := self.config.get('ocr'):
             isascii, path = install_path_isascii()
@@ -1038,16 +1151,6 @@ class OK:
                                           global_config=self.global_config, ocr_target_height=ocr_target_height,
                                           config=self.config)
         onetime_tasks = list(self.config.get('onetime_tasks', []))
-        ui_config = resolve_ui_config(self.config)
-        if ((ui_config is not None and ui_config["type"] == "web")
-                or self.config.get("web_runtime", False)):
-            from ok.task.web import configured_web_custom_tabs
-            existing = {tuple(task[:2]) for task in onetime_tasks
-                        if isinstance(task, (list, tuple)) and len(task) >= 2}
-            for web_task in configured_web_custom_tabs(self.config.get('web_tabs', [])):
-                if tuple(web_task) not in existing:
-                    onetime_tasks.append(web_task)
-                    existing.add(tuple(web_task))
         if self.should_init_task_manager_headless():
             from ok.core.task_manager import TaskManager
         else:
@@ -1100,6 +1203,8 @@ class OK:
 
     def quit(self):
         logger.info('quit app')
+        if getattr(self, '_mcp_server', None) is not None:
+            self._mcp_server.stop()
         self.exit_event.set()
         if self._app:
             self._app.quit()
@@ -1168,21 +1273,10 @@ class OkGlobals:
         logger.info(f'app path {self.app_path}')
 
     def set_use_dml(self):
-        from ok.util.process import get_first_gpu_free_memory_mib
-
-        use_dml_txt_option = self.global_config.get_config('Basic Options').get('Use DirectML')
-        use_dml = False
-        if use_dml_txt_option == 'Auto':
-            nv_free_gpu_memory = get_first_gpu_free_memory_mib()
-            if nv_free_gpu_memory > 3000:
-                use_dml = True
-            logger.info(f'Use DirectML is auto nv_free_gpu_memory: {nv_free_gpu_memory}, use_dml: {use_dml}')
-        elif use_dml_txt_option == 'Yes':
-            use_dml = True
-        if use_dml:
-            window_build_number_str = platform.version().split(".")[-1]
-            window_build_number = int(window_build_number_str) if window_build_number_str.isdigit() else 0
-            use_dml = window_build_number >= 18362
+        # DirectML is no longer a setting: use it wherever Windows supports it (1903+).
+        window_build_number_str = platform.version().split(".")[-1]
+        window_build_number = int(window_build_number_str) if window_build_number_str.isdigit() else 0
+        use_dml = window_build_number >= 18362
         logger.info(f'use_dml result is {use_dml}')
         self.use_dml = use_dml
 

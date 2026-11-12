@@ -1,6 +1,8 @@
 # Interface and developer tools
 
-[简体中文](../interface.md) · [Documentation](index.md) · [Quick start](quick_start.md) · [API reference](api_reference.md)
+[简体中文](../interface.md) · [Documentation](index.md) · [Quick start](quick_start.md) · [Agent prompts](agent-prompts.md)
+
+Use the desktop interface to configure and run saved tasks. For development, connect your coding agent through [MCP](quick_start.md) and ask it to write and test reusable Python in the project. The agent uses ok-script capture and interaction, not Computer Use tools. The interface remains useful for inspecting evidence and running the result after the agent disconnects.
 
 ok-script brings task configuration, device connection, scripting, template management, and recognition debugging into one desktop interface. This page explains the tools shown in the current UI screenshots and how they fit together.
 
@@ -32,6 +34,15 @@ The capture page connects a target and selects the screen-capture and input back
 
 If capture works but input does not, check the interaction backend and administrator privileges. See the [quick-start guide](quick_start.md) for setup details.
 
+Use ordinary `WGC` for HDR games. Only when using Windows AutoHDR (not recommended),
+set `windows.capture_method` to `['WGC_HDR', 'WGC', 'BitBlt']`.
+`WGC_HDR` uses `WindowsGraphicsCaptureHDRMethod` to capture floating-point HDR pixels
+and convert them to SDR using BetterGI's quarter-exposure and linear-to-sRGB algorithm.
+The remaining methods are fallbacks if HDR capture cannot start. Select ordinary `WGC`
+for SDR content; this fixed conversion can darken SDR images and does not exactly undo
+every game's HDR tone mapping. HDR conversion uses a CPU lookup table. The Auto HDR
+startup alert is suppressed while `WGC_HDR` is active; it still applies after fallback.
+
 ## Browse scripts and APIs
 
 ![Script and API browser](../ok_py/image_scripting.png)
@@ -55,7 +66,11 @@ The template page presents COCO source screenshots and annotation categories as 
 - searching by name or category;
 - seeing which recognition features belong to each image;
 - opening the annotation tool to adjust regions;
-- saving optimized template assets.
+- exporting individual feature PNGs with **Split(Recommend)**, selected by default.
+
+The Save destinations remain `assets` and `ok_tasks/assets`; Split writes into
+their `templates` subfolder. **Compress (obsolete)** is retained only for compatibility.
+See the [export format](../feature-crops.md) for readable filenames and validation.
 
 Annotate at the highest resolution you plan to support. Choose stable, distinctive regions and exclude animated text. See [Template matching with COCO assets](advanced.md#1-template-matching-with-coco-assets) for the complete workflow.
 
@@ -95,9 +110,9 @@ The email subject is the notification title and the body is the notification mes
 
 ## Recommended workflow
 
-1. Connect the target on the capture page and verify screenshots.
-2. Capture and annotate stable features on the template page.
-3. Implement the smallest recognition-and-click sequence in the script page or an IDE.
-4. Enable the debug overlay and inspect search regions and matches.
-5. Package stable behavior into a task and verify its configuration UI.
-6. Add regression tests with fixed screenshots before publishing a build.
+1. Connect the coding agent to the project's MCP server and verify the target capture.
+2. Describe the task using the [agent prompts](agent-prompts.md).
+3. Have the agent discover the installed APIs, save Python code and assets, and validate through MCP.
+4. Inspect logs, screenshots, and recognition overlays when diagnosing failures.
+5. Run the registered task from the GUI after development, with MCP disabled.
+6. Reconnect the agent for changes and add regression tests for recognition or recovery failures.

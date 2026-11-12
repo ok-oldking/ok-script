@@ -93,6 +93,14 @@
             <source>Disclaimer</source>
             <translation>免責聲明</translation>
         </message>
+        <message>
+            <source>BrownDust II</source>
+            <translation>棕色塵埃 2</translation>
+        </message>
+        <message>
+            <source>Azur Promilia</source>
+            <translation>藍色星原：旅謠</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -251,6 +259,22 @@
         <message>
             <source>No Capture Available or Selected</source>
             <translation>截圖方式不可用或未選取</translation>
+        </message>
+        <message>
+            <source>Reload tasks</source>
+            <translation>重新載入任務</translation>
+        </message>
+        <message>
+            <source>Waiting to reload tasks...</source>
+            <translation>等待重新載入任務…</translation>
+        </message>
+        <message>
+            <source>Reloaded {count} tasks</source>
+            <translation>已重新載入 {count} 個任務</translation>
+        </message>
+        <message>
+            <source>The app is controlled by {owner}</source>
+            <translation>應用程式正由 {owner} 控制</translation>
         </message>
     </context>
     <context>
@@ -469,6 +493,58 @@
             <source>Run Code</source>
             <translation>執行程式碼</translation>
         </message>
+        <message>
+            <source>Import failed: {error}</source>
+            <translation>匯入失敗：{error}</translation>
+        </message>
+        <message>
+            <source>Develop</source>
+            <translation>開發</translation>
+        </message>
+        <message>
+            <source>Diagnosis</source>
+            <translation>診斷</translation>
+        </message>
+        <message>
+            <source>Disconnect</source>
+            <translation>中斷連線</translation>
+        </message>
+        <message>
+            <source>Game</source>
+            <translation>遊戲</translation>
+        </message>
+        <message>
+            <source>Log</source>
+            <translation>日誌</translation>
+        </message>
+        <message>
+            <source>Remote Control</source>
+            <translation>遠端控制</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>執行</translation>
+        </message>
+        <message>
+            <source>Success</source>
+            <translation>成功</translation>
+        </message>
+        <message>
+            <source>{owner} is controlling the app. Other tasks are stopped.</source>
+            <translation>{owner} 正在控制本應用程式，其他任務已停止。</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>New version available</source>
+            <translation>有新版本可用</translation>
+        </message>
+        <message>
+            <source>Version {version} is available.</source>
+            <translation>版本 {version} 已發布。</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -522,6 +598,10 @@
         <message>
             <source>Search options...</source>
             <translation>搜尋選項...</translation>
+        </message>
+        <message>
+            <source>Edit List</source>
+            <translation>編輯清單</translation>
         </message>
     </context>
     <context>
@@ -590,7 +670,7 @@
         </message>
         <message>
             <source>WGC</source>
-            <translation>WGC - &gt;=Win10，快</translation>
+            <translation>WGC - 速度快，支援 HDR（不支援 AutoHDR）</translation>
         </message>
         <message>
             <source>BitBlt</source>
@@ -599,6 +679,22 @@
         <message>
             <source>DXGI</source>
             <translation>DXGI - 最慢，备用</translation>
+        </message>
+        <message>
+            <source>WGC - Fast, support HDR (not AutoHDR)</source>
+            <translation>WGC - 速度快，支援 HDR（不支援 AutoHDR）</translation>
+        </message>
+        <message>
+            <source>WGC_HDR - Only use when using AutoHDR (Not Recommended)</source>
+            <translation>WGC_HDR - 僅在使用 AutoHDR 時使用（不建議）</translation>
+        </message>
+        <message>
+            <source>Fast, support HDR (not AutoHDR)</source>
+            <translation>速度快，支援 HDR（不支援 AutoHDR）</translation>
+        </message>
+        <message>
+            <source>Only use when using AutoHDR (Not Recommended)</source>
+            <translation>僅在使用 AutoHDR 時使用（不建議）</translation>
         </message>
     </context>
     <context>
@@ -679,6 +775,26 @@
             <source>Configuration takes effect after restart</source>
             <translation>設定將在重啟後生效</translation>
         </message>
+        <message>
+            <source>Window Material</source>
+            <translation>視窗材質</translation>
+        </message>
+        <message>
+            <source>Mica tints the window with your wallpaper, Acrylic blurs what is behind it</source>
+            <translation>雲母以桌布為視窗著色，壓克力會模糊視窗後方的內容</translation>
+        </message>
+        <message>
+            <source>Mica</source>
+            <translation>雲母</translation>
+        </message>
+        <message>
+            <source>Acrylic</source>
+            <translation>壓克力</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>無</translation>
+        </message>
     </context>
     <context>
         <name>StartButton</name>
@@ -689,6 +805,14 @@
         <message>
             <source>Pause All</source>
             <translation>全部暫停</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>錯誤</translation>
+        </message>
+        <message>
+            <source>No Task to Run, Please Enable Task First!</source>
+            <translation>沒有可執行的任務，請先啟用任務！</translation>
         </message>
     </context>
     <context>
@@ -840,6 +964,10 @@
             <source>GPU Driver Warning</source>
             <translation>GPU 驅動警告</translation>
         </message>
+        <message>
+            <source>Try using Alt+F3 to turn it off.</source>
+            <translation>可嘗試按 Alt+F3 將其關閉。</translation>
+        </message>
     </context>
     <context>
         <name>StartLoadingDialog</name>
@@ -933,6 +1061,14 @@
         <message>
             <source>View Log</source>
             <translation>查看日誌</translation>
+        </message>
+        <message>
+            <source>Please Start First</source>
+            <translation>請先啟動</translation>
+        </message>
+        <message>
+            <source>Browser</source>
+            <translation>瀏覽器</translation>
         </message>
     </context>
     <context>
@@ -1704,6 +1840,182 @@
             <source>Enable TLS encryption (STARTTLS for 587, SMTPS for 465)</source>
             <translation>啟用 TLS 加密（587 連接埠用 STARTTLS，465 連接埠用 SMTPS）</translation>
         </message>
+        <message>
+            <source>Auto HDR is enabled, tasks might not work correctly!</source>
+            <translation>顯示設定中的自動 HDR 已開啟，可能導致任務執行異常！</translation>
+        </message>
+        <message>
+            <source>WGC - Fast, support HDR (not AutoHDR)</source>
+            <translation>WGC - 速度快，支援 HDR（不支援 AutoHDR）</translation>
+        </message>
+        <message>
+            <source>WGC_HDR - Only use when using AutoHDR (Not Recommended)</source>
+            <translation>WGC_HDR - 僅在使用 AutoHDR 時使用（不建議）</translation>
+        </message>
+        <message>
+            <source>Resolution {resolution} check failed, some tasks might not work correctly!</source>
+            <translation>解析度 {resolution} 檢查失敗，部分任務可能無法正常運作！</translation>
+        </message>
+        <message>
+            <source>, the supported ratio is {supported_ratio}</source>
+            <translation>，支援的視窗比例為 {supported_ratio}</translation>
+        </message>
+        <message>
+            <source>, the supported min resolution is {min_size}</source>
+            <translation>，支援的最低解析度為 {min_size}</translation>
+        </message>
+        <message>
+            <source>{vendor} {feature} is enabled and may cause malfunctions!</source>
+            <translation>{vendor} {feature} 已啟用，可能導致功能異常！</translation>
+        </message>
+        <message>
+            <source>GPU Driver Warning</source>
+            <translation>GPU 驅動警告</translation>
+        </message>
+        <message>
+            <source>Fast, support HDR (not AutoHDR)</source>
+            <translation>速度快，支援 HDR（不支援 AutoHDR）</translation>
+        </message>
+        <message>
+            <source>Only use when using AutoHDR (Not Recommended)</source>
+            <translation>僅在使用 AutoHDR 時使用（不建議）</translation>
+        </message>
+        <message>
+            <source>Try using Alt+F3 to turn it off.</source>
+            <translation>可嘗試按 Alt+F3 將其關閉。</translation>
+        </message>
+        <message>
+            <source>Enable MCP Server</source>
+            <translation>啟用 MCP 伺服器</translation>
+        </message>
+        <message>
+            <source>Allow local coding agents to control this app and run Python code</source>
+            <translation>允許本機程式設計代理控制此應用程式並執行 Python 程式碼</translation>
+        </message>
+        <message>
+            <source>PC version requires admin privileges, Please restart this app with admin privileges!</source>
+            <translation>PC 版需要管理員權限，請以管理員權限重新啟動此應用程式！</translation>
+        </message>
+        <message>
+            <source>No game selected!</source>
+            <translation>未選取遊戲視窗！</translation>
+        </message>
+        <message>
+            <source>Capture failed, please check game window</source>
+            <translation>截圖失敗，請檢查遊戲視窗</translation>
+        </message>
+        <message>
+            <source>Game path does not exist, Please open game manually!</source>
+            <translation>無法啟動遊戲，請手動開啟遊戲</translation>
+        </message>
+        <message>
+            <source>Start game timeout!</source>
+            <translation>啟動逾時！</translation>
+        </message>
+        <message>
+            <source>Window is minimized or out of screen, and don't use full-screen exclusive mode!</source>
+            <translation>視窗已最小化或超出螢幕範圍，請勿使用獨佔全螢幕模式！</translation>
+        </message>
+        <message>
+            <source>Start game failed, please start game first</source>
+            <translation>啟動遊戲失敗，請先手動啟動遊戲！</translation>
+        </message>
+        <message>
+            <source>{} is not connected, please select the game window.</source>
+            <translation>{} 未連線，請選取遊戲視窗。</translation>
+        </message>
+        <message>
+            <source>Selected capture method is not supported by the game or your system!</source>
+            <translation>目前的遊戲或模擬器不支援所選的截圖方式！</translation>
+        </message>
+        <message>
+            <source>Image resource load failed, please try install again.(Don't put the app in Downloads folder)</source>
+            <translation>範本圖片載入失敗，請重新安裝。(請勿放置於「下載」等可能會自動刪除圖片的資料夾內。)</translation>
+        </message>
+        <message>
+            <source>Emulator is not connected, start the emulator first!</source>
+            <translation>模擬器未連線，請先啟動！</translation>
+        </message>
+        <message>
+            <source>Can't start game, make sure the game is installed</source>
+            <translation>無法啟動遊戲，請確認遊戲已安裝！</translation>
+        </message>
+        <message>
+            <source>NPU inferring Error, you might need to update the Intel NPU driver!</source>
+            <translation>NPU推理錯誤，您可能需要更新Intel NPU驅動程式！</translation>
+        </message>
+        <message>
+            <source>Export failed</source>
+            <translation>匯出失敗</translation>
+        </message>
+        <message>
+            <source>Cannot start: the app is controlled by {owner}</source>
+            <translation>無法啟動：應用程式正由 {owner} 控制</translation>
+        </message>
+        <message>
+            <source>Cannot start {name}: the app is controlled by {owner}</source>
+            <translation>無法啟動 {name}：應用程式正由 {owner} 控制</translation>
+        </message>
+        <message>
+            <source>Start failed: {error}</source>
+            <translation>啟動失敗：{error}</translation>
+        </message>
+        <message>
+            <source>Windows Graphics Capture is busy</source>
+            <translation>Windows 圖形擷取忙碌中</translation>
+        </message>
+        <message>
+            <source>Windows Graphics Capture is not supported on this system.</source>
+            <translation>此系統不支援 Windows 圖形擷取。</translation>
+        </message>
+        <message>
+            <source>Paused because browser exited</source>
+            <translation>瀏覽器已結束，任務已暫停</translation>
+        </message>
+        <message>
+            <source>Create Start Menu Shortcut</source>
+            <translation>建立開始功能表捷徑</translation>
+        </message>
+        <message>
+            <source>Create Desktop Shortcut</source>
+            <translation>建立桌面捷徑</translation>
+        </message>
+        <message>
+            <source>Create or update the Start Menu shortcut when the app starts</source>
+            <translation>應用程式啟動時建立或更新開始功能表捷徑</translation>
+        </message>
+        <message>
+            <source>Create or update the Desktop shortcut when the app starts</source>
+            <translation>應用程式啟動時建立或更新桌面捷徑</translation>
+        </message>
+        <message>
+            <source>Game</source>
+            <translation>遊戲</translation>
+        </message>
+        <message>
+            <source>Tasks</source>
+            <translation>任務</translation>
+        </message>
+        <message>
+            <source>Application</source>
+            <translation>應用程式</translation>
+        </message>
+        <message>
+            <source>Shortcuts</source>
+            <translation>捷徑</translation>
+        </message>
+        <message>
+            <source>Developer</source>
+            <translation>開發者</translation>
+        </message>
+        <message>
+            <source>Other</source>
+            <translation>其他</translation>
+        </message>
+        <message>
+            <source>Created or updated shortcuts: {paths}</source>
+            <translation>已建立或更新捷徑：{paths}</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>
@@ -1869,6 +2181,26 @@
         <message>
             <source>Cancel</source>
             <translation>取消</translation>
+        </message>
+        <message>
+            <source>Modify</source>
+            <translation>修改</translation>
+        </message>
+        <message>
+            <source>Modify Schedule Task</source>
+            <translation>修改排程任務</translation>
+        </message>
+        <message>
+            <source>Task Index (-t)</source>
+            <translation>任務序號 (-t)</translation>
+        </message>
+        <message>
+            <source>Task Name</source>
+            <translation>任務名稱</translation>
+        </message>
+        <message>
+            <source>Windows runs the app with this task at the chosen time, even when it is closed.</source>
+            <translation>Windows 會在選定時間啟動本應用程式並執行此任務，即使應用程式已關閉。</translation>
         </message>
     </context>
     <context>
@@ -2064,6 +2396,26 @@
             <source>Failed to create task</source>
             <translation>創建任務失敗</translation>
         </message>
+        <message>
+            <source>Current App</source>
+            <translation>目前應用程式</translation>
+        </message>
+        <message>
+            <source>No scheduled tasks</source>
+            <translation>沒有排程任務</translation>
+        </message>
+        <message>
+            <source>Run a task every day, week or month without opening the app.</source>
+            <translation>無需開啟應用程式，即可每天、每週或每月執行任務。</translation>
+        </message>
+        <message>
+            <source>Task Schedule</source>
+            <translation>排程任務</translation>
+        </message>
+        <message>
+            <source>Windows Task Scheduler starts the app and runs these tasks, even when the app is closed.</source>
+            <translation>Windows 工作排程器會啟動本應用程式並執行這些任務，即使應用程式已關閉。</translation>
+        </message>
     </context>
     <context>
         <name>MarkUpWindow</name>
@@ -2086,6 +2438,26 @@
         <message>
             <source>Right click to copy color</source>
             <translation>右鍵點擊複製顏色</translation>
+        </message>
+        <message>
+            <source>Features</source>
+            <translation>特徵</translation>
+        </message>
+        <message>
+            <source>Next image (→)</source>
+            <translation>下一張 (→)</translation>
+        </message>
+        <message>
+            <source>No features yet. Press R and click two corners to draw one.</source>
+            <translation>還沒有特徵。按 R 並點擊兩個角來繪製。</translation>
+        </message>
+        <message>
+            <source>Previous image (←)</source>
+            <translation>上一張 (←)</translation>
+        </message>
+        <message>
+            <source>Scroll to zoom  ·  Drag empty space to pan  ·  Drag a box to move it, its edges to resize  ·  Right click to copy the color  ·  Changes save automatically</source>
+            <translation>滾輪縮放  ·  拖曳空白處平移  ·  拖曳框可移動，拖曳邊緣可調整大小  ·  右鍵複製顏色  ·  修改會自動儲存</translation>
         </message>
     </context>
     <context>
@@ -2125,6 +2497,10 @@
         <message>
             <source>Already exists in '{}'</source>
             <translation>已存在於 '{}'</translation>
+        </message>
+        <message>
+            <source>Name the feature tasks will look for.</source>
+            <translation>為任務要尋找的特徵命名。</translation>
         </message>
     </context>
     <context>
@@ -2709,6 +3085,58 @@
             <source>Guide</source>
             <translation>指南</translation>
         </message>
+        <message>
+            <source>Error deleting task: {error}</source>
+            <translation>刪除任務時發生錯誤：{error}</translation>
+        </message>
+        <message>
+            <source>Error creating task: {error}</source>
+            <translation>建立任務時發生錯誤：{error}</translation>
+        </message>
+        <message>
+            <source>Error copying task: {error}</source>
+            <translation>複製任務時發生錯誤：{error}</translation>
+        </message>
+        <message>
+            <source>Class Name (English only)</source>
+            <translation>類別名稱（僅限英文）</translation>
+        </message>
+        <message>
+            <source>Click a call to insert it at the cursor.</source>
+            <translation>點擊呼叫即可插入到游標處。</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>確認</translation>
+        </message>
+        <message>
+            <source>Create a task from scratch or copy an existing one to start.</source>
+            <translation>新增一個任務，或複製現有任務開始。</translation>
+        </message>
+        <message>
+            <source>Description (Optional)</source>
+            <translation>描述（選填）</translation>
+        </message>
+        <message>
+            <source>Don't Save</source>
+            <translation>不儲存</translation>
+        </message>
+        <message>
+            <source>No scripts yet</source>
+            <translation>還沒有腳本</translation>
+        </message>
+        <message>
+            <source>Select task to copy...</source>
+            <translation>選擇要複製的任務...</translation>
+        </message>
+        <message>
+            <source>Task Name</source>
+            <translation>任務名稱</translation>
+        </message>
+        <message>
+            <source>Templates</source>
+            <translation>範本</translation>
+        </message>
     </context>
     <context>
         <name>CreateTaskDialog</name>
@@ -2858,6 +3286,38 @@
             <source>Invalid relative path. Example: ok_tasks/LabelEnum.py</source>
             <translation>相對路徑無效。範例：ok_tasks/LabelEnum.py</translation>
         </message>
+        <message>
+            <source>Generate function</source>
+            <translation>產生方式</translation>
+        </message>
+        <message>
+            <source>Split(Recommend)</source>
+            <translation>拆分（建議）</translation>
+        </message>
+        <message>
+            <source>Compress (obsolete)</source>
+            <translation>壓縮（已淘汰）</translation>
+        </message>
+        <message>
+            <source>Screenshot failed: {e}</source>
+            <translation>擷取畫面失敗：{e}</translation>
+        </message>
+        <message>
+            <source>Save failed: {e}</source>
+            <translation>儲存失敗：{e}</translation>
+        </message>
+        <message>
+            <source>Delete failed: {e}</source>
+            <translation>刪除失敗：{e}</translation>
+        </message>
+        <message>
+            <source>Could not write screenshot to {path}</source>
+            <translation>無法將擷取畫面寫入 {path}</translation>
+        </message>
+        <message>
+            <source>Take a screenshot of the game, then mark up the features tasks should find.</source>
+            <translation>先為遊戲截圖，再標註任務要尋找的特徵。</translation>
+        </message>
     </context>
     <context>
         <name>TemplateInputDialog</name>
@@ -2868,6 +3328,10 @@
         <message>
             <source>Cancel</source>
             <translation>取消</translation>
+        </message>
+        <message>
+            <source>Parameter '{param_name}' is required!</source>
+            <translation>參數「{param_name}」為必填項！</translation>
         </message>
     </context>
     <context>
@@ -2895,6 +3359,14 @@
         <message>
             <source>BrowserInteraction</source>
             <translation>BrowserInteraction - 后台</translation>
+        </message>
+        <message>
+            <source>Default Interaction</source>
+            <translation>預設互動</translation>
+        </message>
+        <message>
+            <source>WindowsInteraction</source>
+            <translation>Windows 互動</translation>
         </message>
     </context>
     <context>
@@ -2929,6 +3401,22 @@
         <message>
             <source>Confirm Delete</source>
             <translation>確認刪除</translation>
+        </message>
+        <message>
+            <source>Copy annotation</source>
+            <translation>複製標註</translation>
+        </message>
+        <message>
+            <source>Copy color</source>
+            <translation>複製顏色</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>刪除</translation>
+        </message>
+        <message>
+            <source>Modify</source>
+            <translation>修改</translation>
         </message>
     </context>
     <context>
@@ -2966,733 +3454,6 @@
         <message>
             <source>Select File or Folder</source>
             <translation>選擇檔案或資料夾</translation>
-        </message>
-    </context>
-    <context>
-        <name>WebUI</name>
-        <message>
-            <source>Automation control</source>
-            <translation>自動化控制</translation>
-        </message>
-        <message>
-            <source>A local command center for tasks, triggers, and runtime events.</source>
-            <translation>用於管理任務、觸發器和執行階段事件的本機控制中心。</translation>
-        </message>
-        <message>
-            <source>Live</source>
-            <translation>即時</translation>
-        </message>
-        <message>
-            <source>Reconnecting</source>
-            <translation>正在重新連線</translation>
-        </message>
-        <message>
-            <source>Runtime error</source>
-            <translation>執行階段錯誤</translation>
-        </message>
-        <message>
-            <source>Executor</source>
-            <translation>執行器</translation>
-        </message>
-        <message>
-            <source>Idle</source>
-            <translation>閒置</translation>
-        </message>
-        <message>
-            <source>Current task</source>
-            <translation>目前任務</translation>
-        </message>
-        <message>
-            <source>None</source>
-            <translation>無</translation>
-        </message>
-        <message>
-            <source>Resume</source>
-            <translation>繼續</translation>
-        </message>
-        <message>
-            <source>Pause</source>
-            <translation>暫停</translation>
-        </message>
-        <message>
-            <source>Stop task</source>
-            <translation>停止任務</translation>
-        </message>
-        <message>
-            <source>Tasks</source>
-            <translation>任務</translation>
-        </message>
-        <message>
-            <source>{count} available</source>
-            <translation>{count} 個可用</translation>
-        </message>
-        <message>
-            <source>Filter tasks</source>
-            <translation>篩選任務</translation>
-        </message>
-        <message>
-            <source>Refresh tasks</source>
-            <translation>重新整理任務</translation>
-        </message>
-        <message>
-            <source>Refresh</source>
-            <translation>重新整理</translation>
-        </message>
-        <message>
-            <source>Trigger</source>
-            <translation>觸發器</translation>
-        </message>
-        <message>
-            <source>One-time</source>
-            <translation>單次</translation>
-        </message>
-        <message>
-            <source>Running</source>
-            <translation>執行中</translation>
-        </message>
-        <message>
-            <source>Paused</source>
-            <translation>已暫停</translation>
-        </message>
-        <message>
-            <source>Start</source>
-            <translation>開始</translation>
-        </message>
-        <message>
-            <source>No tasks match “{query}”.</source>
-            <translation>沒有與「{query}」相符的任務。</translation>
-        </message>
-        <message>
-            <source>Live events</source>
-            <translation>即時事件</translation>
-        </message>
-        <message>
-            <source>Latest 100 messages</source>
-            <translation>最近 100 則訊息</translation>
-        </message>
-        <message>
-            <source>Clear</source>
-            <translation>清除</translation>
-        </message>
-        <message>
-            <source>Waiting for runtime events…</source>
-            <translation>正在等待執行階段事件…</translation>
-        </message>
-        <message>
-            <source>Could not reach the automation runtime</source>
-            <translation>無法連線至自動化執行階段</translation>
-        </message>
-        <message>
-            <source>Request failed</source>
-            <translation>要求失敗</translation>
-        </message>
-        <message>
-            <source>Action failed</source>
-            <translation>操作失敗</translation>
-        </message>
-        <message>
-            <source>Back</source>
-            <translation>返回</translation>
-        </message>
-        <message>
-            <source>Capture</source>
-            <translation>截圖方式</translation>
-        </message>
-        <message>
-            <source>Capture Method</source>
-            <translation>截圖方式</translation>
-        </message>
-        <message>
-            <source>Choose Interaction</source>
-            <translation>選擇互動方式</translation>
-        </message>
-        <message>
-            <source>Choose Window</source>
-            <translation>選取視窗</translation>
-        </message>
-        <message>
-            <source>Close</source>
-            <translation>關閉</translation>
-        </message>
-        <message>
-            <source>Debug</source>
-            <translation>開發工具</translation>
-        </message>
-        <message>
-            <source>Disable Boxes</source>
-            <translation>停用標記框</translation>
-        </message>
-        <message>
-            <source>Disconnected</source>
-            <translation>已離線</translation>
-        </message>
-        <message>
-            <source>Enable Boxes</source>
-            <translation>啟用標記框</translation>
-        </message>
-        <message>
-            <source>Export Logs</source>
-            <translation>匯出日誌</translation>
-        </message>
-        <message>
-            <source>Install Folder</source>
-            <translation>安裝目錄</translation>
-        </message>
-        <message>
-            <source>Loading</source>
-            <translation>載入中</translation>
-        </message>
-        <message>
-            <source>Log Folder</source>
-            <translation>日誌目錄</translation>
-        </message>
-        <message>
-            <source>Maximize</source>
-            <translation>最大化</translation>
-        </message>
-        <message>
-            <source>Minimize</source>
-            <translation>最小化</translation>
-        </message>
-        <message>
-            <source>No options available</source>
-            <translation>沒有可用選項</translation>
-        </message>
-        <message>
-            <source>No windows found</source>
-            <translation>找不到視窗</translation>
-        </message>
-        <message>
-            <source>Refreshing</source>
-            <translation>正在重新整理</translation>
-        </message>
-        <message>
-            <source>Screenshot Folder</source>
-            <translation>截圖目錄</translation>
-        </message>
-        <message>
-            <source>Search title or exe...</source>
-            <translation>搜尋標題或程式...</translation>
-        </message>
-        <message>
-            <source>Toggle navigation</source>
-            <translation>切換導覽列</translation>
-        </message>
-        <message>
-            <source>View Log</source>
-            <translation>查看日誌</translation>
-        </message>
-        <message>
-            <source>{page} is not available in the web UI yet.</source>
-            <translation>頁面「{page}」尚未在 Web UI 中提供。</translation>
-        </message>
-        <message>
-            <source>About</source>
-            <translation>關於</translation>
-        </message>
-        <message>
-            <source>Character Code</source>
-            <translation>角色代碼</translation>
-        </message>
-        <message>
-            <source>Character Settings</source>
-            <translation>角色設定</translation>
-        </message>
-        <message>
-            <source>Game Hotkeys</source>
-            <translation>遊戲快捷鍵</translation>
-        </message>
-        <message>
-            <source>Notifications</source>
-            <translation>通知</translation>
-        </message>
-        <message>
-            <source>Schedule</source>
-            <translation>計劃任務</translation>
-        </message>
-        <message>
-            <source>Script</source>
-            <translation>腳本</translation>
-        </message>
-        <message>
-            <source>Settings</source>
-            <translation>設定</translation>
-        </message>
-        <message>
-            <source>Templates</source>
-            <translation>模板</translation>
-        </message>
-        <message>
-            <source>Triggers</source>
-            <translation>即時觸發</translation>
-        </message>
-        <message>
-            <source>All Levels</source>
-            <translation>全部級別</translation>
-        </message>
-        <message>
-            <source>Capture Preview</source>
-            <translation>截圖預覽</translation>
-        </message>
-        <message>
-            <source>Captured game frame</source>
-            <translation>擷取的遊戲畫面</translation>
-        </message>
-        <message>
-            <source>Could not load logs</source>
-            <translation>無法載入日誌</translation>
-        </message>
-        <message>
-            <source>Filter logs...</source>
-            <translation>篩選日誌...</translation>
-        </message>
-        <message>
-            <source>Log level</source>
-            <translation>日誌級別</translation>
-        </message>
-        <message>
-            <source>Waiting for ok-script.log</source>
-            <translation>等待 ok-script.log</translation>
-        </message>
-        <message>
-            <source>lines</source>
-            <translation>行</translation>
-        </message>
-        <message>
-            <source>Open Screenshot Folder</source>
-            <translation>開啟截圖目錄</translation>
-        </message>
-        <message>
-            <source>Completed</source>
-            <translation>已完成</translation>
-        </message>
-        <message>
-            <source>Time Elapsed</source>
-            <translation>已執行時間</translation>
-        </message>
-        <message>
-            <source>Waiting for {task_name} task to be completed</source>
-            <translation>等待 {task_name} 任務完成</translation>
-        </message>
-        <message>
-            <source>Instructions</source>
-            <translation>使用說明</translation>
-        </message>
-        <message>
-            <source>Enabled</source>
-            <translation>已啟用</translation>
-        </message>
-        <message>
-            <source>Disabled</source>
-            <translation>未啟用</translation>
-        </message>
-        <message>
-            <source>Stop</source>
-            <translation>停止</translation>
-        </message>
-        <message>
-            <source>Reset Config</source>
-            <translation>重設設定</translation>
-        </message>
-        <message>
-            <source>App Config</source>
-            <translation>軟體設定</translation>
-        </message>
-        <message>
-            <source>Application Theme</source>
-            <translation>應用程式主題</translation>
-        </message>
-        <message>
-            <source>Change the appearance of the application</source>
-            <translation>變更應用程式的外觀</translation>
-        </message>
-        <message>
-            <source>Light</source>
-            <translation>淺色</translation>
-        </message>
-        <message>
-            <source>Dark</source>
-            <translation>深色</translation>
-        </message>
-        <message>
-            <source>Use system setting</source>
-            <translation>使用系統設定</translation>
-        </message>
-        <message>
-            <source>Language</source>
-            <translation>語言</translation>
-        </message>
-        <message>
-            <source>Set your preferred language</source>
-            <translation>選擇您的語言</translation>
-        </message>
-        <message>
-            <source>Actions</source>
-            <translation>操作</translation>
-        </message>
-        <message>
-            <source>Add</source>
-            <translation>新增</translation>
-        </message>
-        <message>
-            <source>Auto Exit After Task</source>
-            <translation>Auto Exit After Task</translation>
-        </message>
-        <message>
-            <source>Available Options</source>
-            <translation>可用選項</translation>
-        </message>
-        <message>
-            <source>Bounding Box</source>
-            <translation>邊界框</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>取消</translation>
-        </message>
-        <message>
-            <source>Category name</source>
-            <translation>分類名稱</translation>
-        </message>
-        <message>
-            <source>Choose Task:</source>
-            <translation>選擇任務:</translation>
-        </message>
-        <message>
-            <source>Class Name (English only)</source>
-            <translation>類別名稱 (僅限英文)</translation>
-        </message>
-        <message>
-            <source>Confirm</source>
-            <translation>確認</translation>
-        </message>
-        <message>
-            <source>Confirm Delete</source>
-            <translation>確認刪除</translation>
-        </message>
-        <message>
-            <source>Copy Task</source>
-            <translation>複製任務</translation>
-        </message>
-        <message>
-            <source>Create</source>
-            <translation>創建</translation>
-        </message>
-        <message>
-            <source>Create New Task</source>
-            <translation>建立新任務</translation>
-        </message>
-        <message>
-            <source>Create Schedule Task</source>
-            <translation>創建計劃任務</translation>
-        </message>
-        <message>
-            <source>Create Task</source>
-            <translation>建立任務</translation>
-        </message>
-        <message>
-            <source>Current App</source>
-            <translation>Current App</translation>
-        </message>
-        <message>
-            <source>Days</source>
-            <translation>天</translation>
-        </message>
-        <message>
-            <source>Delete</source>
-            <translation>刪除</translation>
-        </message>
-        <message>
-            <source>Delete Task</source>
-            <translation>刪除任務</translation>
-        </message>
-        <message>
-            <source>Description (Optional)</source>
-            <translation>描述 (選填)</translation>
-        </message>
-        <message>
-            <source>File</source>
-            <translation>檔案</translation>
-        </message>
-        <message>
-            <source>Generate label enum file</source>
-            <translation>生成標籤列舉檔案</translation>
-        </message>
-        <message>
-            <source>Guide</source>
-            <translation>指南</translation>
-        </message>
-        <message>
-            <source>Hour</source>
-            <translation>小時</translation>
-        </message>
-        <message>
-            <source>Hours</source>
-            <translation>小時</translation>
-        </message>
-        <message>
-            <source>Markup</source>
-            <translation>標注</translation>
-        </message>
-        <message>
-            <source>Minute</source>
-            <translation>分鐘</translation>
-        </message>
-        <message>
-            <source>Modify</source>
-            <translation>修改</translation>
-        </message>
-        <message>
-            <source>Modify Schedule Task</source>
-            <translation>修改計劃任務</translation>
-        </message>
-        <message>
-            <source>Move Down</source>
-            <translation>下移</translation>
-        </message>
-        <message>
-            <source>Move Up</source>
-            <translation>上移</translation>
-        </message>
-        <message>
-            <source>Next Run</source>
-            <translation>下次運行</translation>
-        </message>
-        <message>
-            <source>No templates yet</source>
-            <translation>暫無範本</translation>
-        </message>
-        <message>
-            <source>OK</source>
-            <translation>確定</translation>
-        </message>
-        <message>
-            <source>Other Projects</source>
-            <translation>相關項目</translation>
-        </message>
-        <message>
-            <source>Relative path, e.g. ok_tasks/LabelEnum.py</source>
-            <translation>相對路徑，例如：ok_tasks/LabelEnum.py</translation>
-        </message>
-        <message>
-            <source>Remove</source>
-            <translation>移除</translation>
-        </message>
-        <message>
-            <source>Run</source>
-            <translation>執行</translation>
-        </message>
-        <message>
-            <source>Save</source>
-            <translation>儲存</translation>
-        </message>
-        <message>
-            <source>Save To</source>
-            <translation>儲存到</translation>
-        </message>
-        <message>
-            <source>Saved</source>
-            <translation>Saved</translation>
-        </message>
-        <message>
-            <source>Screenshot</source>
-            <translation>截圖</translation>
-        </message>
-        <message>
-            <source>Search by name or category...</source>
-            <translation>按名稱或分類搜尋...</translation>
-        </message>
-        <message>
-            <source>Search templates...</source>
-            <translation>搜尋範本...</translation>
-        </message>
-        <message>
-            <source>Select Task</source>
-            <translation>選擇任務</translation>
-        </message>
-        <message>
-            <source>Select task to edit</source>
-            <translation>Select task to edit</translation>
-        </message>
-        <message>
-            <source>Selected Options</source>
-            <translation>已選選項</translation>
-        </message>
-        <message>
-            <source>Status</source>
-            <translation>狀態</translation>
-        </message>
-        <message>
-            <source>Take Screenshot</source>
-            <translation>擷取截圖</translation>
-        </message>
-        <message>
-            <source>Task Name</source>
-            <translation>任務名稱</translation>
-        </message>
-        <message>
-            <source>Task rebuilt successfully.</source>
-            <translation>任務重建成功。</translation>
-        </message>
-        <message>
-            <source>Timeout</source>
-            <translation>超時</translation>
-        </message>
-        <message>
-            <source>Trigger Type</source>
-            <translation>觸發類型</translation>
-        </message>
-        <message>
-            <source>assets (standalone app)</source>
-            <translation>assets (獨立應用)</translation>
-        </message>
-        <message>
-            <source>ok_tasks/assets (custom scripts)</source>
-            <translation>ok_tasks/assets (自訂腳本)</translation>
-        </message>
-        <message>
-            <source>GitHub</source>
-            <translation>GitHub</translation>
-        </message>
-        <message>
-            <source>FAQ</source>
-            <translation>FAQ</translation>
-        </message>
-        <message>
-            <source>Website</source>
-            <translation>網站</translation>
-        </message>
-        <message>
-            <source>ok-py Automation Tool</source>
-            <translation>ok-py按鍵精靈</translation>
-        </message>
-        <message>
-            <source>ok-script App Template</source>
-            <translation>ok-script 應用範本</translation>
-        </message>
-        <message>
-            <source>Wuthering Waves</source>
-            <translation>鳴潮</translation>
-        </message>
-        <message>
-            <source>Girls' Frontline 2</source>
-            <translation>少前2</translation>
-        </message>
-        <message>
-            <source>Star Resonance</source>
-            <translation>星痕共鳴</translation>
-        </message>
-        <message>
-            <source>Duet Night Abyss</source>
-            <translation>二重螺旋</translation>
-        </message>
-        <message>
-            <source>Chaos Zero Nightmare</source>
-            <translation>卡厄思夢境</translation>
-        </message>
-        <message>
-            <source>Onmyoji</source>
-            <translation>陰陽師</translation>
-        </message>
-        <message>
-            <source>Arknights: Endfield</source>
-            <translation>明日方舟：終末地</translation>
-        </message>
-        <message>
-            <source>Neverness to Everness</source>
-            <translation>異環</translation>
-        </message>
-        <message>
-            <source>Discord</source>
-            <translation>Discord</translation>
-        </message>
-        <message>
-            <source>Share</source>
-            <translation>分享下載連結</translation>
-        </message>
-        <message>
-            <source>Sponsor</source>
-            <translation>贊助</translation>
-        </message>
-        <message>
-            <source>Share Link copied to clipboard</source>
-            <translation>分享連結已複製到剪貼簿</translation>
-        </message>
-        <message>
-            <source>Starting</source>
-            <translation>正在啟動</translation>
-        </message>
-        <message>
-            <source>App update</source>
-            <translation>應用程式更新</translation>
-        </message>
-        <message>
-            <source>Disclaimer</source>
-            <translation>免責聲明</translation>
-        </message>
-        <message>
-            <source>Check Test Version</source>
-            <translation>檢查測試版本</translation>
-        </message>
-        <message>
-            <source>Check for updates</source>
-            <translation>檢查更新</translation>
-        </message>
-        <message>
-            <source>Click to check for updates</source>
-            <translation>按一下以檢查更新</translation>
-        </message>
-        <message>
-            <source>Version</source>
-            <translation>版本</translation>
-        </message>
-        <message>
-            <source>Update</source>
-            <translation>更新</translation>
-        </message>
-        <message>
-            <source>Downgrade</source>
-            <translation>降級</translation>
-        </message>
-        <message>
-            <source>Current version</source>
-            <translation>目前版本</translation>
-        </message>
-        <message>
-            <source>Checking for updates…</source>
-            <translation>正在檢查更新…</translation>
-        </message>
-        <message>
-            <source>Starting change to {version}…</source>
-            <translation>正在切換至 {version}…</translation>
-        </message>
-        <message>
-            <source>Failed to check for updates: {error}</source>
-            <translation>檢查更新失敗：{error}</translation>
-        </message>
-        <message>
-            <source>No versions are available.</source>
-            <translation>沒有可用版本。</translation>
-        </message>
-        <message>
-            <source>No updates available.</source>
-            <translation>已是最新版本。</translation>
-        </message>
-        <message>
-            <source>No release notes.</source>
-            <translation>暫無更新說明。</translation>
-        </message>
-        <message>
-            <source>Update request accepted. The app will restart to apply it.</source>
-            <translation>更新要求已接受。應用程式將重新啟動以套用更新。</translation>
-        </message>
-        <message>
-            <source>Failed to change version: {error}</source>
-            <translation>切換版本失敗：{error}</translation>
-        </message>
-        <message>
-            <source>Update available.</source>
-            <translation>有可用更新。</translation>
         </message>
     </context>
     <context>
@@ -3777,12 +3538,380 @@
             <source>Download</source>
             <translation>下載</translation>
         </message>
+        <message>
+            <source>Switch</source>
+            <translation>切換</translation>
+        </message>
     </context>
     <context>
         <name>ProjectCard</name>
         <message>
             <source>Download</source>
             <translation>下載</translation>
+        </message>
+    </context>
+    <context>
+        <name>PluginTab</name>
+        <message>
+            <source>Plugins</source>
+            <translation>外掛程式</translation>
+        </message>
+        <message>
+            <source>Add from ZIP</source>
+            <translation>從 ZIP 新增</translation>
+        </message>
+        <message>
+            <source>Add from GitHub</source>
+            <translation>從 GitHub 新增</translation>
+        </message>
+        <message>
+            <source>No plugins installed.</source>
+            <translation>尚未安裝外掛程式。</translation>
+        </message>
+        <message>
+            <source>Version: {}</source>
+            <translation>版本：{}</translation>
+        </message>
+        <message>
+            <source>Delete plugin</source>
+            <translation>刪除外掛程式</translation>
+        </message>
+        <message>
+            <source>Working…</source>
+            <translation>正在處理…</translation>
+        </message>
+        <message>
+            <source>Plugin operation failed: {}</source>
+            <translation>外掛程式操作失敗：{}</translation>
+        </message>
+        <message>
+            <source>Install plugin</source>
+            <translation>安裝外掛程式</translation>
+        </message>
+        <message>
+            <source>GitHub repository</source>
+            <translation>GitHub 儲存庫</translation>
+        </message>
+        <message>
+            <source>Release asset</source>
+            <translation>發行附件</translation>
+        </message>
+        <message>
+            <source>Plugin installed.</source>
+            <translation>外掛程式已安裝。</translation>
+        </message>
+        <message>
+            <source>Delete plugin "{}"?</source>
+            <translation>刪除外掛程式「{}」？</translation>
+        </message>
+        <message>
+            <source>Plugin deleted.</source>
+            <translation>外掛程式已刪除。</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <translation>檢查更新</translation>
+        </message>
+        <message>
+            <source>Update to {}</source>
+            <translation>更新至 {}</translation>
+        </message>
+        <message>
+            <source>Update check failed: {}</source>
+            <translation>檢查更新失敗：{}</translation>
+        </message>
+        <message>
+            <source>Update available for {}: {}</source>
+            <translation>{} 有可用更新：{}</translation>
+        </message>
+        <message>
+            <source>Plugin is up to date.</source>
+            <translation>外掛程式已是最新版本。</translation>
+        </message>
+        <message>
+            <source>Checking for updates…</source>
+            <translation>正在檢查更新…</translation>
+        </message>
+        <message>
+            <source>Restart the application to apply plugin changes.</source>
+            <translation>請重新啟動應用程式以套用外掛程式變更。</translation>
+        </message>
+        <message>
+            <source>Plugin change failed: {}</source>
+            <translation>外掛程式變更失敗：{}</translation>
+        </message>
+        <message>
+            <source>Update failed. Restart to restore the previous version.</source>
+            <translation>更新失敗，請重新啟動以還原舊版本。</translation>
+        </message>
+        <message>
+            <source>Deletion staged. Restart to apply.</source>
+            <translation>已暫存刪除操作，重新啟動後生效。</translation>
+        </message>
+        <message>
+            <source>Update staged: {}. Restart to apply.</source>
+            <translation>已暫存更新：{}，重新啟動後生效。</translation>
+        </message>
+        <message>
+            <source>Cancel pending change</source>
+            <translation>取消待處理操作</translation>
+        </message>
+        <message>
+            <source>Backup cleanup pending. Restart to retry.</source>
+            <translation>備份清理未完成，請重新啟動後重試。</translation>
+        </message>
+        <message>
+            <source>The release archive belongs to a different plugin</source>
+            <translation>此發行壓縮檔屬於其他外掛程式</translation>
+        </message>
+        <message>
+            <source>The release archive is not a newer plugin version</source>
+            <translation>此發行壓縮檔中的外掛程式版本不是較新版本</translation>
+        </message>
+        <message>
+            <source>Add a plugin from a ZIP file or a GitHub release.</source>
+            <translation>從 ZIP 檔案或 GitHub 發行版新增外掛。</translation>
+        </message>
+        <message>
+            <source>From GitHub: {}</source>
+            <translation>來自 GitHub：{}</translation>
+        </message>
+    </context>
+    <context>
+        <name>LabelAndMcpServer</name>
+        <message>
+            <source>Enable MCP Server?</source>
+            <translation>啟用 MCP 伺服器？</translation>
+        </message>
+        <message>
+            <source>MCP lets local coding agents control this app and execute Python code with your account permissions, including reading and changing files. Only connect trusted agents and keep the connection token private. Enable the server now?</source>
+            <translation>MCP 允許本機程式設計代理控制此應用程式，並以您的帳戶權限執行 Python 程式碼，包括讀取和修改檔案。請僅連接可信任的代理，並妥善保管連線權杖。現在啟用伺服器嗎？</translation>
+        </message>
+        <message>
+            <source>MCP server error</source>
+            <translation>MCP 伺服器錯誤</translation>
+        </message>
+        <message>
+            <source>Yes</source>
+            <translation>是</translation>
+        </message>
+        <message>
+            <source>No</source>
+            <translation>否</translation>
+        </message>
+    </context>
+    <context>
+        <name>JobControls</name>
+        <message>
+            <source>The app is controlled by {owner}</source>
+            <translation>應用程式正由 {owner} 控制</translation>
+        </message>
+        <message>
+            <source>Failed after {seconds}s</source>
+            <translation>{seconds} 秒後失敗</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConnectionPopover</name>
+        <message>
+            <source>Game window</source>
+            <translation>遊戲視窗</translation>
+        </message>
+        <message>
+            <source>Open folder</source>
+            <translation>開啟資料夾</translation>
+        </message>
+    </context>
+    <context>
+        <name>DiagnosisPage</name>
+        <message>
+            <source>Boxes</source>
+            <translation>標框</translation>
+        </message>
+        <message>
+            <source>Captures, OCR results and task screenshots appear here.</source>
+            <translation>截圖、OCR 結果和任務截圖會顯示在這裡。</translation>
+        </message>
+        <message>
+            <source>Developer</source>
+            <translation>開發者</translation>
+        </message>
+        <message>
+            <source>Dump Threads</source>
+            <translation>匯出執行緒</translation>
+        </message>
+        <message>
+            <source>No screenshot yet. Capture one to see it here.</source>
+            <translation>還沒有截圖。擷取一張即可在這裡查看。</translation>
+        </message>
+        <message>
+            <source>No text found</source>
+            <translation>未辨識到文字</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>開啟</translation>
+        </message>
+        <message>
+            <source>Open image</source>
+            <translation>開啟圖片</translation>
+        </message>
+        <message>
+            <source>Open screenshot folder</source>
+            <translation>開啟截圖資料夾</translation>
+        </message>
+        <message>
+            <source>Original</source>
+            <translation>原圖</translation>
+        </message>
+        <message>
+            <source>Recent</source>
+            <translation>最近</translation>
+        </message>
+        <message>
+            <source>Run OCR on the current frame and save a screenshot with the text boxes</source>
+            <translation>對目前畫面進行 OCR，並儲存帶文字框的截圖</translation>
+        </message>
+        <message>
+            <source>Saved to {path}</source>
+            <translation>已儲存到 {path}</translation>
+        </message>
+        <message>
+            <source>Screenshots</source>
+            <translation>截圖</translation>
+        </message>
+        <message>
+            <source>Show in folder</source>
+            <translation>在資料夾中顯示</translation>
+        </message>
+        <message>
+            <source>Write every thread's stack to logs/thread_dumps.txt</source>
+            <translation>將所有執行緒的呼叫堆疊寫入 logs/thread_dumps.txt</translation>
+        </message>
+    </context>
+    <context>
+        <name>Dialog</name>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>OK</source>
+            <translation>確定</translation>
+        </message>
+    </context>
+    <context>
+        <name>LogPage</name>
+        <message>
+            <source>Jump to latest</source>
+            <translation>跳到最新</translation>
+        </message>
+        <message>
+            <source>lines</source>
+            <translation>行</translation>
+        </message>
+    </context>
+    <context>
+        <name>NavigationView</name>
+        <message>
+            <source>Collapse</source>
+            <translation>收合</translation>
+        </message>
+        <message>
+            <source>Expand</source>
+            <translation>展開</translation>
+        </message>
+    </context>
+    <context>
+        <name>RunBar</name>
+        <message>
+            <source>+{count} queued</source>
+            <translation>+{count} 個排隊中</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Cancel this task</source>
+            <translation>取消此任務</translation>
+        </message>
+        <message>
+            <source>Game</source>
+            <translation>遊戲</translation>
+        </message>
+        <message>
+            <source>Launches the game if needed, then runs triggers and queued tasks</source>
+            <translation>必要時啟動遊戲，然後執行觸發任務和排隊任務</translation>
+        </message>
+        <message>
+            <source>Launching {name}</source>
+            <translation>正在啟動{name}</translation>
+        </message>
+        <message>
+            <source>No game selected</source>
+            <translation>未選擇遊戲</translation>
+        </message>
+        <message>
+            <source>Pause {name}</source>
+            <translation>暫停{name}</translation>
+        </message>
+        <message>
+            <source>Start {name}</source>
+            <translation>啟動{name}</translation>
+        </message>
+    </context>
+    <context>
+        <name>TaskDetail</name>
+        <message>
+            <source>This task has no settings.</source>
+            <translation>此任務沒有設定。</translation>
+        </message>
+    </context>
+    <context>
+        <name>TasksPage</name>
+        <message>
+            <source>All</source>
+            <translation>全部</translation>
+        </message>
+        <message>
+            <source>More actions</source>
+            <translation>更多操作</translation>
+        </message>
+        <message>
+            <source>On-demand</source>
+            <translation>手動</translation>
+        </message>
+        <message>
+            <source>Paused</source>
+            <translation>已暫停</translation>
+        </message>
+        <message>
+            <source>Queued</source>
+            <translation>排隊中</translation>
+        </message>
+        <message>
+            <source>Run task</source>
+            <translation>執行任務</translation>
+        </message>
+        <message>
+            <source>Select a task to see its settings.</source>
+            <translation>選擇任務以查看其設定。</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>設定</translation>
+        </message>
+        <message>
+            <source>Triggers</source>
+            <translation>觸發任務</translation>
+        </message>
+    </context>
+    <context>
+        <name>Toast</name>
+        <message>
+            <source>Close</source>
+            <translation>關閉</translation>
         </message>
     </context>
 </TS>

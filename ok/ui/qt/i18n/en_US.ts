@@ -93,6 +93,14 @@
             <source>Disclaimer</source>
             <translation>Disclaimer</translation>
         </message>
+        <message>
+            <source>BrownDust II</source>
+            <translation>BrownDust II</translation>
+        </message>
+        <message>
+            <source>Azur Promilia</source>
+            <translation>Azur Promilia</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -242,6 +250,22 @@
         <message>
             <source>No Capture Available or Selected</source>
             <translation>No Capture Available or Selected</translation>
+        </message>
+        <message>
+            <source>Reload tasks</source>
+            <translation>Reload tasks</translation>
+        </message>
+        <message>
+            <source>Waiting to reload tasks...</source>
+            <translation>Waiting to reload tasks...</translation>
+        </message>
+        <message>
+            <source>Reloaded {count} tasks</source>
+            <translation>Reloaded {count} tasks</translation>
+        </message>
+        <message>
+            <source>The app is controlled by {owner}</source>
+            <translation>The app is controlled by {owner}</translation>
         </message>
     </context>
     <context>
@@ -459,6 +483,58 @@
             <source>Run Code</source>
             <translation>Run Code</translation>
         </message>
+        <message>
+            <source>Import failed: {error}</source>
+            <translation>Import failed: {error}</translation>
+        </message>
+        <message>
+            <source>Develop</source>
+            <translation>Develop</translation>
+        </message>
+        <message>
+            <source>Diagnosis</source>
+            <translation>Diagnosis</translation>
+        </message>
+        <message>
+            <source>Disconnect</source>
+            <translation>Disconnect</translation>
+        </message>
+        <message>
+            <source>Game</source>
+            <translation>Game</translation>
+        </message>
+        <message>
+            <source>Log</source>
+            <translation>Log</translation>
+        </message>
+        <message>
+            <source>Remote Control</source>
+            <translation>Remote Control</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>Run</translation>
+        </message>
+        <message>
+            <source>Success</source>
+            <translation>Success</translation>
+        </message>
+        <message>
+            <source>{owner} is controlling the app. Other tasks are stopped.</source>
+            <translation>{owner} is controlling the app. Other tasks are stopped.</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>New version available</source>
+            <translation>New version available</translation>
+        </message>
+        <message>
+            <source>Version {version} is available.</source>
+            <translation>Version {version} is available.</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -512,6 +588,10 @@
         <message>
             <source>Search options...</source>
             <translation>Search options...</translation>
+        </message>
+        <message>
+            <source>Edit List</source>
+            <translation>Edit List</translation>
         </message>
     </context>
     <context>
@@ -592,7 +672,7 @@
         </message>
         <message>
             <source>WGC</source>
-            <translation>WGC - &gt;=Win10, Fast</translation>
+            <translation>WGC - Fast, support HDR (not AutoHDR)</translation>
         </message>
         <message>
             <source>BitBlt</source>
@@ -601,6 +681,22 @@
         <message>
             <source>DXGI</source>
             <translation>DXGI - Slowest, use as backup</translation>
+        </message>
+        <message>
+            <source>WGC - Fast, support HDR (not AutoHDR)</source>
+            <translation>WGC - Fast, support HDR (not AutoHDR)</translation>
+        </message>
+        <message>
+            <source>WGC_HDR - Only use when using AutoHDR (Not Recommended)</source>
+            <translation>WGC_HDR - Only use when using AutoHDR (Not Recommended)</translation>
+        </message>
+        <message>
+            <source>Fast, support HDR (not AutoHDR)</source>
+            <translation>Fast, support HDR (not AutoHDR)</translation>
+        </message>
+        <message>
+            <source>Only use when using AutoHDR (Not Recommended)</source>
+            <translation>Only use when using AutoHDR (Not Recommended)</translation>
         </message>
     </context>
     <context>
@@ -681,6 +777,26 @@
             <source>Configuration takes effect after restart</source>
             <translation>Configuration takes effect after restart</translation>
         </message>
+        <message>
+            <source>Window Material</source>
+            <translation>Window Material</translation>
+        </message>
+        <message>
+            <source>Mica tints the window with your wallpaper, Acrylic blurs what is behind it</source>
+            <translation>Mica tints the window with your wallpaper, Acrylic blurs what is behind it</translation>
+        </message>
+        <message>
+            <source>Mica</source>
+            <translation>Mica</translation>
+        </message>
+        <message>
+            <source>Acrylic</source>
+            <translation>Acrylic</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>None</translation>
+        </message>
     </context>
     <context>
         <name>StartButton</name>
@@ -691,6 +807,14 @@
         <message>
             <source>Pause All</source>
             <translation>Pause All</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>Error</translation>
+        </message>
+        <message>
+            <source>No Task to Run, Please Enable Task First!</source>
+            <translation>No Task to Run, Please Enable Task First!</translation>
         </message>
     </context>
     <context>
@@ -842,6 +966,10 @@
             <source>GPU Driver Warning</source>
             <translation>GPU Driver Warning</translation>
         </message>
+        <message>
+            <source>Try using Alt+F3 to turn it off.</source>
+            <translation>Try using Alt+F3 to turn it off.</translation>
+        </message>
     </context>
     <context>
         <name>StartLoadingDialog</name>
@@ -939,6 +1067,14 @@
         <message>
             <source>View Log</source>
             <translation>View Log</translation>
+        </message>
+        <message>
+            <source>Please Start First</source>
+            <translation>Please Start First</translation>
+        </message>
+        <message>
+            <source>Browser</source>
+            <translation>Browser</translation>
         </message>
     </context>
     <context>
@@ -1710,6 +1846,182 @@
             <source>Enable TLS encryption (STARTTLS for 587, SMTPS for 465)</source>
             <translation>Enable TLS encryption (STARTTLS for 587, SMTPS for 465)</translation>
         </message>
+        <message>
+            <source>Auto HDR is enabled, tasks might not work correctly!</source>
+            <translation>Auto HDR is enabled, tasks might not work correctly!</translation>
+        </message>
+        <message>
+            <source>WGC - Fast, support HDR (not AutoHDR)</source>
+            <translation>WGC - Fast, support HDR (not AutoHDR)</translation>
+        </message>
+        <message>
+            <source>WGC_HDR - Only use when using AutoHDR (Not Recommended)</source>
+            <translation>WGC_HDR - Only use when using AutoHDR (Not Recommended)</translation>
+        </message>
+        <message>
+            <source>Resolution {resolution} check failed, some tasks might not work correctly!</source>
+            <translation>Resolution {resolution} check failed, some tasks might not work correctly!</translation>
+        </message>
+        <message>
+            <source>, the supported ratio is {supported_ratio}</source>
+            <translation>, the supported ratio is {supported_ratio}</translation>
+        </message>
+        <message>
+            <source>, the supported min resolution is {min_size}</source>
+            <translation>, the supported min resolution is {min_size}</translation>
+        </message>
+        <message>
+            <source>{vendor} {feature} is enabled and may cause malfunctions!</source>
+            <translation>{vendor} {feature} is enabled and may cause malfunctions!</translation>
+        </message>
+        <message>
+            <source>GPU Driver Warning</source>
+            <translation>GPU Driver Warning</translation>
+        </message>
+        <message>
+            <source>Fast, support HDR (not AutoHDR)</source>
+            <translation>Fast, support HDR (not AutoHDR)</translation>
+        </message>
+        <message>
+            <source>Only use when using AutoHDR (Not Recommended)</source>
+            <translation>Only use when using AutoHDR (Not Recommended)</translation>
+        </message>
+        <message>
+            <source>Try using Alt+F3 to turn it off.</source>
+            <translation>Try using Alt+F3 to turn it off.</translation>
+        </message>
+        <message>
+            <source>Enable MCP Server</source>
+            <translation>Enable MCP Server</translation>
+        </message>
+        <message>
+            <source>Allow local coding agents to control this app and run Python code</source>
+            <translation>Allow local coding agents to control this app and run Python code</translation>
+        </message>
+        <message>
+            <source>PC version requires admin privileges, Please restart this app with admin privileges!</source>
+            <translation>PC version requires admin privileges, Please restart this app with admin privileges!</translation>
+        </message>
+        <message>
+            <source>No game selected!</source>
+            <translation>No game selected!</translation>
+        </message>
+        <message>
+            <source>Capture failed, please check game window</source>
+            <translation>Capture failed, please check game window</translation>
+        </message>
+        <message>
+            <source>Game path does not exist, Please open game manually!</source>
+            <translation>Game path does not exist, Please open game manually!</translation>
+        </message>
+        <message>
+            <source>Start game timeout!</source>
+            <translation>Start game timeout!</translation>
+        </message>
+        <message>
+            <source>Window is minimized or out of screen, and don't use full-screen exclusive mode!</source>
+            <translation>Window is minimized or out of screen, and don't use full-screen exclusive mode!</translation>
+        </message>
+        <message>
+            <source>Start game failed, please start game first</source>
+            <translation>Start game failed, please start game first</translation>
+        </message>
+        <message>
+            <source>{} is not connected, please select the game window.</source>
+            <translation>{} is not connected, please select the game window.</translation>
+        </message>
+        <message>
+            <source>Selected capture method is not supported by the game or your system!</source>
+            <translation>Selected capture method is not supported by the game or your system!</translation>
+        </message>
+        <message>
+            <source>Image resource load failed, please try install again.(Don't put the app in Downloads folder)</source>
+            <translation>Image resource load failed, please try install again.(Don't put the app in Downloads folder)</translation>
+        </message>
+        <message>
+            <source>Emulator is not connected, start the emulator first!</source>
+            <translation>Emulator is not connected, start the emulator first!</translation>
+        </message>
+        <message>
+            <source>Can't start game, make sure the game is installed</source>
+            <translation>Can't start game, make sure the game is installed</translation>
+        </message>
+        <message>
+            <source>NPU inferring Error, you might need to update the Intel NPU driver!</source>
+            <translation>NPU inferring Error, you might need to update the Intel NPU driver!</translation>
+        </message>
+        <message>
+            <source>Export failed</source>
+            <translation>Export failed</translation>
+        </message>
+        <message>
+            <source>Cannot start: the app is controlled by {owner}</source>
+            <translation>Cannot start: the app is controlled by {owner}</translation>
+        </message>
+        <message>
+            <source>Cannot start {name}: the app is controlled by {owner}</source>
+            <translation>Cannot start {name}: the app is controlled by {owner}</translation>
+        </message>
+        <message>
+            <source>Start failed: {error}</source>
+            <translation>Start failed: {error}</translation>
+        </message>
+        <message>
+            <source>Windows Graphics Capture is busy</source>
+            <translation>Windows Graphics Capture is busy</translation>
+        </message>
+        <message>
+            <source>Windows Graphics Capture is not supported on this system.</source>
+            <translation>Windows Graphics Capture is not supported on this system.</translation>
+        </message>
+        <message>
+            <source>Paused because browser exited</source>
+            <translation>Paused because browser exited</translation>
+        </message>
+        <message>
+            <source>Create Start Menu Shortcut</source>
+            <translation>Create Start Menu Shortcut</translation>
+        </message>
+        <message>
+            <source>Create Desktop Shortcut</source>
+            <translation>Create Desktop Shortcut</translation>
+        </message>
+        <message>
+            <source>Create or update the Start Menu shortcut when the app starts</source>
+            <translation>Create or update the Start Menu shortcut when the app starts</translation>
+        </message>
+        <message>
+            <source>Create or update the Desktop shortcut when the app starts</source>
+            <translation>Create or update the Desktop shortcut when the app starts</translation>
+        </message>
+        <message>
+            <source>Game</source>
+            <translation>Game</translation>
+        </message>
+        <message>
+            <source>Tasks</source>
+            <translation>Tasks</translation>
+        </message>
+        <message>
+            <source>Application</source>
+            <translation>Application</translation>
+        </message>
+        <message>
+            <source>Shortcuts</source>
+            <translation>Shortcuts</translation>
+        </message>
+        <message>
+            <source>Developer</source>
+            <translation>Developer</translation>
+        </message>
+        <message>
+            <source>Other</source>
+            <translation>Other</translation>
+        </message>
+        <message>
+            <source>Created or updated shortcuts: {paths}</source>
+            <translation>Created or updated shortcuts: {paths}</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>
@@ -1875,6 +2187,26 @@
         <message>
             <source>Cancel</source>
             <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Modify</source>
+            <translation>Modify</translation>
+        </message>
+        <message>
+            <source>Modify Schedule Task</source>
+            <translation>Modify Schedule Task</translation>
+        </message>
+        <message>
+            <source>Task Index (-t)</source>
+            <translation>Task Index (-t)</translation>
+        </message>
+        <message>
+            <source>Task Name</source>
+            <translation>Task Name</translation>
+        </message>
+        <message>
+            <source>Windows runs the app with this task at the chosen time, even when it is closed.</source>
+            <translation>Windows runs the app with this task at the chosen time, even when it is closed.</translation>
         </message>
     </context>
     <context>
@@ -2070,6 +2402,26 @@
             <source>Failed to create task</source>
             <translation>Failed to create task</translation>
         </message>
+        <message>
+            <source>Current App</source>
+            <translation>Current App</translation>
+        </message>
+        <message>
+            <source>No scheduled tasks</source>
+            <translation>No scheduled tasks</translation>
+        </message>
+        <message>
+            <source>Run a task every day, week or month without opening the app.</source>
+            <translation>Run a task every day, week or month without opening the app.</translation>
+        </message>
+        <message>
+            <source>Task Schedule</source>
+            <translation>Task Schedule</translation>
+        </message>
+        <message>
+            <source>Windows Task Scheduler starts the app and runs these tasks, even when the app is closed.</source>
+            <translation>Windows Task Scheduler starts the app and runs these tasks, even when the app is closed.</translation>
+        </message>
     </context>
     <context>
         <name>MarkUpWindow</name>
@@ -2092,6 +2444,26 @@
         <message>
             <source>Right click to copy color</source>
             <translation>Right click to copy color</translation>
+        </message>
+        <message>
+            <source>Features</source>
+            <translation>Features</translation>
+        </message>
+        <message>
+            <source>Next image (→)</source>
+            <translation>Next image (→)</translation>
+        </message>
+        <message>
+            <source>No features yet. Press R and click two corners to draw one.</source>
+            <translation>No features yet. Press R and click two corners to draw one.</translation>
+        </message>
+        <message>
+            <source>Previous image (←)</source>
+            <translation>Previous image (←)</translation>
+        </message>
+        <message>
+            <source>Scroll to zoom  ·  Drag empty space to pan  ·  Drag a box to move it, its edges to resize  ·  Right click to copy the color  ·  Changes save automatically</source>
+            <translation>Scroll to zoom  ·  Drag empty space to pan  ·  Drag a box to move it, its edges to resize  ·  Right click to copy the color  ·  Changes save automatically</translation>
         </message>
     </context>
     <context>
@@ -2131,6 +2503,10 @@
         <message>
             <source>Already exists in '{}'</source>
             <translation>Already exists in '{}'</translation>
+        </message>
+        <message>
+            <source>Name the feature tasks will look for.</source>
+            <translation>Name the feature tasks will look for.</translation>
         </message>
     </context>
     <context>
@@ -2715,6 +3091,58 @@
             <source>Guide</source>
             <translation>Guide</translation>
         </message>
+        <message>
+            <source>Error deleting task: {error}</source>
+            <translation>Error deleting task: {error}</translation>
+        </message>
+        <message>
+            <source>Error creating task: {error}</source>
+            <translation>Error creating task: {error}</translation>
+        </message>
+        <message>
+            <source>Error copying task: {error}</source>
+            <translation>Error copying task: {error}</translation>
+        </message>
+        <message>
+            <source>Class Name (English only)</source>
+            <translation>Class Name (English only)</translation>
+        </message>
+        <message>
+            <source>Click a call to insert it at the cursor.</source>
+            <translation>Click a call to insert it at the cursor.</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>Confirm</translation>
+        </message>
+        <message>
+            <source>Create a task from scratch or copy an existing one to start.</source>
+            <translation>Create a task from scratch or copy an existing one to start.</translation>
+        </message>
+        <message>
+            <source>Description (Optional)</source>
+            <translation>Description (Optional)</translation>
+        </message>
+        <message>
+            <source>Don't Save</source>
+            <translation>Don't Save</translation>
+        </message>
+        <message>
+            <source>No scripts yet</source>
+            <translation>No scripts yet</translation>
+        </message>
+        <message>
+            <source>Select task to copy...</source>
+            <translation>Select task to copy...</translation>
+        </message>
+        <message>
+            <source>Task Name</source>
+            <translation>Task Name</translation>
+        </message>
+        <message>
+            <source>Templates</source>
+            <translation>Templates</translation>
+        </message>
     </context>
     <context>
         <name>CreateTaskDialog</name>
@@ -2864,6 +3292,38 @@
             <source>Invalid relative path. Example: ok_tasks/LabelEnum.py</source>
             <translation>Invalid relative path. Example: ok_tasks/LabelEnum.py</translation>
         </message>
+        <message>
+            <source>Generate function</source>
+            <translation>Generate function</translation>
+        </message>
+        <message>
+            <source>Split(Recommend)</source>
+            <translation>Split(Recommend)</translation>
+        </message>
+        <message>
+            <source>Compress (obsolete)</source>
+            <translation>Compress (obsolete)</translation>
+        </message>
+        <message>
+            <source>Screenshot failed: {e}</source>
+            <translation>Screenshot failed: {e}</translation>
+        </message>
+        <message>
+            <source>Save failed: {e}</source>
+            <translation>Save failed: {e}</translation>
+        </message>
+        <message>
+            <source>Delete failed: {e}</source>
+            <translation>Delete failed: {e}</translation>
+        </message>
+        <message>
+            <source>Could not write screenshot to {path}</source>
+            <translation>Could not write screenshot to {path}</translation>
+        </message>
+        <message>
+            <source>Take a screenshot of the game, then mark up the features tasks should find.</source>
+            <translation>Take a screenshot of the game, then mark up the features tasks should find.</translation>
+        </message>
     </context>
     <context>
         <name>TemplateInputDialog</name>
@@ -2874,6 +3334,10 @@
         <message>
             <source>Cancel</source>
             <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Parameter '{param_name}' is required!</source>
+            <translation>Parameter '{param_name}' is required!</translation>
         </message>
     </context>
     <context>
@@ -2901,6 +3365,14 @@
         <message>
             <source>BrowserInteraction</source>
             <translation>BrowserInteraction - Background</translation>
+        </message>
+        <message>
+            <source>Default Interaction</source>
+            <translation>Default Interaction</translation>
+        </message>
+        <message>
+            <source>WindowsInteraction</source>
+            <translation>WindowsInteraction</translation>
         </message>
     </context>
     <context>
@@ -2935,6 +3407,22 @@
         <message>
             <source>Confirm Delete</source>
             <translation>Confirm Delete</translation>
+        </message>
+        <message>
+            <source>Copy annotation</source>
+            <translation>Copy annotation</translation>
+        </message>
+        <message>
+            <source>Copy color</source>
+            <translation>Copy color</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Delete</translation>
+        </message>
+        <message>
+            <source>Modify</source>
+            <translation>Modify</translation>
         </message>
     </context>
     <context>
@@ -2972,733 +3460,6 @@
         <message>
             <source>Select File or Folder</source>
             <translation>Select File or Folder</translation>
-        </message>
-    </context>
-    <context>
-        <name>WebUI</name>
-        <message>
-            <source>Automation control</source>
-            <translation>Automation control</translation>
-        </message>
-        <message>
-            <source>A local command center for tasks, triggers, and runtime events.</source>
-            <translation>A local command center for tasks, triggers, and runtime events.</translation>
-        </message>
-        <message>
-            <source>Live</source>
-            <translation>Live</translation>
-        </message>
-        <message>
-            <source>Reconnecting</source>
-            <translation>Reconnecting</translation>
-        </message>
-        <message>
-            <source>Runtime error</source>
-            <translation>Runtime error</translation>
-        </message>
-        <message>
-            <source>Executor</source>
-            <translation>Executor</translation>
-        </message>
-        <message>
-            <source>Idle</source>
-            <translation>Idle</translation>
-        </message>
-        <message>
-            <source>Current task</source>
-            <translation>Current task</translation>
-        </message>
-        <message>
-            <source>None</source>
-            <translation>None</translation>
-        </message>
-        <message>
-            <source>Resume</source>
-            <translation>Resume</translation>
-        </message>
-        <message>
-            <source>Pause</source>
-            <translation>Pause</translation>
-        </message>
-        <message>
-            <source>Stop task</source>
-            <translation>Stop task</translation>
-        </message>
-        <message>
-            <source>Tasks</source>
-            <translation>Tasks</translation>
-        </message>
-        <message>
-            <source>{count} available</source>
-            <translation>{count} available</translation>
-        </message>
-        <message>
-            <source>Filter tasks</source>
-            <translation>Filter tasks</translation>
-        </message>
-        <message>
-            <source>Refresh tasks</source>
-            <translation>Refresh tasks</translation>
-        </message>
-        <message>
-            <source>Refresh</source>
-            <translation>Refresh</translation>
-        </message>
-        <message>
-            <source>Trigger</source>
-            <translation>Trigger</translation>
-        </message>
-        <message>
-            <source>One-time</source>
-            <translation>One-time</translation>
-        </message>
-        <message>
-            <source>Running</source>
-            <translation>Running</translation>
-        </message>
-        <message>
-            <source>Paused</source>
-            <translation>Paused</translation>
-        </message>
-        <message>
-            <source>Start</source>
-            <translation>Start</translation>
-        </message>
-        <message>
-            <source>No tasks match “{query}”.</source>
-            <translation>No tasks match “{query}”.</translation>
-        </message>
-        <message>
-            <source>Live events</source>
-            <translation>Live events</translation>
-        </message>
-        <message>
-            <source>Latest 100 messages</source>
-            <translation>Latest 100 messages</translation>
-        </message>
-        <message>
-            <source>Clear</source>
-            <translation>Clear</translation>
-        </message>
-        <message>
-            <source>Waiting for runtime events…</source>
-            <translation>Waiting for runtime events…</translation>
-        </message>
-        <message>
-            <source>Could not reach the automation runtime</source>
-            <translation>Could not reach the automation runtime</translation>
-        </message>
-        <message>
-            <source>Request failed</source>
-            <translation>Request failed</translation>
-        </message>
-        <message>
-            <source>Action failed</source>
-            <translation>Action failed</translation>
-        </message>
-        <message>
-            <source>Back</source>
-            <translation>Back</translation>
-        </message>
-        <message>
-            <source>Capture</source>
-            <translation>Capture</translation>
-        </message>
-        <message>
-            <source>Capture Method</source>
-            <translation>Capture Method</translation>
-        </message>
-        <message>
-            <source>Choose Interaction</source>
-            <translation>Choose Interaction</translation>
-        </message>
-        <message>
-            <source>Choose Window</source>
-            <translation>Choose Window</translation>
-        </message>
-        <message>
-            <source>Close</source>
-            <translation>Close</translation>
-        </message>
-        <message>
-            <source>Debug</source>
-            <translation>Debug</translation>
-        </message>
-        <message>
-            <source>Disable Boxes</source>
-            <translation>Disable Boxes</translation>
-        </message>
-        <message>
-            <source>Disconnected</source>
-            <translation>Disconnected</translation>
-        </message>
-        <message>
-            <source>Enable Boxes</source>
-            <translation>Enable Boxes</translation>
-        </message>
-        <message>
-            <source>Export Logs</source>
-            <translation>Export Logs</translation>
-        </message>
-        <message>
-            <source>Install Folder</source>
-            <translation>Install Folder</translation>
-        </message>
-        <message>
-            <source>Loading</source>
-            <translation>Loading</translation>
-        </message>
-        <message>
-            <source>Log Folder</source>
-            <translation>Log Folder</translation>
-        </message>
-        <message>
-            <source>Maximize</source>
-            <translation>Maximize</translation>
-        </message>
-        <message>
-            <source>Minimize</source>
-            <translation>Minimize</translation>
-        </message>
-        <message>
-            <source>No options available</source>
-            <translation>No options available</translation>
-        </message>
-        <message>
-            <source>No windows found</source>
-            <translation>No windows found</translation>
-        </message>
-        <message>
-            <source>Refreshing</source>
-            <translation>Refreshing</translation>
-        </message>
-        <message>
-            <source>Screenshot Folder</source>
-            <translation>Screenshot Folder</translation>
-        </message>
-        <message>
-            <source>Search title or exe...</source>
-            <translation>Search title or exe...</translation>
-        </message>
-        <message>
-            <source>Toggle navigation</source>
-            <translation>Toggle navigation</translation>
-        </message>
-        <message>
-            <source>View Log</source>
-            <translation>View Log</translation>
-        </message>
-        <message>
-            <source>{page} is not available in the web UI yet.</source>
-            <translation>{page} is not available in the web UI yet.</translation>
-        </message>
-        <message>
-            <source>About</source>
-            <translation>About</translation>
-        </message>
-        <message>
-            <source>Character Code</source>
-            <translation>Character Code</translation>
-        </message>
-        <message>
-            <source>Character Settings</source>
-            <translation>Character Settings</translation>
-        </message>
-        <message>
-            <source>Game Hotkeys</source>
-            <translation>Game Hotkeys</translation>
-        </message>
-        <message>
-            <source>Notifications</source>
-            <translation>Notifications</translation>
-        </message>
-        <message>
-            <source>Schedule</source>
-            <translation>Schedule</translation>
-        </message>
-        <message>
-            <source>Script</source>
-            <translation>Script</translation>
-        </message>
-        <message>
-            <source>Settings</source>
-            <translation>Settings</translation>
-        </message>
-        <message>
-            <source>Templates</source>
-            <translation>Templates</translation>
-        </message>
-        <message>
-            <source>Triggers</source>
-            <translation>Triggers</translation>
-        </message>
-        <message>
-            <source>All Levels</source>
-            <translation>All Levels</translation>
-        </message>
-        <message>
-            <source>Capture Preview</source>
-            <translation>Capture Preview</translation>
-        </message>
-        <message>
-            <source>Captured game frame</source>
-            <translation>Captured game frame</translation>
-        </message>
-        <message>
-            <source>Could not load logs</source>
-            <translation>Could not load logs</translation>
-        </message>
-        <message>
-            <source>Filter logs...</source>
-            <translation>Filter logs...</translation>
-        </message>
-        <message>
-            <source>Log level</source>
-            <translation>Log level</translation>
-        </message>
-        <message>
-            <source>Waiting for ok-script.log</source>
-            <translation>Waiting for ok-script.log</translation>
-        </message>
-        <message>
-            <source>lines</source>
-            <translation>lines</translation>
-        </message>
-        <message>
-            <source>Open Screenshot Folder</source>
-            <translation>Open Screenshot Folder</translation>
-        </message>
-        <message>
-            <source>Completed</source>
-            <translation>Completed</translation>
-        </message>
-        <message>
-            <source>Time Elapsed</source>
-            <translation>Time Elapsed</translation>
-        </message>
-        <message>
-            <source>Waiting for {task_name} task to be completed</source>
-            <translation>Waiting for {task_name} task to be completed</translation>
-        </message>
-        <message>
-            <source>Instructions</source>
-            <translation>Instructions</translation>
-        </message>
-        <message>
-            <source>Enabled</source>
-            <translation>Enabled</translation>
-        </message>
-        <message>
-            <source>Disabled</source>
-            <translation>Disabled</translation>
-        </message>
-        <message>
-            <source>Stop</source>
-            <translation>Stop</translation>
-        </message>
-        <message>
-            <source>Reset Config</source>
-            <translation>Reset Config</translation>
-        </message>
-        <message>
-            <source>App Config</source>
-            <translation>App Config</translation>
-        </message>
-        <message>
-            <source>Application Theme</source>
-            <translation>Application Theme</translation>
-        </message>
-        <message>
-            <source>Change the appearance of the application</source>
-            <translation>Change the appearance of the application</translation>
-        </message>
-        <message>
-            <source>Light</source>
-            <translation>Light</translation>
-        </message>
-        <message>
-            <source>Dark</source>
-            <translation>Dark</translation>
-        </message>
-        <message>
-            <source>Use system setting</source>
-            <translation>Use system setting</translation>
-        </message>
-        <message>
-            <source>Language</source>
-            <translation>Language</translation>
-        </message>
-        <message>
-            <source>Set your preferred language</source>
-            <translation>Set your preferred language</translation>
-        </message>
-        <message>
-            <source>Actions</source>
-            <translation>Actions</translation>
-        </message>
-        <message>
-            <source>Add</source>
-            <translation>Add</translation>
-        </message>
-        <message>
-            <source>Auto Exit After Task</source>
-            <translation>Auto Exit After Task</translation>
-        </message>
-        <message>
-            <source>Available Options</source>
-            <translation>Available Options</translation>
-        </message>
-        <message>
-            <source>Bounding Box</source>
-            <translation>Bounding Box</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>Cancel</translation>
-        </message>
-        <message>
-            <source>Category name</source>
-            <translation>Category name</translation>
-        </message>
-        <message>
-            <source>Choose Task:</source>
-            <translation>Choose Task:</translation>
-        </message>
-        <message>
-            <source>Class Name (English only)</source>
-            <translation>Class Name (English only)</translation>
-        </message>
-        <message>
-            <source>Confirm</source>
-            <translation>Confirm</translation>
-        </message>
-        <message>
-            <source>Confirm Delete</source>
-            <translation>Confirm Delete</translation>
-        </message>
-        <message>
-            <source>Copy Task</source>
-            <translation>Copy Task</translation>
-        </message>
-        <message>
-            <source>Create</source>
-            <translation>Create</translation>
-        </message>
-        <message>
-            <source>Create New Task</source>
-            <translation>Create New Task</translation>
-        </message>
-        <message>
-            <source>Create Schedule Task</source>
-            <translation>Create Schedule Task</translation>
-        </message>
-        <message>
-            <source>Create Task</source>
-            <translation>Create Task</translation>
-        </message>
-        <message>
-            <source>Current App</source>
-            <translation>Current App</translation>
-        </message>
-        <message>
-            <source>Days</source>
-            <translation>Days</translation>
-        </message>
-        <message>
-            <source>Delete</source>
-            <translation>Delete</translation>
-        </message>
-        <message>
-            <source>Delete Task</source>
-            <translation>Delete Task</translation>
-        </message>
-        <message>
-            <source>Description (Optional)</source>
-            <translation>Description (Optional)</translation>
-        </message>
-        <message>
-            <source>File</source>
-            <translation>File</translation>
-        </message>
-        <message>
-            <source>Generate label enum file</source>
-            <translation>Generate label enum file</translation>
-        </message>
-        <message>
-            <source>Guide</source>
-            <translation>Guide</translation>
-        </message>
-        <message>
-            <source>Hour</source>
-            <translation>Hour</translation>
-        </message>
-        <message>
-            <source>Hours</source>
-            <translation>Hours</translation>
-        </message>
-        <message>
-            <source>Markup</source>
-            <translation>Markup</translation>
-        </message>
-        <message>
-            <source>Minute</source>
-            <translation>Minute</translation>
-        </message>
-        <message>
-            <source>Modify</source>
-            <translation>Modify</translation>
-        </message>
-        <message>
-            <source>Modify Schedule Task</source>
-            <translation>Modify Schedule Task</translation>
-        </message>
-        <message>
-            <source>Move Down</source>
-            <translation>Move Down</translation>
-        </message>
-        <message>
-            <source>Move Up</source>
-            <translation>Move Up</translation>
-        </message>
-        <message>
-            <source>Next Run</source>
-            <translation>Next Run</translation>
-        </message>
-        <message>
-            <source>No templates yet</source>
-            <translation>No templates yet</translation>
-        </message>
-        <message>
-            <source>OK</source>
-            <translation>OK</translation>
-        </message>
-        <message>
-            <source>Other Projects</source>
-            <translation>Other Projects</translation>
-        </message>
-        <message>
-            <source>Relative path, e.g. ok_tasks/LabelEnum.py</source>
-            <translation>Relative path, e.g. ok_tasks/LabelEnum.py</translation>
-        </message>
-        <message>
-            <source>Remove</source>
-            <translation>Remove</translation>
-        </message>
-        <message>
-            <source>Run</source>
-            <translation>Run</translation>
-        </message>
-        <message>
-            <source>Save</source>
-            <translation>Save</translation>
-        </message>
-        <message>
-            <source>Save To</source>
-            <translation>Save To</translation>
-        </message>
-        <message>
-            <source>Saved</source>
-            <translation>Saved</translation>
-        </message>
-        <message>
-            <source>Screenshot</source>
-            <translation>Screenshot</translation>
-        </message>
-        <message>
-            <source>Search by name or category...</source>
-            <translation>Search by name or category...</translation>
-        </message>
-        <message>
-            <source>Search templates...</source>
-            <translation>Search templates...</translation>
-        </message>
-        <message>
-            <source>Select Task</source>
-            <translation>Select Task</translation>
-        </message>
-        <message>
-            <source>Select task to edit</source>
-            <translation>Select task to edit</translation>
-        </message>
-        <message>
-            <source>Selected Options</source>
-            <translation>Selected Options</translation>
-        </message>
-        <message>
-            <source>Status</source>
-            <translation>Status</translation>
-        </message>
-        <message>
-            <source>Take Screenshot</source>
-            <translation>Take Screenshot</translation>
-        </message>
-        <message>
-            <source>Task Name</source>
-            <translation>Task Name</translation>
-        </message>
-        <message>
-            <source>Task rebuilt successfully.</source>
-            <translation>Task rebuilt successfully.</translation>
-        </message>
-        <message>
-            <source>Timeout</source>
-            <translation>Timeout</translation>
-        </message>
-        <message>
-            <source>Trigger Type</source>
-            <translation>Trigger Type</translation>
-        </message>
-        <message>
-            <source>assets (standalone app)</source>
-            <translation>assets (standalone app)</translation>
-        </message>
-        <message>
-            <source>ok_tasks/assets (custom scripts)</source>
-            <translation>ok_tasks/assets (custom scripts)</translation>
-        </message>
-        <message>
-            <source>GitHub</source>
-            <translation>GitHub</translation>
-        </message>
-        <message>
-            <source>FAQ</source>
-            <translation>FAQ</translation>
-        </message>
-        <message>
-            <source>Website</source>
-            <translation>Website</translation>
-        </message>
-        <message>
-            <source>ok-py Automation Tool</source>
-            <translation>ok-py Automation Tool</translation>
-        </message>
-        <message>
-            <source>ok-script App Template</source>
-            <translation>ok-script App Template</translation>
-        </message>
-        <message>
-            <source>Wuthering Waves</source>
-            <translation>Wuthering Waves</translation>
-        </message>
-        <message>
-            <source>Girls' Frontline 2</source>
-            <translation>Girls' Frontline 2</translation>
-        </message>
-        <message>
-            <source>Star Resonance</source>
-            <translation>Star Resonance</translation>
-        </message>
-        <message>
-            <source>Duet Night Abyss</source>
-            <translation>Duet Night Abyss</translation>
-        </message>
-        <message>
-            <source>Chaos Zero Nightmare</source>
-            <translation>Chaos Zero Nightmare</translation>
-        </message>
-        <message>
-            <source>Onmyoji</source>
-            <translation>Onmyoji</translation>
-        </message>
-        <message>
-            <source>Arknights: Endfield</source>
-            <translation>Arknights: Endfield</translation>
-        </message>
-        <message>
-            <source>Neverness to Everness</source>
-            <translation>Neverness to Everness</translation>
-        </message>
-        <message>
-            <source>Discord</source>
-            <translation>Discord</translation>
-        </message>
-        <message>
-            <source>Share</source>
-            <translation>Share</translation>
-        </message>
-        <message>
-            <source>Sponsor</source>
-            <translation>Sponsor</translation>
-        </message>
-        <message>
-            <source>Share Link copied to clipboard</source>
-            <translation>Share Link copied to clipboard</translation>
-        </message>
-        <message>
-            <source>Starting</source>
-            <translation>Starting</translation>
-        </message>
-        <message>
-            <source>App update</source>
-            <translation>App update</translation>
-        </message>
-        <message>
-            <source>Disclaimer</source>
-            <translation>Disclaimer</translation>
-        </message>
-        <message>
-            <source>Check Test Version</source>
-            <translation>Check Test Version</translation>
-        </message>
-        <message>
-            <source>Check for updates</source>
-            <translation>Check for updates</translation>
-        </message>
-        <message>
-            <source>Click to check for updates</source>
-            <translation>Click to check for updates</translation>
-        </message>
-        <message>
-            <source>Version</source>
-            <translation>Version</translation>
-        </message>
-        <message>
-            <source>Update</source>
-            <translation>Update</translation>
-        </message>
-        <message>
-            <source>Downgrade</source>
-            <translation>Downgrade</translation>
-        </message>
-        <message>
-            <source>Current version</source>
-            <translation>Current version</translation>
-        </message>
-        <message>
-            <source>Checking for updates…</source>
-            <translation>Checking for updates…</translation>
-        </message>
-        <message>
-            <source>Starting change to {version}…</source>
-            <translation>Starting change to {version}…</translation>
-        </message>
-        <message>
-            <source>Failed to check for updates: {error}</source>
-            <translation>Failed to check for updates: {error}</translation>
-        </message>
-        <message>
-            <source>No versions are available.</source>
-            <translation>No versions are available.</translation>
-        </message>
-        <message>
-            <source>No updates available.</source>
-            <translation>No updates available.</translation>
-        </message>
-        <message>
-            <source>No release notes.</source>
-            <translation>No release notes.</translation>
-        </message>
-        <message>
-            <source>Update request accepted. The app will restart to apply it.</source>
-            <translation>Update request accepted. The app will restart to apply it.</translation>
-        </message>
-        <message>
-            <source>Failed to change version: {error}</source>
-            <translation>Failed to change version: {error}</translation>
-        </message>
-        <message>
-            <source>Update available.</source>
-            <translation>Update available.</translation>
         </message>
     </context>
     <context>
@@ -3783,12 +3544,380 @@
             <source>Download</source>
             <translation>Download</translation>
         </message>
+        <message>
+            <source>Switch</source>
+            <translation>Switch</translation>
+        </message>
     </context>
     <context>
         <name>ProjectCard</name>
         <message>
             <source>Download</source>
             <translation>Download</translation>
+        </message>
+    </context>
+    <context>
+        <name>PluginTab</name>
+        <message>
+            <source>Plugins</source>
+            <translation>Plugins</translation>
+        </message>
+        <message>
+            <source>Add from ZIP</source>
+            <translation>Add from ZIP</translation>
+        </message>
+        <message>
+            <source>Add from GitHub</source>
+            <translation>Add from GitHub</translation>
+        </message>
+        <message>
+            <source>No plugins installed.</source>
+            <translation>No plugins installed.</translation>
+        </message>
+        <message>
+            <source>Version: {}</source>
+            <translation>Version: {}</translation>
+        </message>
+        <message>
+            <source>Delete plugin</source>
+            <translation>Delete plugin</translation>
+        </message>
+        <message>
+            <source>Working…</source>
+            <translation>Working…</translation>
+        </message>
+        <message>
+            <source>Plugin operation failed: {}</source>
+            <translation>Plugin operation failed: {}</translation>
+        </message>
+        <message>
+            <source>Install plugin</source>
+            <translation>Install plugin</translation>
+        </message>
+        <message>
+            <source>GitHub repository</source>
+            <translation>GitHub repository</translation>
+        </message>
+        <message>
+            <source>Release asset</source>
+            <translation>Release asset</translation>
+        </message>
+        <message>
+            <source>Plugin installed.</source>
+            <translation>Plugin installed.</translation>
+        </message>
+        <message>
+            <source>Delete plugin "{}"?</source>
+            <translation>Delete plugin "{}"?</translation>
+        </message>
+        <message>
+            <source>Plugin deleted.</source>
+            <translation>Plugin deleted.</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <translation>Check for updates</translation>
+        </message>
+        <message>
+            <source>Update to {}</source>
+            <translation>Update to {}</translation>
+        </message>
+        <message>
+            <source>Update check failed: {}</source>
+            <translation>Update check failed: {}</translation>
+        </message>
+        <message>
+            <source>Update available for {}: {}</source>
+            <translation>Update available for {}: {}</translation>
+        </message>
+        <message>
+            <source>Plugin is up to date.</source>
+            <translation>Plugin is up to date.</translation>
+        </message>
+        <message>
+            <source>Checking for updates…</source>
+            <translation>Checking for updates…</translation>
+        </message>
+        <message>
+            <source>Restart the application to apply plugin changes.</source>
+            <translation>Restart the application to apply plugin changes.</translation>
+        </message>
+        <message>
+            <source>Plugin change failed: {}</source>
+            <translation>Plugin change failed: {}</translation>
+        </message>
+        <message>
+            <source>Update failed. Restart to restore the previous version.</source>
+            <translation>Update failed. Restart to restore the previous version.</translation>
+        </message>
+        <message>
+            <source>Deletion staged. Restart to apply.</source>
+            <translation>Deletion staged. Restart to apply.</translation>
+        </message>
+        <message>
+            <source>Update staged: {}. Restart to apply.</source>
+            <translation>Update staged: {}. Restart to apply.</translation>
+        </message>
+        <message>
+            <source>Cancel pending change</source>
+            <translation>Cancel pending change</translation>
+        </message>
+        <message>
+            <source>Backup cleanup pending. Restart to retry.</source>
+            <translation>Backup cleanup pending. Restart to retry.</translation>
+        </message>
+        <message>
+            <source>The release archive belongs to a different plugin</source>
+            <translation>The release archive belongs to a different plugin</translation>
+        </message>
+        <message>
+            <source>The release archive is not a newer plugin version</source>
+            <translation>The release archive is not a newer plugin version</translation>
+        </message>
+        <message>
+            <source>Add a plugin from a ZIP file or a GitHub release.</source>
+            <translation>Add a plugin from a ZIP file or a GitHub release.</translation>
+        </message>
+        <message>
+            <source>From GitHub: {}</source>
+            <translation>From GitHub: {}</translation>
+        </message>
+    </context>
+    <context>
+        <name>LabelAndMcpServer</name>
+        <message>
+            <source>Enable MCP Server?</source>
+            <translation>Enable MCP Server?</translation>
+        </message>
+        <message>
+            <source>MCP lets local coding agents control this app and execute Python code with your account permissions, including reading and changing files. Only connect trusted agents and keep the connection token private. Enable the server now?</source>
+            <translation>MCP lets local coding agents control this app and execute Python code with your account permissions, including reading and changing files. Only connect trusted agents and keep the connection token private. Enable the server now?</translation>
+        </message>
+        <message>
+            <source>MCP server error</source>
+            <translation>MCP server error</translation>
+        </message>
+        <message>
+            <source>Yes</source>
+            <translation>Yes</translation>
+        </message>
+        <message>
+            <source>No</source>
+            <translation>No</translation>
+        </message>
+    </context>
+    <context>
+        <name>JobControls</name>
+        <message>
+            <source>The app is controlled by {owner}</source>
+            <translation>The app is controlled by {owner}</translation>
+        </message>
+        <message>
+            <source>Failed after {seconds}s</source>
+            <translation>Failed after {seconds}s</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConnectionPopover</name>
+        <message>
+            <source>Game window</source>
+            <translation>Game window</translation>
+        </message>
+        <message>
+            <source>Open folder</source>
+            <translation>Open folder</translation>
+        </message>
+    </context>
+    <context>
+        <name>DiagnosisPage</name>
+        <message>
+            <source>Boxes</source>
+            <translation>Boxes</translation>
+        </message>
+        <message>
+            <source>Captures, OCR results and task screenshots appear here.</source>
+            <translation>Captures, OCR results and task screenshots appear here.</translation>
+        </message>
+        <message>
+            <source>Developer</source>
+            <translation>Developer</translation>
+        </message>
+        <message>
+            <source>Dump Threads</source>
+            <translation>Dump Threads</translation>
+        </message>
+        <message>
+            <source>No screenshot yet. Capture one to see it here.</source>
+            <translation>No screenshot yet. Capture one to see it here.</translation>
+        </message>
+        <message>
+            <source>No text found</source>
+            <translation>No text found</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>Open</translation>
+        </message>
+        <message>
+            <source>Open image</source>
+            <translation>Open image</translation>
+        </message>
+        <message>
+            <source>Open screenshot folder</source>
+            <translation>Open screenshot folder</translation>
+        </message>
+        <message>
+            <source>Original</source>
+            <translation>Original</translation>
+        </message>
+        <message>
+            <source>Recent</source>
+            <translation>Recent</translation>
+        </message>
+        <message>
+            <source>Run OCR on the current frame and save a screenshot with the text boxes</source>
+            <translation>Run OCR on the current frame and save a screenshot with the text boxes</translation>
+        </message>
+        <message>
+            <source>Saved to {path}</source>
+            <translation>Saved to {path}</translation>
+        </message>
+        <message>
+            <source>Screenshots</source>
+            <translation>Screenshots</translation>
+        </message>
+        <message>
+            <source>Show in folder</source>
+            <translation>Show in folder</translation>
+        </message>
+        <message>
+            <source>Write every thread's stack to logs/thread_dumps.txt</source>
+            <translation>Write every thread's stack to logs/thread_dumps.txt</translation>
+        </message>
+    </context>
+    <context>
+        <name>Dialog</name>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>OK</source>
+            <translation>OK</translation>
+        </message>
+    </context>
+    <context>
+        <name>LogPage</name>
+        <message>
+            <source>Jump to latest</source>
+            <translation>Jump to latest</translation>
+        </message>
+        <message>
+            <source>lines</source>
+            <translation>lines</translation>
+        </message>
+    </context>
+    <context>
+        <name>NavigationView</name>
+        <message>
+            <source>Collapse</source>
+            <translation>Collapse</translation>
+        </message>
+        <message>
+            <source>Expand</source>
+            <translation>Expand</translation>
+        </message>
+    </context>
+    <context>
+        <name>RunBar</name>
+        <message>
+            <source>+{count} queued</source>
+            <translation>+{count} queued</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Cancel this task</source>
+            <translation>Cancel this task</translation>
+        </message>
+        <message>
+            <source>Game</source>
+            <translation>Game</translation>
+        </message>
+        <message>
+            <source>Launches the game if needed, then runs triggers and queued tasks</source>
+            <translation>Launches the game if needed, then runs triggers and queued tasks</translation>
+        </message>
+        <message>
+            <source>Launching {name}</source>
+            <translation>Launching {name}</translation>
+        </message>
+        <message>
+            <source>No game selected</source>
+            <translation>No game selected</translation>
+        </message>
+        <message>
+            <source>Pause {name}</source>
+            <translation>Pause {name}</translation>
+        </message>
+        <message>
+            <source>Start {name}</source>
+            <translation>Start {name}</translation>
+        </message>
+    </context>
+    <context>
+        <name>TaskDetail</name>
+        <message>
+            <source>This task has no settings.</source>
+            <translation>This task has no settings.</translation>
+        </message>
+    </context>
+    <context>
+        <name>TasksPage</name>
+        <message>
+            <source>All</source>
+            <translation>All</translation>
+        </message>
+        <message>
+            <source>More actions</source>
+            <translation>More actions</translation>
+        </message>
+        <message>
+            <source>On-demand</source>
+            <translation>On-demand</translation>
+        </message>
+        <message>
+            <source>Paused</source>
+            <translation>Paused</translation>
+        </message>
+        <message>
+            <source>Queued</source>
+            <translation>Queued</translation>
+        </message>
+        <message>
+            <source>Run task</source>
+            <translation>Run task</translation>
+        </message>
+        <message>
+            <source>Select a task to see its settings.</source>
+            <translation>Select a task to see its settings.</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>Settings</translation>
+        </message>
+        <message>
+            <source>Triggers</source>
+            <translation>Triggers</translation>
+        </message>
+    </context>
+    <context>
+        <name>Toast</name>
+        <message>
+            <source>Close</source>
+            <translation>Close</translation>
         </message>
     </context>
 </TS>
