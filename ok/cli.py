@@ -84,6 +84,19 @@ def run_mcp_command(args):
     return 0
 
 
+def _add_resize_argument(parser):
+    # The runtime reads --resize from sys.argv (ok.util.process.parse_arguments_to_map);
+    # declaring it here validates it and lists it in --help.
+    from ok.util.process import parse_resize_size
+    parser.add_argument(
+        "-r",
+        "--resize",
+        type=parse_resize_size,
+        metavar="WIDTHxHEIGHT",
+        help="Resize the game window's client area to this size after the game starts, e.g. 1920x1080",
+    )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="ok")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -106,10 +119,12 @@ def build_parser():
         "--config",
         help="Config import target, for example src.config:config or config:config",
     )
+    _add_resize_argument(run_task_parser)
     run_task_parser.set_defaults(func=run_task_command)
 
     gui_parser = subparsers.add_parser("gui", help="Run the Qt desktop UI")
     gui_parser.add_argument("-c", "--config", help="Config import target")
+    _add_resize_argument(gui_parser)
     gui_parser.add_argument("--mcp", action="store_true", help="Enable localhost MCP task development")
     gui_parser.add_argument("--mcp-port", type=int, help="Local MCP port (default: project config or 8765)")
     gui_parser.set_defaults(func=run_gui_command)

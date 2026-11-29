@@ -635,6 +635,14 @@ def get_current_process_memory_usage():
     return resident_memory_mb, virtual_memory_mb, shared_memory_mb
 
 
+def parse_resize_size(value):
+    """Parse ``WIDTHxHEIGHT`` (also accepts ``*`` or ``,``) into a ``(width, height)`` tuple."""
+    match = re.fullmatch(r"\s*(\d+)\s*[xX*,]\s*(\d+)\s*", str(value))
+    if not match or int(match.group(1)) <= 0 or int(match.group(2)) <= 0:
+        raise argparse.ArgumentTypeError(f"invalid size {value!r}, expected WIDTHxHEIGHT such as 1920x1080")
+    return int(match.group(1)), int(match.group(2))
+
+
 def parse_arguments_to_map(description="main script"):
     """
     Parses command-line arguments using argparse and returns them as a dictionary.
@@ -657,6 +665,11 @@ def parse_arguments_to_map(description="main script"):
     )
     parser.add_argument("-e", "--exit", action="store_true", help="exit after task")
     parser.add_argument("-h", "--headless", action="store_true", help="start without ui")
+    parser.add_argument(
+        "-r", "--resize",
+        type=parse_resize_size, default=None, metavar="WIDTHxHEIGHT",
+        help="resize the game window's client area to this size after the game starts, e.g. 1920x1080",
+    )
 
     args, _ = parser.parse_known_args()
 

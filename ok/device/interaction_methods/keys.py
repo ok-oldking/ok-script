@@ -90,6 +90,7 @@ vk_key_dict = {
     'CAPS_LOCK': win32con.VK_CAPITAL,
     'NUMLOCK': win32con.VK_NUMLOCK,
     'NUM_LOCK': win32con.VK_NUMLOCK,
+    **{f'{prefix}{i}': win32con.VK_NUMPAD0 + i for prefix in ('NUM', 'NUMPAD') for i in range(10)},
     'SCROLLLOCK': win32con.VK_SCROLL,
     'SCROLL_LOCK': win32con.VK_SCROLL,
     'PRINTSCREEN': win32con.VK_SNAPSHOT,
