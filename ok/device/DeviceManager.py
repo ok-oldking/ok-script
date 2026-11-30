@@ -745,6 +745,14 @@ class DeviceManager:
     def start(self):
         self.handler.post(self.do_start, remove_existing=True, skip_if_running=True)
 
+    def get_local_overlay_source(self):
+        """Return the local Win32 capture window for overlay attachment, or None."""
+        from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
+        if isinstance(self.capture_method, (BrowserCaptureMethod, ChildSessionCaptureMethod)):
+            return None
+        hwnd_window = self.hwnd_window
+        return None if getattr(hwnd_window, 'is_child_session', False) else hwnd_window
+
     def do_start(self, notify=True):
         logger.debug(f'do_start')
         preferred = self.get_preferred_device()
@@ -763,7 +771,7 @@ class DeviceManager:
             exe = self.windows_capture_config.get('exe')
             if not exe and not title and preferred.get('real_hwnd'):
                 exe = preferred.get('exe')
-                
+
             self.ensure_hwnd(title, exe,
                              hwnd_class=self.windows_capture_config.get('hwnd_class'),
                              top_hwnd_class=self.windows_capture_config.get('top_hwnd_class'))
@@ -779,6 +787,7 @@ class DeviceManager:
                     self.capture_method.close()
                 self.capture_method = BrowserCaptureMethod(
                     self.browser_config, self.exit_event, global_config=self.global_config)
+                communicate.overlay_source_changed.emit()
             if not isinstance(self.interaction, BrowserInteraction):
                 self.interaction = BrowserInteraction(self.capture_method)
 

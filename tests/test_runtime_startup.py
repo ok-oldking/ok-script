@@ -2,10 +2,11 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ok import OK
+from ok import OK, _OverlayController, og
 from ok.core.events import communicate
 from ok.device.DeviceManager import DeviceManager
 from ok.util.GlobalConfig import basic_options
+from ok.util.handler import ExitEvent
 
 
 class FakeGlobalConfig:
@@ -45,9 +46,9 @@ def make_runtime(*, auto_start=False, task=0, exit_after=False):
     controller = FakeStartController()
     runtime._headless_app = SimpleNamespace(
         start_controller=controller,
-        initialize_overlay=lambda: setattr(runtime, 'overlay_initialized', True),
+        sync_overlay_source=lambda: setattr(runtime, 'overlay_source_synced', True),
     )
-    runtime.overlay_initialized = False
+    runtime.overlay_source_synced = False
     runtime._app = None
     return runtime, controller
 
@@ -66,7 +67,7 @@ def test_start_runtime_refreshes_devices_once_and_emits_start_success():
     assert runtime.device_manager.refresh_count == 1
     assert controller.calls == []
     assert events == [True]
-    assert runtime.overlay_initialized is True
+    assert runtime.overlay_source_synced is True
 
 
 def test_start_runtime_uses_core_auto_start_instead_of_ui_logic():
@@ -121,4 +122,49 @@ def test_headless_mcp_waits_for_agent_without_starting_regular_tasks():
         runtime.start()
     server_class.return_value.start.assert_called_once_with()
     runtime.task_executor.start.assert_not_called()
+    assert runtime.overlay_source_synced is True
     assert runtime.exit_event.is_set()
+
+
+def test_headless_idle_start_initializes_overlay_and_runs_executor():
+    runtime, _ = make_runtime(auto_start=False)
+    runtime._mcp_server = None
+    runtime.init_error = None
+    runtime.exit_event = threading.Event()
+    runtime.task_executor = Mock()
+    runtime.wait_task = runtime.exit_event.set
+    runtime.start()
+    assert runtime.overlay_source_synced is True
+    runtime.task_executor.start.assert_called_once_with()
+
+
+def test_headless_task_completion_stops_overlay_and_disconnects_events(monkeypatch):
+    runtime, _ = make_runtime()
+    runtime.exit_event = ExitEvent()
+    runtime.task_executor = SimpleNamespace(current_task=None, thread=None)
+    monkeypatch.setattr(og, "device_manager", None)
+    overlay = Mock(closed=False)
+    monkeypatch.setattr("ok.ui.overlay.Win32GdiOverlay", Mock(return_value=overlay))
+    controller = _OverlayController(runtime.config, {"use_overlay": True}, runtime.exit_event)
+    subscriptions = (
+        (communicate.window, controller.sync_overlay_source),
+        (communicate.adb_devices, controller.sync_overlay_source),
+        (communicate.overlay_source_changed, controller.sync_overlay_source),
+        (communicate.blur_overlay, controller._on_blur_patches),
+        (communicate.clear_blur_overlay, controller._on_clear_blur_patches),
+    )
+    try:
+        assert all(callback in signal._subscribers for signal, callback in subscriptions)
+        controller.sync_overlay_source()
+        assert controller.overlay_window is overlay
+
+        runtime.wait_task(SimpleNamespace(name="Done", enabled=False))
+
+        assert runtime.exit_event.is_set()
+        assert controller.overlay_window is None
+        assert all(callback not in signal._subscribers for signal, callback in subscriptions)
+        controller.stop()
+        assert all(callback not in signal._subscribers for signal, callback in subscriptions)
+        overlay.close.assert_called_once_with(wait=False)
+    finally:
+        runtime.exit_event.set()
