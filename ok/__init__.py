@@ -234,8 +234,10 @@ class _OverlayController:
 
         self.config = config
         self._ok_config = ok_config
-        self.exit_event = exit_event
+        self.exit_event = exit_event = exit_event or ExitEvent()
         self.overlay_window = None
+        # When an overlay closes on its own (e.g. its native window failed), wait before rebuilding.
+        self._overlay_closed_at = None
         self._lock = threading.RLock()
         self._subscriptions = (
             (communicate.window, self.sync_overlay_source),
@@ -263,6 +265,7 @@ class _OverlayController:
         with self._lock:
             if self.overlay_window is overlay:
                 self.overlay_window = None
+                self._overlay_closed_at = time.monotonic()
 
     def _blur_enabled(self):
         executor = getattr(og, 'executor', None)
@@ -279,6 +282,8 @@ class _OverlayController:
         if overlay is not None and not overlay.closed:
             return overlay, False
         self.overlay_window = None
+        if self._overlay_closed_at is not None and time.monotonic() - self._overlay_closed_at < 5.0:
+            return None, False
         from ok.ui.overlay import Win32GdiOverlay
         device_manager = og.device_manager
         source = device_manager.get_local_overlay_source() if device_manager is not None else None

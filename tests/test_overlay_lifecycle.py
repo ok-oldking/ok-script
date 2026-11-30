@@ -251,6 +251,12 @@ def test_on_closed_clears_matching_overlay_and_prevents_rebuild_after_exit(monke
     on_closed(first)
     assert app.overlay_window is None
 
+    # A closed overlay is not rebuilt right away, so a failing window cannot loop.
+    app.sync_overlay_source()
+    assert app.overlay_window is None
+    assert factory.call_count == 1
+
+    app._overlay_controller._overlay_closed_at -= 5.0
     app.sync_overlay_source()
     assert app.overlay_window is second
 
