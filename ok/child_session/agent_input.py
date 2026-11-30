@@ -231,18 +231,18 @@ class Input:
             time.sleep(0.001)
 
     def swipe(self, hwnd, from_x, from_y, to_x, to_y, duration=0.5, settle_time=0):
+        """Drag with the left button; duration in seconds. See ok.device.interaction_methods.drag."""
+        from ok.device.interaction_methods.drag import perform_drag
         self._front(hwnd, from_x, from_y)
-        self._land(hwnd, from_x, from_y)
-        self.mouse.press(self._button('left'))
-        steps = max(int(duration / 0.01), 1)
-        x1, y1 = self._screen(hwnd, from_x, from_y)
-        x2, y2 = self._screen(hwnd, to_x, to_y)
-        for i in range(1, steps + 1):
-            self.mouse.position = (x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps)
-            time.sleep(duration / steps)
-        if settle_time:
-            time.sleep(settle_time)
-        self.mouse.release(self._button('left'))
+        button = self._button('left')
+
+        def move(x, y):
+            self.mouse.position = self._screen(hwnd, x, y)
+
+        perform_drag(from_x, from_y, to_x, to_y, duration, settle_time=settle_time, move_held=move,
+                     move=lambda x, y: self._land(hwnd, x, y),
+                     down=lambda x, y: self.mouse.press(button),
+                     up=lambda x, y: self.mouse.release(button))
 
     # --- keyboard -------------------------------------------------------------
 

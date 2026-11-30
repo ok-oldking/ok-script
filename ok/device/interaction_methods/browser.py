@@ -169,21 +169,25 @@ class BrowserInteraction(BaseInteraction):
         self._run_action(_act())
 
     def swipe(self, x1, y1, x2, y2, duration, settle_time=0):
+        """Drag with the left button; duration in milliseconds. Same sequence as interaction_methods.drag."""
+        from ok.device.interaction_methods import drag
+
         async def _act():
-            await self.capture.page.mouse.move(x1, y1)
-            await self.capture.page.mouse.down()
-
-            steps = max(int(duration / 20), 5)
-            dx = (x2 - x1) / steps
-            dy = (y2 - y1) / steps
-
-            for i in range(steps):
-                await self.capture.page.mouse.move(x1 + dx * i, y1 + dy * i)
-                await asyncio.sleep(duration / 1000 / steps)
-
-            await self.capture.page.mouse.move(x2, y2)
-            if settle_time > 0:
-                await asyncio.sleep(settle_time)
-            await self.capture.page.mouse.up()
+            mouse = self.capture.page.mouse
+            await mouse.move(x1, y1)
+            await asyncio.sleep(drag.HOVER)
+            await mouse.down()
+            try:
+                await asyncio.sleep(drag.HOLD)
+                for x, y in drag.drag_path(x1, y1, x2, y2, duration / 1000):
+                    await mouse.move(x, y)
+                    await asyncio.sleep(drag.STEP)
+                for x, y in drag.end_hover(x2, y2):
+                    await mouse.move(x, y)
+                    await asyncio.sleep(0.03)
+                if settle_time > 0:
+                    await asyncio.sleep(settle_time)
+            finally:
+                await mouse.up()
 
         self._run_action(_act())

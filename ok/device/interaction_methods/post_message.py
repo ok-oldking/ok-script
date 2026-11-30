@@ -6,6 +6,7 @@ import win32gui
 
 from ok.device.capture_methods.base import BaseCaptureMethod
 from ok.device.interaction_methods.base import BaseInteraction
+from ok.device.interaction_methods.drag import perform_drag
 from ok.device.interaction_methods.keys import (
     vk_key_dict, is_mouse_button, get_mouse_button,
     XBUTTON1, MK_XBUTTON1, MK_XBUTTON2, WM_XBUTTONDOWN, WM_XBUTTONUP
@@ -123,31 +124,13 @@ class PostMessageInteraction(BaseInteraction):
         except Exception as e:
             logger.error(f'PostMessage error {hwnd}: {e}')
 
-    def swipe(self, x1, y1, x2, y2, duration=3, settle_time=0):
-        # Move the mouse to the start point (x1, y1)
-        self.move(x1, y1)
-        time.sleep(0.1)  # Pause for a moment
-
-        # Press the left mouse button down
-        self.mouse_down(x1, y1)
-
-        # Calculate the relative movement (dx, dy)
-        dx = x2 - x1
-        dy = y2 - y1
-
-        # Calculate the number of steps
-        steps = int(duration / 100)  # 100 steps per second
-
-        # Calculate the step size
-        step_dx = dx / steps
-        step_dy = dy / steps
-
-        # Move the mouse to the end point (x2, y2) in small steps
-        for i in range(steps):
-            self.move(x1 + int(i * step_dx), y1 + int(i * step_dy), down_btn=win32con.MK_LBUTTON)
-            time.sleep(0.01)  # Sleep for 10ms
-        # Release the left mouse button
-        self.mouse_up()
+    def swipe(self, x1, y1, x2, y2, duration=500, settle_time=0):
+        """Drag with the left button; duration in milliseconds. See interaction_methods.drag."""
+        perform_drag(x1, y1, x2, y2, duration / 1000, settle_time=settle_time,
+                     move=lambda x, y: self.move(x, y),
+                     move_held=lambda x, y: self.move(x, y, down_btn=win32con.MK_LBUTTON),
+                     down=lambda x, y: self.mouse_down(x, y),
+                     up=lambda x, y: self.mouse_up())
 
     def activate(self, hwnd=None):
         self.post(win32con.WM_ACTIVATE, win32con.WA_ACTIVE, 0, hwnd=hwnd)
