@@ -475,8 +475,8 @@ class StartController:
             logger.warning(f'--resize {size[0]}x{size[1]} ignored, the capture method is not a Windows window')
             return False
         hwnd_window = capture_method.hwnd_window
-        # A game that was just launched resets its own resolution a few seconds later,
-        # so keep the requested size in force for a while, not only now.
+        # A game resets its own resolution at times (a few seconds after launch, after login),
+        # so keep the requested size in force for the whole run, not only now.
         hwnd_window.enforce_size(size)
         if hwnd_window.width == size[0] and hwnd_window.height == size[1]:
             logger.info(f'--resize: window is already {size[0]}x{size[1]}')

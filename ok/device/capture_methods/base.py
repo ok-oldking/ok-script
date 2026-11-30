@@ -97,6 +97,14 @@ class BaseWindowsCaptureMethod(BaseCaptureMethod):
     def hwnd_window(self, hwnd_window):
         self._hwnd_window = hwnd_window
 
+    def get_frame(self, busy_wait=0):
+        frame = super().get_frame(busy_wait)
+        report = getattr(self._hwnd_window, 'report_frame_size', None)
+        if frame is not None and report is not None:
+            # Lets a --resize size be restored when the game changes its window size.
+            report(frame.shape[1], frame.shape[0])
+        return frame
+
     def connected(self):
         return self._hwnd_window is not None and self._hwnd_window.exists and self._hwnd_window.hwnd > 0
 
