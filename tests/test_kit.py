@@ -896,9 +896,10 @@ class TestFeedback(KitTestCase):
         self.assertEqual(240, short_dialog.panel.width())
         short_dialog.reject()
 
-        medium_dialog = open_rich("W" * 28)
+        medium_dialog = open_rich("Review the settings before running the task. " * 5)
         self.assertGreater(medium_dialog.panel.width(), 240)
         self.assertLess(medium_dialog.panel.width(), 560)
+        self.assertEqual(medium_dialog.panel.sizeHint().width(), medium_dialog.panel.width())
         medium_dialog.reject()
 
         long_dialog = open_rich("W" * 80)

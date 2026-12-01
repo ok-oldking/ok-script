@@ -17,6 +17,8 @@ class Dialog(QWidget):
     Put custom content in :attr:`body`. :meth:`exec` blocks until the dialog
     is accepted (OK, Enter) or rejected (Cancel, Esc, backdrop click) and
     returns ``True`` when accepted.
+
+    With ``min_width`` set, Qt chooses the width within the configured bounds.
     """
 
     accepted = Signal()
@@ -35,7 +37,8 @@ class Dialog(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self.panel = DialogPanel(self)
-        self.panel.setFixedWidth(width)
+        if min_width is None:
+            self.panel.setFixedWidth(width)
         self.title_label = Label(title, "subtitle", self.panel, word_wrap=True)
         self.title_label.setObjectName("dialogTitle")
         self.title_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -124,21 +127,12 @@ class Dialog(QWidget):
 
     def _fit(self) -> None:
         self.setGeometry(self.parentWidget().rect())
-        self.panel.ensurePolished()
         max_width = min(self._width, max(320, self.width() - 48))
-        if self._min_width is not None:
-            self.title_label.ensurePolished()
-            self.message_label.ensurePolished()
-            self.title_label.setWordWrap(False)
-            self.message_label.setWordWrap(False)
-            self.panel.layout().activate()
-            ideal_width = self.panel.sizeHint().width()
-            self.title_label.setWordWrap(True)
-            self.message_label.setWordWrap(True)
-            panel_width = max(min(self._min_width, max_width), min(max_width, ideal_width))
+        if self._min_width is None:
+            self.panel.setFixedWidth(max_width)
         else:
-            panel_width = max_width
-        self.panel.setFixedWidth(panel_width)
+            self.panel.setMinimumWidth(min(self._min_width, max_width))
+            self.panel.setMaximumWidth(max_width)
         self.panel.adjustSize()
         self.panel.move((self.width() - self.panel.width()) // 2, max(24, (self.height() - self.panel.height()) // 2))
 
