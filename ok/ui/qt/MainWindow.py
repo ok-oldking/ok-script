@@ -232,7 +232,7 @@ class MainWindow(KitWindow):
 
         # Optional: run the Windows game in a child session (apps opt in with 'child_session').
         self.child_session_tab = None
-        if config.get('child_session') and config.get('windows'):
+        if config.get('child_session') and config.get('windows') and og.device_manager.child_session_config:
             from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
             self.child_session_tab = ChildSessionTab(config, og.device_manager)
             self.add_page(self.child_session_tab, "monitor", self.tr('Child Session'), SECTION_RUN)

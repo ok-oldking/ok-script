@@ -330,6 +330,109 @@ class TestDeviceManagerChildSession(unittest.TestCase):
         manager._leave_child_session()
         self.assertIs(pc_window, manager.hwnd_window)
 
+    def _init_manager(self, saved_config, in_child, app_config=None):
+        saved = dict(saved_config)
+        saved_writes = []
+
+        class RecordingConfig(dict):
+            def __setitem__(self, key, value):
+                saved_writes.append((key, value))
+                super().__setitem__(key, value)
+
+            def save_file(self):
+                saved_writes.append(('save_file', None))
+
+        cfg = RecordingConfig(saved)
+        app_cfg = app_config or {
+            'windows': {
+                'exe': ['Game.exe'],
+                'capture_method': ['WGC', 'BitBlt'],
+                'interaction': ['PostMessage', 'Pynput'],
+            },
+            'child_session': {'resolution': (1920, 1080)},
+        }
+        with patch('ok.child_session.win_api.in_child_session', return_value=(in_child, 'test')), \
+                patch('ok.device.DeviceManager.Config', return_value=cfg), \
+                patch('ok.device.DeviceManager.HwndWindow', return_value=Mock()), \
+                patch('ok.device.DeviceManager.Handler', return_value=Mock()):
+            manager = DeviceManager(app_cfg, exit_event=Mock())
+        manager.start = Mock()
+        return manager, cfg, saved_writes
+
+    def test_app_in_child_session_uses_temp_defaults_and_disables_child_session(self):
+        from ok.device.interaction import PostMessageInteraction, PynputInteraction
+        from ok.ui.qt.shell import connection
+
+        saved = {'preferred': 'pc', 'capture': 'ChildSession', 'interaction': 'ChildSession'}
+        manager, cfg, writes = self._init_manager(saved, in_child=True)
+        manager.device_dict = {'pc': {'device': 'windows'}}
+
+        self.assertTrue(manager.in_child_session)
+        self.assertIsNone(manager.child_session_config)
+        self.assertFalse(manager.uses_child_session())
+        self.assertEqual(['WGC', 'BitBlt'], manager.available_capture_methods({'device': 'windows'}))
+        self.assertEqual(['PostMessage', 'Pynput'], manager.available_interaction_methods({'device': 'windows'}))
+        self.assertEqual('WGC', manager.get_preferred_capture())
+        self.assertEqual('PostMessage', manager.get_preferred_interaction())
+        self.assertIs(PostMessageInteraction, manager.win_interaction_class)
+        # Saved config is untouched (temporary change only).
+        self.assertEqual('ChildSession', cfg['capture'])
+        self.assertEqual('ChildSession', cfg['interaction'])
+        self.assertEqual([], writes)
+
+        # UI options reflect the disabled ChildSession and temporary defaults.
+        _, cap_index, cap_names = connection.capture_options(manager, {'device': 'windows'})
+        _, int_index, int_names = connection.interaction_options(manager, {'device': 'windows'})
+        self.assertEqual(['WGC', 'BitBlt'], cap_names)
+        self.assertEqual(0, cap_index)
+        self.assertEqual(['PostMessage', 'Pynput'], int_names)
+        self.assertEqual(0, int_index)
+
+        # Attempting to select ChildSession is ignored.
+        manager.set_capture('ChildSession')
+        manager.set_interaction('ChildSession')
+        manager.start.assert_not_called()
+        self.assertEqual('WGC', manager.get_preferred_capture())
+        self.assertEqual('PostMessage', manager.get_preferred_interaction())
+
+        # Picking another available option stays temporary without mutating saved config.
+        manager.set_capture('BitBlt')
+        manager.set_interaction('Pynput')
+        self.assertEqual('BitBlt', manager.get_preferred_capture())
+        self.assertEqual('Pynput', manager.get_preferred_interaction())
+        self.assertIs(PynputInteraction, manager.win_interaction_class)
+        self.assertEqual('ChildSession', cfg['capture'])
+        self.assertEqual('ChildSession', cfg['interaction'])
+        self.assertEqual([], writes)
+
+    def test_app_in_child_session_resets_non_default_saved_selection_temporarily(self):
+        from ok.device.interaction import PostMessageInteraction
+
+        saved = {'preferred': 'pc', 'capture': 'BitBlt', 'interaction': 'Pynput'}
+        manager, cfg, writes = self._init_manager(saved, in_child=True)
+        manager.device_dict = {'pc': {'device': 'windows'}}
+
+        self.assertEqual('WGC', manager.get_preferred_capture())
+        self.assertEqual('PostMessage', manager.get_preferred_interaction())
+        self.assertIs(PostMessageInteraction, manager.win_interaction_class)
+        self.assertEqual('BitBlt', cfg['capture'])
+        self.assertEqual('Pynput', cfg['interaction'])
+        self.assertEqual([], writes)
+
+    def test_app_outside_child_session_keeps_child_session_enabled(self):
+        from ok.device.interaction_methods.child_session import ChildSessionInteraction
+
+        saved = {'preferred': 'pc', 'capture': 'ChildSession', 'interaction': 'ChildSession'}
+        manager, cfg, _writes = self._init_manager(saved, in_child=False)
+        manager.device_dict = {'pc': {'device': 'windows'}}
+
+        self.assertFalse(manager.in_child_session)
+        self.assertIsNotNone(manager.child_session_config)
+        self.assertTrue(manager.uses_child_session())
+        self.assertEqual('ChildSession', manager.get_preferred_capture())
+        self.assertEqual('ChildSession', manager.get_preferred_interaction())
+        self.assertIs(ChildSessionInteraction, manager.win_interaction_class)
+
 
 class TestPcDeviceStatus(unittest.TestCase):
     def test_pc_device_reports_the_child_session_window(self):

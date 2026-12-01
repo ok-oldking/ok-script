@@ -159,7 +159,13 @@ class ConnectionPill(QPushButton):
         self.resolution_label.setText(str(resolution or ''))
         self.resolution_label.setVisible(bool(resolution))
         capture = device_manager.get_preferred_capture() if device.get('device') == 'windows' else None
-        interaction = device_manager.config.get('interaction') if device.get('device') == 'windows' else None
+        interaction = (
+            (device_manager.get_preferred_interaction()
+             if hasattr(device_manager, 'get_preferred_interaction')
+             else device_manager.config.get('interaction'))
+            if device.get('device') == 'windows'
+            else None
+        )
         self.capture_chip.setText(str(capture or ''))
         self.capture_chip.setVisible(bool(capture))
         self.interaction_chip.setText(str(interaction or ''))

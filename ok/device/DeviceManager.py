@@ -46,6 +46,18 @@ def method_name(method):
     return method.__name__ if isinstance(method, type) else str(method)
 
 
+def _running_in_child_session():
+    try:
+        from ok.child_session import win_api
+        is_child, reason = win_api.in_child_session()
+        if is_child:
+            logger.info(f'app is already in a child session ({reason}); disabling ChildSession')
+        return bool(is_child)
+    except Exception as e:
+        logger.debug(f'in_child_session check failed: {e}')
+        return False
+
+
 class DeviceManager:
 
     def __init__(self, app_config, exit_event=None, global_config=None):
@@ -66,10 +78,18 @@ class DeviceManager:
         self.windows_capture_config = app_config.get('windows')
         self.adb_capture_config = app_config.get('adb')
         self.browser_config = app_config.get('browser')
-        # Optional: run the Windows game in a child session (requires a 'windows' config).
-        self.child_session_config = app_config.get('child_session') if app_config.get('windows') else None
+        self.in_child_session = _running_in_child_session() if app_config.get('windows') else False
+        # Optional: run the Windows game in a child session (requires a 'windows' config
+        # and cannot be used when the app is already running inside a child session).
+        self.child_session_config = (
+            app_config.get('child_session')
+            if app_config.get('windows') and not self.in_child_session
+            else None
+        )
         self._child_session_client = None
         self._pc_hwnd_window = None
+        self._temp_capture = None
+        self._temp_interaction = None
         self.debug = app_config.get('debug')
         self.interaction = None
         self.device_dict = {}
@@ -99,23 +119,35 @@ class DeviceManager:
             else:
                 selected_interaction = interaction
 
-            saved_interaction = self.config.get('interaction')
-            if saved_interaction:
-                if isinstance(interaction, list):
-                    for item in interaction:
-                        item_name = item.__name__ if isinstance(item, type) else item
+            if self.in_child_session:
+                # Temporary override for this run: switch to the first available default
+                # capture and interaction without overwriting the saved devices config.
+                default_captures = self.available_capture_methods({'device': 'windows'})
+                self._temp_capture = default_captures[0] if default_captures else default_capture
+                default_interactions = self.available_interaction_methods({'device': 'windows'})
+                self._temp_interaction = (
+                    default_interactions[0]
+                    if default_interactions
+                    else method_name(selected_interaction or 'Pynput')
+                )
+            else:
+                saved_interaction = self.config.get('interaction')
+                if saved_interaction:
+                    if isinstance(interaction, list):
+                        for item in interaction:
+                            item_name = item.__name__ if isinstance(item, type) else item
+                            if saved_interaction == item_name:
+                                selected_interaction = item
+                                break
+                    else:
+                        item_name = interaction.__name__ if isinstance(interaction, type) else interaction
                         if saved_interaction == item_name:
-                            selected_interaction = item
-                            break
-                else:
-                    item_name = interaction.__name__ if isinstance(interaction, type) else interaction
-                    if saved_interaction == item_name:
-                        selected_interaction = interaction
-            # The ChildSession capture and interaction only work together.
-            if self.config.get('capture') == CHILD_SESSION and self.child_session_config:
-                selected_interaction = CHILD_SESSION
-                if saved_interaction != CHILD_SESSION:
-                    self.config['interaction'] = CHILD_SESSION
+                            selected_interaction = interaction
+                # The ChildSession capture and interaction only work together.
+                if self.config.get('capture') == CHILD_SESSION and self.child_session_config:
+                    selected_interaction = CHILD_SESSION
+                    if saved_interaction != CHILD_SESSION:
+                        self.config['interaction'] = CHILD_SESSION
 
             if selected_interaction == CHILD_SESSION:
                 self.win_interaction_class = ChildSessionInteraction
@@ -321,8 +353,8 @@ class DeviceManager:
         """With the ChildSession capture the game window lives in the child session, not on
         this desktop; report its state there."""
         from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
-        if self.config.get('capture') != CHILD_SESSION or not isinstance(self.capture_method,
-                                                                       ChildSessionCaptureMethod):
+        if self._active_capture() != CHILD_SESSION or not isinstance(self.capture_method,
+                                                                     ChildSessionCaptureMethod):
             return
         window = self.capture_method.hwnd_window
         pc_device['connected'] = window.exists
@@ -360,7 +392,7 @@ class DeviceManager:
         """True when the PC game runs in the child session (the ChildSession capture is selected)."""
         preferred = self.get_preferred_device()
         return (bool(self.child_session_config) and preferred is not None
-                and preferred.get('device') == 'windows' and self.config.get('capture') == CHILD_SESSION)
+                and preferred.get('device') == 'windows' and self._active_capture() == CHILD_SESSION)
 
     def do_refresh(self, current=False):
         try:
@@ -592,6 +624,14 @@ class DeviceManager:
         preferred = self.device_dict.get(imei)
         return preferred
 
+    def _active_capture(self):
+        temp = self.__dict__.get('_temp_capture')
+        return temp if temp is not None else self.config.get('capture')
+
+    def _active_interaction(self):
+        temp = self.__dict__.get('_temp_interaction')
+        return temp if temp is not None else self.config.get('interaction')
+
     def get_preferred_capture(self):
         """Return the capture method in effect for the preferred device.
 
@@ -599,8 +639,16 @@ class DeviceManager:
         example ``browser`` after switching to a PC window), so fall back to the
         device's first available method in that case.
         """
-        selected = self.config.get("capture")
+        selected = DeviceManager._active_capture(self)
         available = self.available_capture_methods()
+        if not available or selected in available:
+            return selected
+        return available[0]
+
+    def get_preferred_interaction(self):
+        """Return the interaction method in effect for the preferred device."""
+        selected = DeviceManager._active_interaction(self)
+        available = self.available_interaction_methods()
         if not available or selected in available:
             return selected
         return available[0]
@@ -643,7 +691,7 @@ class DeviceManager:
             methods = configured if isinstance(configured, list) else [configured]
             # The ChildSession capture only works with the ChildSession interaction, and
             # that interaction only reaches a game running in the child session.
-            if self.child_session_config and self.config.get('capture') == CHILD_SESSION:
+            if self.child_session_config and DeviceManager._active_capture(self) == CHILD_SESSION:
                 return [CHILD_SESSION]
             return [method_name(item) for item in (methods or ['Pynput']) if item]
         if kind == 'browser':
@@ -661,6 +709,14 @@ class DeviceManager:
             self.config.save_file()
 
     def set_capture(self, capture):
+        if capture == CHILD_SESSION and not self.child_session_config:
+            logger.warning('ChildSession capture ignored: child session is disabled')
+            return
+        if getattr(self, 'in_child_session', False):
+            if self._active_capture() != capture:
+                self._temp_capture = capture
+                self.start()
+            return
         if self.config.get("capture") != capture:
             previous = self.config.get("capture")
             self.config['capture'] = capture
@@ -679,6 +735,9 @@ class DeviceManager:
 
     def set_interaction(self, interaction):
         interaction_name = interaction.__name__ if isinstance(interaction, type) else interaction
+        if interaction_name == CHILD_SESSION and not self.child_session_config:
+            logger.warning('ChildSession interaction ignored: child session is disabled')
+            return
         
         config_interaction = self.windows_capture_config.get('interaction') if self.windows_capture_config else None
         if isinstance(interaction, str):
@@ -690,12 +749,16 @@ class DeviceManager:
             elif isinstance(config_interaction, type) and config_interaction.__name__ == interaction:
                 interaction = config_interaction
 
-        if interaction_name not in self.available_interaction_methods({'device': 'windows'})                 and self.config.get('capture') == CHILD_SESSION and self.child_session_config:
+        if interaction_name not in self.available_interaction_methods({'device': 'windows'}) \
+                and self._active_capture() == CHILD_SESSION and self.child_session_config:
             logger.warning(f'interaction {interaction_name} ignored: the ChildSession capture '
                            f'only works with the ChildSession interaction')
             return
-        if self.config.get("interaction") != interaction_name:
-            self.config['interaction'] = interaction_name
+        if self._active_interaction() != interaction_name:
+            if getattr(self, 'in_child_session', False):
+                self._temp_interaction = interaction_name
+            else:
+                self.config['interaction'] = interaction_name
             if interaction == CHILD_SESSION:
                 self.win_interaction_class = ChildSessionInteraction
             elif interaction == 'PostMessage':
@@ -724,7 +787,7 @@ class DeviceManager:
             self.hwnd_window.update_window(title, exe, frame_width, frame_height, player_id, hwnd_class, top_hwnd_class)
 
     def use_windows_capture(self):
-        selected_method = self.config.get('capture')
+        selected_method = self._active_capture()
         if selected_method == CHILD_SESSION and self.child_session_config:
             self._use_child_session_capture()
             return
@@ -797,12 +860,12 @@ class DeviceManager:
             preferred['connected'] = self.capture_method.connected()
         else:
             width, height = self.get_resolution()
-            if self.config.get('capture') == "windows":
+            if self._active_capture() == "windows":
                 self.ensure_hwnd(None, preferred.get('full_path'), width, height, preferred['player_id'])
                 logger.info(f'do_start use windows capture {self.hwnd_window.title}')
                 self.use_windows_capture()
             else:
-                if self.config.get('capture') == 'ipc':
+                if self._active_capture() == 'ipc':
                     if not isinstance(self.capture_method, NemuIpcCaptureMethod):
                         if self.capture_method is not None:
                             self.capture_method.close()
@@ -1194,7 +1257,7 @@ class DeviceManager:
                 self.set_interaction(adb_config['interaction'])
             if 'capture_method' in adb_config:
                 self.set_capture(adb_config['capture_method'])
-            elif self.config.get('capture') not in ('adb', 'ipc'):
+            elif self._active_capture() not in ('adb', 'ipc'):
                 self.set_capture('adb')
                 
             if self.packages:

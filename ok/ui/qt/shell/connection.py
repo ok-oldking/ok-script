@@ -99,7 +99,9 @@ def interaction_options(device_manager, device: dict):
             return [(_t("SelectInteractionListView", "WindowsInteraction"), "", None)], 0, [None]
         names = device_manager.available_interaction_methods(device)
         options = [split_label(_t("SelectInteractionListView", name)) for name in names]
-        current = device_manager.config.get("interaction")
+        current = (device_manager.get_preferred_interaction()
+                   if hasattr(device_manager, 'get_preferred_interaction')
+                   else device_manager.config.get("interaction"))
         index = names.index(current) if current in names else 0
         return [(title, description, None) for title, description in options], index, names
     if device['device'] == "adb":
