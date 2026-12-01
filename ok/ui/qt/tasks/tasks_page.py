@@ -8,6 +8,7 @@ opens its settings. Tabs above the list filter by kind and by the tasks'
 ``group_name``; the last selected tab is remembered across starts.
 """
 
+import re
 import threading
 import time
 
@@ -55,6 +56,27 @@ def _t(context: str, text: str) -> str:
 
 def _app_tr(text):
     return og.app.tr(text) if og.app is not None and text else (text or "")
+
+
+def _instruction_html(instructions: str) -> str:
+    # Keep quoted attributes, comments and stylesheet contents intact.
+    attributes = r"""(?:[^<>"']|"[^"]*"|'[^']*')*"""
+    parts = re.split(
+        rf"(<!--.*?-->|<style\b{attributes}>.*?</style\s*>|<script\b{attributes}>.*?</script\s*>"
+        rf"|</?[a-z]{attributes}>|<![^<>]*>)",
+        instructions,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    in_anchor = False
+    for index, part in enumerate(parts):
+        if index % 2:
+            if re.match(r"</?a(?=[\s/>])", part, flags=re.IGNORECASE):
+                in_anchor = not (part.startswith("</") or part.endswith("/>"))
+            continue
+        if not in_anchor:
+            part = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', part)
+        parts[index] = re.sub(r"\r\n?|\n", "<br>", part)
+    return "".join(parts)
 
 
 # --- task actions -----------------------------------------------------------------
@@ -726,13 +748,8 @@ class TaskDetail(QWidget):
         instructions = getattr(self.task, 'instructions', None) if self.task is not None else None
         if not instructions:
             return
-        import re
-        # Auto-link plain URLs while preserving existing <a> and HTML tags.
-        parts = re.split(r'(<a\s[^>]*>.*?</a>|<[^>]+>)', instructions, flags=re.DOTALL | re.IGNORECASE)
-        for i in range(0, len(parts), 2):
-            parts[i] = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', parts[i])
-        body = ''.join(parts).replace('\r\n', '\n').replace('\r', '\n').replace('\n', '<br>')
-        dialog = Dialog(self, _app_tr(self.task.name), width=560, min_width=360)
+        body = _instruction_html(instructions)
+        dialog = Dialog(self, _app_tr(self.task.name), width=560, min_width=360, scroll_message=True)
         dialog.set_cancel_visible(False)
         label = dialog.message_label
         label.setTextFormat(Qt.TextFormat.RichText)
