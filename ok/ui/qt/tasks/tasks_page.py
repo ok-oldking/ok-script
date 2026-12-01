@@ -727,21 +727,31 @@ class TaskDetail(QWidget):
         if not instructions:
             return
         import re
-        # Auto-link plain URLs while preserving existing <a> tags.
-        parts = re.split(r'(<a\s[^>]*>.*?</a>)', instructions, flags=re.DOTALL)
-        for i, part in enumerate(parts):
-            if not part.startswith('<a '):
-                parts[i] = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', part)
-        dialog = Dialog(self, _app_tr(self.task.name), width=560)
+        # Auto-link plain URLs while preserving existing <a> and HTML tags.
+        parts = re.split(r'(<a\s[^>]*>.*?</a>|<[^>]+>)', instructions, flags=re.DOTALL | re.IGNORECASE)
+        for i in range(0, len(parts), 2):
+            parts[i] = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', parts[i])
+        body = ''.join(parts).replace('\r\n', '\n').replace('\r', '\n').replace('\n', '<br>')
+        dialog = Dialog(self, _app_tr(self.task.name), width=560, min_width=360)
         dialog.set_cancel_visible(False)
         label = dialog.message_label
         label.setTextFormat(Qt.TextFormat.RichText)
         label.setOpenExternalLinks(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        label.setText(''.join(parts).replace('\n', '<br>'))
+
+        def update_message():
+            # Qt rich text takes its default link color from the application palette.
+            link_color = theme.palette().link().color().name()
+            label.setText(f"<style>a {{ color: {link_color}; }}</style>{body}")
+
+        update_message()
         label.show()
-        dialog.exec()
-        dialog.deleteLater()
+        theme.changed.connect(update_message)
+        try:
+            dialog.exec()
+        finally:
+            theme.changed.disconnect(update_message)
+            dialog.deleteLater()
 
 
 # --- page -------------------------------------------------------------------------

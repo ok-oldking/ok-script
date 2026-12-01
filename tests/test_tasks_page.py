@@ -9,10 +9,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from qt_helpers import mouse_click, wait
+from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QApplication, QCheckBox, QScrollArea
 
 from ok import og
-from ok.ui.qt.kit import Dialog, Table
+from ok.ui.qt.kit import Dialog, Table, Theme, theme
 from ok.ui.qt.tasks import tasks_page as page_module
 from ok.ui.qt.tasks.config_editors import (DropDownEditor, ListEditor, LineEditEditor, MultiSelectionEditor,
                                            NumberEditor, SwitchEditor, TextEditEditor, config_editor)
@@ -574,6 +575,71 @@ class TestTasksPage(QtTestCase):
         self.assertIs(daily, page.selected_task)
         self.assertTrue(page.rows[daily].property("selected"))
         self.assertTrue(page.detail.form.is_empty)
+
+    def read_instructions(self, page, read_label):
+        seen = []
+
+        def inspect_and_accept():
+            dialog = next(w for w in page.window().findChildren(Dialog) if w.isVisible())
+            try:
+                seen.append(read_label(dialog.message_label))
+            finally:
+                dialog.ok_button.click()
+
+        QTimer.singleShot(0, inspect_and_accept)
+        page.detail.instructions_button.click()
+        self.assertTrue(seen, "No instructions were captured from the dialog")
+        return seen[0]
+
+    def test_show_instructions_preserves_link_targets_and_authored_colors(self):
+        plain_url = "https://example.com/?title=設定（進階）&lang=zh"
+        custom_url = "https://example.org/help"
+        task = FakeTask("Color")
+        task.instructions = (
+            '<font color="#ff4d4f"><b>红字</b></font>\n'
+            '<span style="color: #52c41a"><b>绿字</b></span>\r\n'
+            f'{plain_url}\r'
+            f'<a href="{custom_url}" style="color: #cf641e">Help</a>'
+        )
+        page = self.make_page([task])
+        doc = QTextDocument()
+        doc.setHtml(self.read_instructions(page, lambda label: label.text()))
+        self.assertEqual(["红字", "绿字", plain_url, "Help"], doc.toPlainText().splitlines())
+        colors = {}
+        links = []
+        it = doc.begin().begin()
+        while not it.atEnd():
+            frag = it.fragment()
+            char_format = frag.charFormat()
+            colors[frag.text()] = char_format.foreground().color().name()
+            if char_format.isAnchor():
+                links.append(char_format.anchorHref())
+            it += 1
+        self.assertEqual([plain_url, custom_url], links)
+        self.assertEqual("#ff4d4f", colors["红字"])
+        self.assertEqual("#52c41a", colors["绿字"])
+        self.assertEqual("#cf641e", colors["Help"])
+
+    def test_show_instructions_repaints_default_link_when_theme_changes(self):
+        task = FakeTask("Theme")
+        task.instructions = '<a href="https://example.org/">Read the instructions</a>'
+        page = self.make_page([task])
+        self.addCleanup(theme.set_theme, theme.mode)
+        theme.set_theme(Theme.DARK)
+
+        def capture_link_colors(label):
+            dark_image = label.grab().toImage()
+            dark_color = theme.accent().lighter(125)
+            theme.set_theme(Theme.LIGHT)
+            light_image = label.grab().toImage()
+            return (dark_image, dark_color), (light_image, theme.accent())
+
+        for picture, expected in self.read_instructions(page, capture_link_colors):
+            self.assertTrue(
+                any(picture.pixel(x, y) == expected.rgb()
+                    for y in range(picture.height()) for x in range(picture.width())),
+                f"Link did not render in {expected.name()}",
+            )
 
 
 if __name__ == "__main__":

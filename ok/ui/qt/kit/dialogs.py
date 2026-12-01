@@ -1,6 +1,6 @@
 from PySide6.QtCore import QEvent, QEventLoop, Qt, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.labels import Label
@@ -23,11 +23,13 @@ class Dialog(QWidget):
     rejected = Signal()
 
     def __init__(self, parent: QWidget, title: str, message: str = None, ok_text: str = None,
-                 cancel_text: str = None, danger: bool = False, width: int = 440):
+                 cancel_text: str = None, danger: bool = False, width: int = 440, min_width: int = None):
         window = parent.window()
         super().__init__(window)
         self._result = False
         self._loop = None
+        self._width = width
+        self._min_width = min_width
         # Key of the button that closed the dialog: "ok", "cancel" or an add_button key.
         self.choice = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -35,7 +37,12 @@ class Dialog(QWidget):
         self.panel = DialogPanel(self)
         self.panel.setFixedWidth(width)
         self.title_label = Label(title, "subtitle", self.panel, word_wrap=True)
+        self.title_label.setObjectName("dialogTitle")
+        self.title_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.message_label = Label(message or "", "secondary", self.panel, word_wrap=True)
+        self.message_label.setObjectName("dialogMessage")
+        self.message_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.message_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.message_label.setVisible(bool(message))
         self.body = QVBoxLayout()
         self.body.setContentsMargins(0, 4, 0, 0)
@@ -53,12 +60,12 @@ class Dialog(QWidget):
         self._buttons = buttons
 
         layout = QVBoxLayout(self.panel)
-        layout.setContentsMargins(22, 20, 22, 18)
-        layout.setSpacing(8)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(12)
         layout.addWidget(self.title_label)
         layout.addWidget(self.message_label)
         layout.addLayout(self.body)
-        layout.addSpacing(12)
+        layout.addSpacing(4)
         layout.addLayout(buttons)
 
         window.installEventFilter(self)
@@ -117,6 +124,21 @@ class Dialog(QWidget):
 
     def _fit(self) -> None:
         self.setGeometry(self.parentWidget().rect())
+        self.panel.ensurePolished()
+        max_width = min(self._width, max(320, self.width() - 48))
+        if self._min_width is not None:
+            self.title_label.ensurePolished()
+            self.message_label.ensurePolished()
+            self.title_label.setWordWrap(False)
+            self.message_label.setWordWrap(False)
+            self.panel.layout().activate()
+            ideal_width = self.panel.sizeHint().width()
+            self.title_label.setWordWrap(True)
+            self.message_label.setWordWrap(True)
+            panel_width = max(min(self._min_width, max_width), min(max_width, ideal_width))
+        else:
+            panel_width = max_width
+        self.panel.setFixedWidth(panel_width)
         self.panel.adjustSize()
         self.panel.move((self.width() - self.panel.width()) // 2, max(24, (self.height() - self.panel.height()) // 2))
 
