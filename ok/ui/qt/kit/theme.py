@@ -288,6 +288,11 @@ class ThemeManager(QObject):
             palette.setColor(role, self.color(token))
         palette.setColor(QPalette.ColorRole.Highlight, self.accent())
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+        link = self.accent().lighter(125) if self.is_dark() else self.accent()
+        if contrast_ratio(link, self.color("surface_alt")) < 4.5:
+            link = self.color("text")
+        palette.setColor(QPalette.ColorRole.Link, link)
+        palette.setColor(QPalette.ColorRole.LinkVisited, link)
         palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, self.color("text_disabled"))
         palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, self.color("text_disabled"))
         palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, self.color("text_disabled"))

@@ -428,6 +428,23 @@ DialogPanel {{
     border: 1px solid {border_strong};
     border-radius: 14px;
 }}
+DialogPanel QLabel#dialogTitle {{
+    font-size: 18px;
+    font-weight: 700;
+}}
+DialogPanel QLabel#dialogMessage {{
+    font-size: 14px;
+    color: {text_dialog};
+}}
+DialogPanel QLabel#dialogMessage[tone="danger"] {{
+    color: {danger};
+}}
+DialogPanel QLabel#dialogMessage[tone="warning"] {{
+    color: {warning};
+}}
+DialogPanel QLabel#dialogMessage[tone="success"] {{
+    color: {success};
+}}
 """
 
 
@@ -460,6 +477,7 @@ def build_stylesheet(manager) -> str:
         accent_line_soft=rgba(accent, 0.55),
         accent_soft_weak=rgba(accent, 0.1),
         text_nav=tokens["text"] if not dark else "#CFCFDA",
+        text_dialog="#D4D4DD" if dark else "#3A3A42",
         accent_count=rgba(accent, 0.45 if dark else 0.9),
         success_soft=rgba(success, 0.1),
         success_line=rgba(success, 0.3),

@@ -9,10 +9,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from qt_helpers import mouse_click, wait
+from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QApplication, QCheckBox, QScrollArea
 
 from ok import og
-from ok.ui.qt.kit import Dialog, Table
+from ok.ui.qt.kit import Dialog, Table, Theme, theme
 from ok.ui.qt.tasks import tasks_page as page_module
 from ok.ui.qt.tasks.config_editors import (DropDownEditor, ListEditor, LineEditEditor, MultiSelectionEditor,
                                            NumberEditor, SwitchEditor, TextEditEditor, config_editor)
@@ -574,6 +575,139 @@ class TestTasksPage(QtTestCase):
         self.assertIs(daily, page.selected_task)
         self.assertTrue(page.rows[daily].property("selected"))
         self.assertTrue(page.detail.form.is_empty)
+
+    def inspect_instructions(self, page, inspect):
+        seen = []
+
+        def inspect_and_accept():
+            dialog = next(w for w in page.window().findChildren(Dialog) if w.isVisible())
+            try:
+                seen.append(inspect(dialog))
+            finally:
+                dialog.ok_button.click()
+
+        QTimer.singleShot(0, inspect_and_accept)
+        page.detail.instructions_button.click()
+        self.assertTrue(seen, "No instructions were captured from the dialog")
+        return seen[0]
+
+    def test_show_instructions_preserves_link_targets_and_authored_colors(self):
+        plain_url = "https://example.com/?title=設定（進階）&lang=zh"
+        custom_url = "https://example.org/help"
+        task = FakeTask("Color")
+        task.instructions = (
+            '<font color="#ff4d4f"><b>红字</b></font>\n'
+            '<span style="color: #52c41a"><b>绿字</b></span>\r\n'
+            '<style>/* </script> */\n.authored { color: #306ee8; }\n</style>'
+            '<span class="authored">蓝字</span>\n'
+            f'{plain_url}\r'
+            f'<a href="{custom_url}" style="color: #cf641e">Help</a>'
+        )
+        page = self.make_page([task])
+        doc = QTextDocument()
+        doc.setHtml(self.inspect_instructions(page, lambda dialog: dialog.message_label.text()))
+        self.assertEqual(["红字", "绿字", "蓝字", plain_url, "Help"], doc.toPlainText().splitlines())
+        colors = {}
+        links = []
+        it = doc.begin().begin()
+        while not it.atEnd():
+            frag = it.fragment()
+            char_format = frag.charFormat()
+            for text in frag.text().splitlines():
+                colors[text] = char_format.foreground().color().name()
+            if char_format.isAnchor():
+                links.append(char_format.anchorHref())
+            it += 1
+        self.assertEqual([plain_url, custom_url], links)
+        self.assertEqual("#ff4d4f", colors["红字"])
+        self.assertEqual("#52c41a", colors["绿字"])
+        self.assertEqual("#306ee8", colors["蓝字"])
+        self.assertEqual("#cf641e", colors["Help"])
+
+    def test_show_instructions_preserves_multiline_anchors(self):
+        task = FakeTask("Multiline link")
+        target = "https://example.org/help"
+        for newline in ("\r", "\n", "\r\n"):
+            with self.subTest(newline=newline):
+                task.instructions = f'<a title="A > B"{newline}href="{target}">Click{newline}here</a>'
+                page = self.make_page([task])
+                html = self.inspect_instructions(page, lambda dialog: dialog.message_label.text())
+                doc = QTextDocument()
+                doc.setHtml(html)
+                self.assertEqual(["Click", "here"], doc.toPlainText().splitlines())
+                fragment = doc.begin().begin()
+                linked_words = []
+                while not fragment.atEnd():
+                    part = fragment.fragment()
+                    if part.charFormat().anchorHref() == target:
+                        linked_words.extend(part.text().split())
+                    fragment += 1
+                self.assertEqual(["Click", "here"], linked_words)
+
+    def test_long_instructions_scroll_without_moving_confirmation(self):
+        task = FakeTask("Long instructions")
+        line = "Step: " + "review the settings " * 3 + "before running this task."
+        task.instructions = "\n".join([line] * 20)
+        page = self.make_page([task])
+
+        def measure(dialog):
+            scroll = dialog.findChild(QScrollArea)
+            if scroll is None:
+                return []
+            bar = scroll.verticalScrollBar()
+            results = []
+            for height in (760, 480, 760):
+                page.window().resize(1100, height)
+                QApplication.processEvents()
+                before = dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomRight())
+                bar.setValue(bar.maximum())
+                after = dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomRight())
+                last_line = dialog.message_label.mapTo(scroll.viewport(), dialog.message_label.rect().bottomLeft())
+                results.append((height, bar.maximum(), scroll.viewport().rect().contains(last_line),
+                                dialog.rect().contains(after), before == after))
+            return results
+
+        results = self.inspect_instructions(page, measure)
+        self.assertEqual(3, len(results), "The instructions need a scrollable viewport")
+        for height, scroll_range, bottom_visible, button_visible, button_stationary in results:
+            with self.subTest(height=height):
+                self.assertGreater(scroll_range, 0)
+                self.assertTrue(bottom_visible, "The end of the instructions should be reachable")
+                self.assertTrue(button_visible, "Confirmation should stay inside the window")
+                self.assertTrue(button_stationary, "Scrolling should leave the confirmation in place")
+
+        task.instructions = "Short instructions."
+        scroll_range = self.inspect_instructions(
+            page, lambda dialog: dialog.findChild(QScrollArea).verticalScrollBar().maximum(),
+        )
+        self.assertEqual(0, scroll_range)
+
+    def test_show_instructions_repaints_default_link_when_theme_changes(self):
+        task = FakeTask("Theme")
+        task.instructions = '<a href="https://example.org/">Read the instructions</a>'
+        page = self.make_page([task])
+        self.addCleanup(theme.set_theme, theme.mode)
+        self.addCleanup(theme.set_accent, theme._accent)
+        theme.set_theme(Theme.DARK)
+        theme.set_accent("#7C5CFF")
+
+        def capture_link_colors(dialog):
+            label = dialog.message_label
+            dark_image = label.grab().toImage()
+            dark_color = theme.accent().lighter(125)
+            theme.set_accent("#222222")
+            dark_fallback = label.grab().toImage(), theme.color("text")
+            theme.set_accent("#7C5CFF")
+            theme.set_theme(Theme.LIGHT)
+            light_image = label.grab().toImage()
+            return (dark_image, dark_color), dark_fallback, (light_image, theme.accent())
+
+        for picture, expected in self.inspect_instructions(page, capture_link_colors):
+            self.assertTrue(
+                any(picture.pixel(x, y) == expected.rgb()
+                    for y in range(picture.height()) for x in range(picture.width())),
+                f"Link did not render in {expected.name()}",
+            )
 
 
 if __name__ == "__main__":

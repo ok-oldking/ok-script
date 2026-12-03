@@ -8,6 +8,7 @@ opens its settings. Tabs above the list filter by kind and by the tasks'
 ``group_name``; the last selected tab is remembered across starts.
 """
 
+import re
 import threading
 import time
 
@@ -55,6 +56,27 @@ def _t(context: str, text: str) -> str:
 
 def _app_tr(text):
     return og.app.tr(text) if og.app is not None and text else (text or "")
+
+
+def _instruction_html(instructions: str) -> str:
+    # Keep quoted attributes, comments and stylesheet contents intact.
+    attributes = r"""(?:[^<>"']|"[^"]*"|'[^']*')*"""
+    parts = re.split(
+        rf"(<!--.*?-->|<style\b{attributes}>.*?</style\s*>|<script\b{attributes}>.*?</script\s*>"
+        rf"|</?[a-z]{attributes}>|<![^<>]*>)",
+        instructions,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    in_anchor = False
+    for index, part in enumerate(parts):
+        if index % 2:
+            if re.match(r"</?a(?=[\s/>])", part, flags=re.IGNORECASE):
+                in_anchor = not (part.startswith("</") or part.endswith("/>"))
+            continue
+        if not in_anchor:
+            part = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', part)
+        parts[index] = re.sub(r"\r\n?|\n", "<br>", part)
+    return "".join(parts)
 
 
 # --- task actions -----------------------------------------------------------------
@@ -726,22 +748,27 @@ class TaskDetail(QWidget):
         instructions = getattr(self.task, 'instructions', None) if self.task is not None else None
         if not instructions:
             return
-        import re
-        # Auto-link plain URLs while preserving existing <a> tags.
-        parts = re.split(r'(<a\s[^>]*>.*?</a>)', instructions, flags=re.DOTALL)
-        for i, part in enumerate(parts):
-            if not part.startswith('<a '):
-                parts[i] = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', part)
-        dialog = Dialog(self, _app_tr(self.task.name), width=560)
+        body = _instruction_html(instructions)
+        dialog = Dialog(self, _app_tr(self.task.name), width=560, min_width=360, scroll_message=True)
         dialog.set_cancel_visible(False)
         label = dialog.message_label
         label.setTextFormat(Qt.TextFormat.RichText)
         label.setOpenExternalLinks(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        label.setText(''.join(parts).replace('\n', '<br>'))
+
+        def update_message():
+            # Qt rich text takes its default link color from the application palette.
+            link_color = theme.palette().link().color().name()
+            label.setText(f"<style>a {{ color: {link_color}; }}</style>{body}")
+
+        update_message()
         label.show()
-        dialog.exec()
-        dialog.deleteLater()
+        theme.changed.connect(update_message)
+        try:
+            dialog.exec()
+        finally:
+            theme.changed.disconnect(update_message)
+            dialog.deleteLater()
 
 
 # --- page -------------------------------------------------------------------------

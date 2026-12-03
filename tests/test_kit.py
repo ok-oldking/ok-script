@@ -128,6 +128,20 @@ class TestTheme(KitTestCase):
         theme.set_theme(Theme.LIGHT)
         self.assertEqual(before, root.styleSheet())
 
+    def test_palette_link_colors_follow_theme_and_accent(self):
+        theme.set_theme(Theme.DARK)
+        theme.set_accent("#7C5CFF")
+        dark_palette = theme.palette()
+        self.assertEqual(theme.accent().lighter(125), dark_palette.color(QPalette.ColorRole.Link))
+        self.assertEqual(dark_palette.color(QPalette.ColorRole.Link),
+                         dark_palette.color(QPalette.ColorRole.LinkVisited))
+
+        theme.set_theme(Theme.LIGHT)
+        light_palette = theme.palette()
+        self.assertEqual(theme.accent(), light_palette.color(QPalette.ColorRole.Link))
+        self.assertEqual(light_palette.color(QPalette.ColorRole.Link),
+                         light_palette.color(QPalette.ColorRole.LinkVisited))
+
     def test_deleted_roots_are_skipped(self):
         root = QWidget()
         theme.install(root)
@@ -865,6 +879,61 @@ class TestFeedback(KitTestCase):
         key_click(dialog, Qt.Key.Key_Escape)
         self.assertFalse(dialog.result())
         self.assertFalse(dialog.isVisible())
+
+    def test_dialog_elastic_width_fits_between_min_and_max(self):
+        host = self.host()
+
+        def open_rich(text: str) -> Dialog:
+            dialog = Dialog(host, "Title", width=560, min_width=240)
+            dialog.message_label.setTextFormat(Qt.TextFormat.RichText)
+            dialog.message_label.setText(text)
+            dialog.message_label.show()
+            dialog.open()
+            QApplication.processEvents()
+            return dialog
+
+        short_dialog = open_rich("Short.<br>Two.")
+        self.assertEqual(240, short_dialog.panel.width())
+        short_dialog.reject()
+
+        medium_dialog = open_rich("Review the settings before running the task. " * 5)
+        self.assertGreater(medium_dialog.panel.width(), 240)
+        self.assertLess(medium_dialog.panel.width(), 560)
+        self.assertEqual(medium_dialog.panel.sizeHint().width(), medium_dialog.panel.width())
+        medium_dialog.reject()
+
+        long_dialog = open_rich("W" * 80)
+        self.assertEqual(560, long_dialog.panel.width())
+        long_dialog.reject()
+
+    def test_multiline_rich_dialog_keeps_confirmation_inside_window(self):
+        host = self.host()
+        host.resize(1600, 820)
+        message = "<br>".join(["Step: follow the instructions shown here for your device."] * 24)
+        dialog = Dialog(host, "Instructions", message, width=560, min_width=360)
+        dialog.set_cancel_visible(False)
+        dialog.message_label.setTextFormat(Qt.TextFormat.RichText)
+        dialog.open()
+        QApplication.processEvents()
+
+        button_corner = dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomRight())
+        self.assertTrue(dialog.rect().contains(button_corner), f"Confirmation button ends at {button_corner}")
+
+    def test_scroll_message_visibility_follows_message_label(self):
+        host = self.host()
+        dialog = Dialog(host, "Title", scroll_message=True)
+        self.assertTrue(dialog._message_scroll.isHidden())
+        dialog.open()
+        QApplication.processEvents()
+        self.assertFalse(dialog._message_scroll.isVisible())
+        dialog.reject()
+
+        dialog.message_label.setText("Now visible")
+        dialog.message_label.show()
+        dialog.open()
+        QApplication.processEvents()
+        self.assertTrue(dialog._message_scroll.isVisible())
+        dialog.reject()
 
 
 class TestGallery(KitTestCase):
