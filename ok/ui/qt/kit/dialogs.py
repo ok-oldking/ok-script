@@ -66,6 +66,8 @@ class Dialog(QWidget):
         self.message_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._message_scroll = _MessageScrollArea(self.message_label, self.panel) if scroll_message else None
         self.message_label.setVisible(bool(message))
+        if self._message_scroll is not None:
+            self._message_scroll.setVisible(bool(message))
         self.body = QVBoxLayout()
         self.body.setContentsMargins(0, 4, 0, 0)
         self.body.setSpacing(10)
@@ -154,10 +156,13 @@ class Dialog(QWidget):
             self.panel.setMinimumWidth(min(self._min_width, max_width))
             self.panel.setMaximumWidth(max_width)
         if self._message_scroll is not None:
-            # Measure the rest of the panel before assigning space to the message.
-            self._message_scroll.setMaximumHeight(0)
-            self.panel.adjustSize()
-            self._message_scroll.setMaximumHeight(max(0, self.height() - 2 * margin - self.panel.height()))
+            has_message = not self.message_label.isHidden()
+            self._message_scroll.setVisible(has_message)
+            if has_message:
+                # Measure the rest of the panel before assigning space to the message.
+                self._message_scroll.setMaximumHeight(0)
+                self.panel.adjustSize()
+                self._message_scroll.setMaximumHeight(max(0, self.height() - 2 * margin - self.panel.height()))
         self.panel.adjustSize()
         self.panel.move((self.width() - self.panel.width()) // 2, max(margin, (self.height() - self.panel.height()) // 2))
 

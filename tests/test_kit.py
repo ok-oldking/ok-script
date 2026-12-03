@@ -919,6 +919,22 @@ class TestFeedback(KitTestCase):
         button_corner = dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomRight())
         self.assertTrue(dialog.rect().contains(button_corner), f"Confirmation button ends at {button_corner}")
 
+    def test_scroll_message_visibility_follows_message_label(self):
+        host = self.host()
+        dialog = Dialog(host, "Title", scroll_message=True)
+        self.assertTrue(dialog._message_scroll.isHidden())
+        dialog.open()
+        QApplication.processEvents()
+        self.assertFalse(dialog._message_scroll.isVisible())
+        dialog.reject()
+
+        dialog.message_label.setText("Now visible")
+        dialog.message_label.show()
+        dialog.open()
+        QApplication.processEvents()
+        self.assertTrue(dialog._message_scroll.isVisible())
+        dialog.reject()
+
 
 class TestGallery(KitTestCase):
     def test_gallery_builds_in_both_themes(self):
