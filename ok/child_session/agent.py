@@ -53,11 +53,41 @@ def main(argv=None):
     parser.add_argument('--project', required=True)
     parser.add_argument('--elevated', action='store_true', help='internal: this is the elevated relaunch')
     parser.add_argument('--any-session', action='store_true', help='testing: run outside a child session')
+    parser.add_argument('--launch-in-session', type=int, default=None,
+                        help='internal: SYSTEM helper mode to spawn the agent inside the given session id')
+    parser.add_argument('--launch-helper', type=int, default=None,
+                        help='internal: elevated host helper mode to schedule the one-shot SYSTEM launch')
+    parser.add_argument('--no-elevate', action='store_true',
+                        help='internal: do not request linked elevated token when spawning into the child session')
     args = parser.parse_args(argv)
     project_dir = os.path.abspath(args.project)
-    _boot_log(f'start {sys.executable} project={project_dir} elevated_flag={args.elevated}')
+    _boot_log(f'start {sys.executable} project={project_dir} elevated_flag={args.elevated} '
+              f'launch_in_session={args.launch_in_session} launch_helper={args.launch_helper}')
     try:
         _bootstrap(project_dir)
+        if args.launch_in_session is not None:
+            from ok.child_session import host, launcher
+            deadline = time.monotonic() + 12.0
+            ok, msg = False, 'not attempted'
+            while time.monotonic() < deadline:
+                ok, _pid, msg = launcher.launch_in_session(
+                    args.launch_in_session,
+                    host._pythonw(),
+                    launcher._agent_launch_args(project_dir, elevate=not args.no_elevate),
+                    working_dir=project_dir,
+                    elevate=not args.no_elevate,
+                )
+                if ok:
+                    break
+                time.sleep(0.4)
+            _boot_log(f'launch-in-session result ok={ok} msg={msg}')
+            return 0 if ok else 1
+        if args.launch_helper is not None:
+            from ok.child_session import launcher
+            ok, msg = launcher.launch_via_system_task(
+                args.launch_helper, project_dir, elevate=not args.no_elevate)
+            _boot_log(f'launch-helper result ok={ok} msg={msg}')
+            return 0 if ok else 1
         from ok.child_session.agent_server import run
         return run(project_dir, elevated_relaunch=args.elevated, any_session=args.any_session)
     except BaseException:

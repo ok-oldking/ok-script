@@ -4,18 +4,45 @@ Credential Manager encrypts it for the current Windows user. ok-script never log
 """
 
 CRED_TARGET = 'ok-script/child-session/localhost'
+CONNECT_TARGETS = (CRED_TARGET, 'TERMSRV/localhost')
+
+
+def _decode_blob(blob) -> str:
+    if isinstance(blob, str):
+        return blob.rstrip('\0')
+    if not blob:
+        return ''
+    if len(blob) % 2 == 0:
+        return blob.decode('utf-16-le', errors='ignore').rstrip('\0')
+    return blob.decode('utf-8', errors='ignore').rstrip('\0')
+
+
+def _read_target(target: str):
+    import win32cred
+    for cred_type in (win32cred.CRED_TYPE_GENERIC, win32cred.CRED_TYPE_DOMAIN_PASSWORD):
+        try:
+            cred = win32cred.CredRead(target, cred_type)
+        except Exception:
+            continue
+        user_name = cred.get('UserName') or ''
+        password = _decode_blob(cred.get('CredentialBlob'))
+        if user_name and password:
+            return user_name, password
+    return None
 
 
 def load():
-    """``(user_name, password)`` or None."""
-    import win32cred
-    try:
-        cred = win32cred.CredRead(CRED_TARGET, win32cred.CRED_TYPE_GENERIC)
-    except Exception:
-        return None
-    blob = cred['CredentialBlob']
-    password = blob.decode('utf-16-le') if isinstance(blob, bytes) else blob
-    return cred['UserName'], password
+    """``(user_name, password)`` saved by ok-script, or None."""
+    return _read_target(CRED_TARGET)
+
+
+def load_for_connect():
+    """``(user_name, password)`` from ok-script or Windows RDP saved credentials, or None."""
+    for target in CONNECT_TARGETS:
+        found = _read_target(target)
+        if found is not None:
+            return found
+    return None
 
 
 def exists() -> bool:

@@ -1,3 +1,4 @@
+import os
 import socket
 import unittest
 from unittest.mock import Mock, patch
@@ -978,9 +979,12 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
         with patch('ok.child_session.host.settings', return_value={}), \
                 patch('ok.child_session.host.sync_agent_config'), \
                 patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.remove_autostart'), \
+                patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.child_session_id', return_value=None), \
                 patch('ok.child_session.credentials.load', return_value=None), \
+                patch('ok.child_session.credentials.load_for_connect', return_value=None), \
                 patch('ok.child_session.credentials.forget'), \
                 patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'), \
                 patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab.refresh'):
@@ -1049,11 +1053,11 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
 
                 def fake_ask():
                     calls.append(True)
-                    tab.start_session()
+                    tab.start_session(ask_password=True)
                     return None
 
                 with patch.object(tab, '_ask_password', side_effect=fake_ask):
-                    tab.start_session()
+                    tab.start_session(ask_password=True)
                 self.assertEqual([True], calls)
             finally:
                 tab.dispose()
@@ -1076,9 +1080,13 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
                 patch('ok.child_session.host.settings', return_value={'auto_connect': True}), \
                 patch('ok.child_session.host.sync_agent_config'), \
                 patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.remove_autostart'), \
+                patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.child_session_id', return_value=None), \
+                patch('ok.child_session.win_api.ensure_localhost_rdp_cert_trusted', return_value=True), \
                 patch('ok.child_session.credentials.load', return_value=('user', 'pass')), \
+                patch('ok.child_session.credentials.load_for_connect', return_value=('user', 'pass')), \
                 patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'), \
                 patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab._collect_status'):
             tab = ChildSessionTab({'child_session': {'resolution': (1920, 1080)}, 'windows': {'exe': 'g.exe'}}, dm)
@@ -1111,6 +1119,131 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
                 window.close()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def test_passwordless_connect_skips_credentials_and_pretrusts_cert(self):
+        window, _container, view = self._make_host()
+        stack, _user32, rdp = self._stub_rdp_backend()
+        with stack, patch('ok.child_session.win_api.ensure_localhost_rdp_cert_trusted', return_value=True) as trust:
+            view.connect_session(1920, 1080)
+        trust.assert_called_once()
+        rdp.Connect.assert_called_once()
+        self.assertEqual(0, rdp.AdvancedSettings9.AuthenticationLevel)
+        self.assertFalse(hasattr(rdp, 'UserName'))
+        self.assertFalse(hasattr(rdp.AdvancedSettings9, 'ClearTextPassword'))
+
+    def test_connect_splits_domain_and_username(self):
+        window, _container, view = self._make_host()
+        stack, _user32, rdp = self._stub_rdp_backend()
+        with stack, patch('ok.child_session.win_api.ensure_localhost_rdp_cert_trusted', return_value=True):
+            view.connect_session(1920, 1080, r'MicrosoftAccount\user@example.com', 'secret')
+        self.assertEqual('MicrosoftAccount', rdp.Domain)
+        self.assertEqual('user@example.com', rdp.UserName)
+        self.assertEqual('secret', rdp.AdvancedSettings9.ClearTextPassword)
+
+    def test_start_session_tries_passwordless_first_and_offers_password_on_failure(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+        from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
+
+        dm = Mock()
+        dm.get_preferred_device.return_value = None
+        dm.child_session_client.return_value.try_call.return_value = None
+        rdp_stack, _user32, rdp = self._stub_rdp_backend()
+        with rdp_stack, \
+                patch('ok.child_session.host.settings', return_value={}), \
+                patch('ok.child_session.host.sync_agent_config'), \
+                patch('ok.child_session.host.remove_autostart') as remove_auto, \
+                patch('ok.child_session.host.StartupAppsLogonGuard') as guard_cls, \
+                patch('ok.child_session.win_api.is_enabled', return_value=True), \
+                patch('ok.child_session.win_api.ensure_localhost_rdp_cert_trusted', return_value=True), \
+                patch('ok.child_session.credentials.load_for_connect', return_value=None), \
+                patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'), \
+                patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab.refresh'):
+            window = QWidget()
+            layout = QVBoxLayout(window)
+            tab = ChildSessionTab({'child_session': {'resolution': (1920, 1080)}, 'windows': {'exe': 'g.exe'}}, dm)
+            layout.addWidget(tab)
+            try:
+                window.show()
+                QApplication.processEvents()
+                with patch.object(tab, '_ask_password') as ask:
+                    tab.start_session()
+                ask.assert_not_called()
+                remove_auto.assert_called_once_with(tab.project)
+                guard_cls.assert_called_once()
+                rdp.Connect.assert_called_once()
+                self.assertTrue(tab._tried_passwordless)
+                self.assertFalse(tab._used_saved_password)
+
+                tab._on_disconnected(2055)
+                self.assertIsNotNone(tab._error_toast)
+                self.assertTrue(tab._error_toast.isVisible())
+                guard_cls.return_value.restore.assert_called_once()
+            finally:
+                tab.dispose()
+                window.close()
+                window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+class TestChildSessionLauncher(unittest.TestCase):
+    def test_build_system_task_xml_uses_system_principal_and_escapes(self):
+        from ok.child_session import launcher
+        xml = launcher._build_system_task_xml(
+            r'C:\Python\pythonw.exe',
+            r'"E:\proj\agent.py" --launch-in-session 5 --project "E:\a&b"',
+            r'E:\a&b',
+        )
+        self.assertIn('<UserId>S-1-5-18</UserId>', xml)
+        self.assertIn('<RunLevel>HighestAvailable</RunLevel>', xml)
+        self.assertIn('E:\\a&amp;b', xml)
+
+    def test_launch_agent_in_session_routes_by_elevation(self):
+        from ok.child_session import launcher
+        with patch.object(launcher, 'launch_in_session', return_value=(True, 123, 'direct ok')), \
+                patch.object(launcher, 'launch_via_system_task') as sys_task, \
+                patch.object(launcher, '_launch_via_host_uac') as host_uac:
+            ok, msg = launcher.launch_agent_in_session(5, r'E:\proj', elevate=True)
+        self.assertTrue(ok)
+        self.assertEqual('direct ok', msg)
+        sys_task.assert_not_called()
+        host_uac.assert_not_called()
+
+        with patch.object(launcher, 'launch_in_session', return_value=(False, 0, 'denied')), \
+                patch('ok.child_session.win_api.is_elevated', return_value=True), \
+                patch.object(launcher, 'launch_via_system_task', return_value=(True, 'sys ok')) as sys_task, \
+                patch.object(launcher, '_launch_via_host_uac') as host_uac:
+            ok, msg = launcher.launch_agent_in_session(5, r'E:\proj', elevate=True)
+        self.assertTrue(ok)
+        self.assertEqual('sys ok', msg)
+        sys_task.assert_called_once_with(5, r'E:\proj', elevate=True)
+        host_uac.assert_not_called()
+
+        with patch.object(launcher, 'launch_in_session', return_value=(False, 0, 'denied')), \
+                patch('ok.child_session.win_api.is_elevated', return_value=False), \
+                patch.object(launcher, '_launch_via_host_uac', return_value=(True, 'uac ok')) as host_uac:
+            ok, msg = launcher.launch_agent_in_session(5, r'E:\proj', elevate=False)
+        self.assertTrue(ok)
+        self.assertEqual('uac ok', msg)
+        host_uac.assert_called_once_with(5, r'E:\proj', elevate=False)
+
+    def test_credentials_load_for_connect_falls_back_to_termsrv(self):
+        from ok.child_session import credentials
+
+        def fake_read(target):
+            return ('LOCAL\\alice', 'pw') if target == 'TERMSRV/localhost' else None
+
+        with patch.object(credentials, '_read_target', side_effect=fake_read):
+            self.assertEqual(('LOCAL\\alice', 'pw'), credentials.load_for_connect())
+
+    def test_agent_cli_launch_helper_mode(self):
+        from ok.child_session import agent
+        with patch('ok.child_session.agent._boot_log'), \
+                patch('ok.child_session.agent._bootstrap'), \
+                patch('ok.child_session.launcher.launch_via_system_task', return_value=(True, 'ok')) as run_sys:
+            rc = agent.main(['--project', r'E:\proj', '--launch-helper', '9', '--no-elevate'])
+        self.assertEqual(0, rc)
+        run_sys.assert_called_once_with(9, os.path.abspath(r'E:\proj'), elevate=False)
 
 
 if __name__ == '__main__':

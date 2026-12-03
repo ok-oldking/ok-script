@@ -14,6 +14,7 @@ from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from ok.child_session import win_api
 from ok.util.logger import Logger
 
 logger = Logger.get_logger(__name__)
@@ -191,23 +192,47 @@ class RdpView(QWidget):
         self.set_view_only(self._view_only)
         logger.info(f'RDP control created, version {self._rdp.Version}')
 
-    def connect_session(self, width: int, height: int, user_name: str, password: str):
-        """Connect to this user's child session at ``width`` x ``height``."""
+    def connect_session(self, width: int, height: int, user_name: str | None = None, password: str | None = None):
+        """Connect to this user's child session at ``width`` x ``height``.
+
+        Credentials are optional: when omitted, Windows CredSSP attempts automatic
+        loopback sign-in.
+        """
         self._create_control()
         rdp = self._rdp
         if self.is_connected:
             self._session_active = True
             self._sync_native_window()
             return
+        win_api.ensure_localhost_rdp_cert_trusted()
         mstsc = _mstsc()
         rdp.Server = 'localhost'
-        rdp.UserName = user_name
         rdp.DesktopWidth = int(width)
         rdp.DesktopHeight = int(height)
+        try:
+            rdp.ColorDepth = 32
+        except Exception:
+            pass
         advanced = rdp.AdvancedSettings9
         advanced.SmartSizing = True
         advanced.EnableCredSspSupport = True
-        advanced.ClearTextPassword = password
+        try:
+            advanced.AuthenticationLevel = 0
+            advanced.RedirectDrives = False
+            advanced.RedirectPrinters = False
+        except Exception:
+            pass
+        if user_name and password:
+            sep = user_name.find('\\')
+            if 0 < sep < len(user_name) - 1:
+                try:
+                    rdp.Domain = user_name[:sep]
+                    rdp.UserName = user_name[sep + 1:]
+                except Exception:
+                    rdp.UserName = user_name
+            else:
+                rdp.UserName = user_name
+            advanced.ClearTextPassword = password
         rdp.SecuredSettings3.KeyboardHookMode = 1
         rdp.QueryInterface(mstsc.IMsRdpExtendedSettings).Property['ConnectToChildSession'] = True
         self._session_active = True

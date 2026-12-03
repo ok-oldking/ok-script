@@ -7,12 +7,13 @@ Shown only when the app config has a ``child_session`` section.
 """
 
 import threading
+import time
 
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from ok.child_session import credentials, host, win_api
+from ok.child_session import credentials, host, launcher, win_api
 from ok.core.events import communicate
 from ok.ui.qt.child_session.rdp_view import RdpView
 from ok.ui.qt.kit.buttons import Button
@@ -86,6 +87,7 @@ class AspectView(QWidget):
 
 class ChildSessionTab(QWidget):
     status_ready = Signal(dict)
+    agent_launch_failed = Signal(str)
 
     def __init__(self, config, device_manager, parent=None):
         super().__init__(parent)
@@ -99,6 +101,7 @@ class ChildSessionTab(QWidget):
         self.project = host.project_dir()
         self.settings = host.settings()
         self._used_saved_password = False
+        self._tried_passwordless = False
         self._logged_in = False
         self._starting = False
         self._asking_password = False
@@ -108,6 +111,9 @@ class ChildSessionTab(QWidget):
         self._auto_start_checked = False
         self._disposed = False
         self._status = {}
+        self._startup_guard = None
+        self._launch_generation = 0
+        self._launching_agent = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 16)
@@ -168,7 +174,7 @@ class ChildSessionTab(QWidget):
         self.elevate_switch.toggled.connect(lambda on: self._set_setting('elevate', on))
         self.settings_group.add_row(SettingRow(
             _tr('Run the agent as admin'),
-            _tr('Needed when the game runs as admin; Windows asks once per session sign-in.'),
+            _tr('Needed when the game runs as admin; starts elevated without a UAC prompt in the child session.'),
             self.elevate_switch))
         self.close_apps_edit = QLineEdit(', '.join(self.settings.get('close_apps') or []), self)
         self.close_apps_edit.editingFinished.connect(self._save_close_apps)
@@ -181,6 +187,7 @@ class ChildSessionTab(QWidget):
 
         theme.install(self)
         self.status_ready.connect(self._apply_status)
+        self.agent_launch_failed.connect(self._on_agent_launch_failed)
         communicate.child_session_connect.connect(self._on_start_requested)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -329,7 +336,7 @@ class ChildSessionTab(QWidget):
             else:
                 parts.append(_tr('game: not started'))
         elif session is not None:
-            parts.append(_tr('agent: starting, about a minute after sign-in'))
+            parts.append(_tr('agent: starting...'))
         if not status.get('enabled', True):
             parts.append(_tr('Child sessions are off in Windows. Enable them in Settings.'))
         self.info_label.setText(' · '.join(parts) or _tr('Press Start to sign in the child session.'))
@@ -339,7 +346,7 @@ class ChildSessionTab(QWidget):
         self.enable_button.setVisible(not enabled)
         saved_user = status.get('saved_user')
         self.password_row.description_label.setText(
-            _tr('Saved for {user}').format(user=saved_user) if saved_user else _tr('Not saved'))
+            _tr('Saved for {user}').format(user=saved_user) if saved_user else _tr('Not saved (automatic sign-in)'))
         self.forget_button.setEnabled(bool(saved_user))
 
     # --- actions --------------------------------------------------------------
@@ -392,8 +399,67 @@ class ChildSessionTab(QWidget):
         finally:
             dialog.deleteLater()
 
-    def start_session(self):
-        """Sign in the child session (or reuse one), install the agent autostart, show it."""
+    def _release_startup_guard(self):
+        guard = self._startup_guard
+        self._startup_guard = None
+        if guard is not None:
+            guard.restore()
+
+    def _start_agent_launcher(self):
+        if self._disposed or self._launching_agent:
+            return
+        self._launching_agent = True
+        generation = self._launch_generation
+        elevate = bool(self.settings.get('elevate', True))
+        threading.Thread(
+            target=self._launch_agent_worker,
+            args=(generation, elevate),
+            daemon=True,
+            name='ChildSessionAgentLaunch',
+        ).start()
+
+    def _launch_agent_worker(self, generation: int, elevate: bool):
+        try:
+            session_id = None
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                if self._disposed or generation != self._launch_generation:
+                    return
+                session_id = win_api.child_session_id()
+                if session_id is not None:
+                    break
+                time.sleep(0.4)
+            if session_id is None:
+                logger.warning('timed out waiting for child session id before launching agent')
+                return
+            if self.device_manager.child_session_client().try_call('ping') is not None:
+                logger.info(f'child session {session_id} agent already running')
+                return
+            ok, msg = launcher.launch_agent_in_session(session_id, self.project, elevate=elevate)
+            if ok:
+                logger.info(f'child session agent launch: {msg}')
+            else:
+                logger.warning(f'child session agent launch failed: {msg}')
+                if not self._disposed and generation == self._launch_generation:
+                    self.agent_launch_failed.emit(msg)
+        except Exception as e:
+            logger.error('child session agent launch worker failed', e)
+        finally:
+            self._launching_agent = False
+
+    def _on_agent_launch_failed(self, message: str):
+        if self._disposed:
+            return
+        self._clear_error_toast()
+        self._error_toast = show_toast(
+            self,
+            _tr('Could not start the child-session agent: {error}').format(error=message),
+            tone='warning',
+            duration=8000,
+        )
+
+    def start_session(self, ask_password: bool = False):
+        """Sign in the child session (or reuse one), launch the agent directly, and show it."""
         if self.view.is_connected or self._starting or self._asking_password:
             return
         window = self.window()
@@ -408,10 +474,10 @@ class ChildSessionTab(QWidget):
             return
         self._clear_error_toast()
         host.sync_agent_config(self.windows_config)
-        host.install_autostart(self.project)
-        saved = credentials.load()
-        self._used_saved_password = saved is not None
-        if saved is None:
+        # Clean up any legacy Startup-folder shortcut; the agent is now launched directly into the session.
+        host.remove_autostart(self.project)
+        saved = credentials.load_for_connect()
+        if saved is None and ask_password:
             self._asking_password = True
             try:
                 saved = self._ask_password()
@@ -419,13 +485,20 @@ class ChildSessionTab(QWidget):
                 self._asking_password = False
             if saved is None:
                 return
+        self._used_saved_password = saved is not None
+        self._tried_passwordless = saved is None
         self._logged_in = False
         self._starting = True
-        logger.info('child session start requested')
+        self._launch_generation += 1
+        self._release_startup_guard()
+        self._startup_guard = host.StartupAppsLogonGuard()
+        logger.info(f'child session start requested (saved_credentials={saved is not None})')
         try:
-            self.view.connect_session(*self.resolution, saved[0], saved[1])
+            user_name, password = saved if saved is not None else (None, None)
+            self.view.connect_session(*self.resolution, user_name, password)
         except Exception as e:
             self._starting = False
+            self._release_startup_guard()
             logger.error('child session start failed', e)
             show_toast(self, _tr('Could not start the session view: {error}').format(error=e), tone='danger')
         self.refresh()
@@ -439,6 +512,8 @@ class ChildSessionTab(QWidget):
                 ok_text=_tr('Stop'), danger=True):
             return
         self._starting = False
+        self._launch_generation += 1
+        self._release_startup_guard()
         self.view.disconnect_session()
         session = win_api.child_session_id()
         if session is not None and not win_api.logoff(session, wait=False):
@@ -462,31 +537,46 @@ class ChildSessionTab(QWidget):
 
     def _on_connected(self):
         self._starting = False
+        self._start_agent_launcher()
         self.refresh()
 
     def _on_login_complete(self):
         self._logged_in = True
+        self._start_agent_launcher()
         self.refresh()
 
     def _on_logon_error(self, code):
         logger.warning(f'child session logon error {code}')
 
     def _on_disconnected(self, reason):
-        if self._starting and not self._logged_in and self._used_saved_password:
-            # Do not retry a saved password that failed: repeated failures can lock the account.
-            self._clear_error_toast()
-            self._error_toast = show_toast(
-                self, _tr('Sign-in failed (code {code}). If your password changed, forget the saved '
-                          'password and connect again.').format(code=reason),
-                tone='danger', duration=0,
-                action=(_tr('Forget password'), self.forget_password))
+        self._launch_generation += 1
+        self._release_startup_guard()
+        if self._starting and not self._logged_in:
+            if self._used_saved_password:
+                # Do not retry a saved password that failed: repeated failures can lock the account.
+                self._clear_error_toast()
+                self._error_toast = show_toast(
+                    self, _tr('Sign-in failed (code {code}). If your password changed, forget the saved '
+                              'password and connect again.').format(code=reason),
+                    tone='danger', duration=0,
+                    action=(_tr('Forget password'), self.forget_password))
+            elif self._tried_passwordless:
+                self._clear_error_toast()
+                self._error_toast = show_toast(
+                    self, _tr('Automatic sign-in failed (code {code}). Enter your Windows account password '
+                              'to sign in.').format(code=reason),
+                    tone='warning', duration=0,
+                    action=(_tr('Enter password'), lambda: self.start_session(ask_password=True)))
         self._starting = False
         self._logged_in = False
+        self._tried_passwordless = False
         self._release_audio()
         self.refresh()
 
     def dispose(self):
         self._disposed = True
+        self._launch_generation += 1
+        self._release_startup_guard()
         self.timer.stop()
         self.audio_timer.stop()
         self._clear_error_toast()

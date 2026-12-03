@@ -1,7 +1,9 @@
 """Host-side setup for the child session: agent autostart and the agent's settings file."""
 
+import atexit
 import os
 import sys
+import threading
 import winreg
 
 from ok.child_session import protocol
@@ -162,3 +164,69 @@ def write_agent_config(project: str, windows_config: dict, close_apps, elevate: 
     }
     protocol.write_json(protocol.config_file(project), data)
     return data
+
+
+_EXPLORER_POLICIES_KEY = r'Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+
+
+class StartupAppsLogonGuard:
+    """Temporarily disables HKCU/HKLM Run startup apps while a child session signs in.
+
+    Restores the previous registry values automatically after ``timeout`` seconds,
+    on explicit ``restore()``, or on process exit.
+    """
+
+    def __init__(self, timeout: float = 15.0):
+        self._lock = threading.Lock()
+        self._saved: list[tuple[int, str, object]] = []
+        self._restored = False
+        self._timer: threading.Timer | None = None
+        self._apply(winreg.HKEY_CURRENT_USER, 'DisableCurrentUserRun')
+        self._apply(winreg.HKEY_LOCAL_MACHINE, 'DisableLocalMachineRun')
+        atexit.register(self.restore)
+        if timeout > 0:
+            self._timer = threading.Timer(timeout, self.restore)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _apply(self, root: int, value_name: str) -> None:
+        try:
+            with winreg.CreateKeyEx(root, _EXPLORER_POLICIES_KEY, 0,
+                                    winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+                try:
+                    previous, _ = winreg.QueryValueEx(key, value_name)
+                except FileNotFoundError:
+                    previous = None
+                self._saved.append((root, value_name, previous))
+                winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, 1)
+        except OSError:
+            # Best effort (HKLM requires elevation).
+            pass
+
+    def restore(self) -> None:
+        with self._lock:
+            if self._restored:
+                return
+            self._restored = True
+            timer = self._timer
+            self._timer = None
+            saved = list(self._saved)
+            self._saved.clear()
+        if timer is not None:
+            timer.cancel()
+        try:
+            atexit.unregister(self.restore)
+        except Exception:
+            pass
+        for root, value_name, previous in saved:
+            try:
+                with winreg.OpenKey(root, _EXPLORER_POLICIES_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                    if previous is None:
+                        try:
+                            winreg.DeleteValue(key, value_name)
+                        except FileNotFoundError:
+                            pass
+                    else:
+                        winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, int(previous))
+            except OSError:
+                pass
