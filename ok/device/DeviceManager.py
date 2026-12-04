@@ -121,15 +121,11 @@ class DeviceManager:
 
             if self.in_child_session:
                 # Temporary override for this run: switch to the first available default
-                # capture and interaction without overwriting the saved devices config.
+                # capture and Pynput interaction without overwriting the saved devices config.
                 default_captures = self.available_capture_methods({'device': 'windows'})
                 self._temp_capture = default_captures[0] if default_captures else default_capture
-                default_interactions = self.available_interaction_methods({'device': 'windows'})
-                self._temp_interaction = (
-                    default_interactions[0]
-                    if default_interactions
-                    else method_name(selected_interaction or 'Pynput')
-                )
+                self._temp_interaction = 'Pynput'
+                selected_interaction = 'Pynput'
             else:
                 saved_interaction = self.config.get('interaction')
                 if saved_interaction:
@@ -693,7 +689,10 @@ class DeviceManager:
             # that interaction only reaches a game running in the child session.
             if self.child_session_config and DeviceManager._active_capture(self) == CHILD_SESSION:
                 return [CHILD_SESSION]
-            return [method_name(item) for item in (methods or ['Pynput']) if item]
+            names = [method_name(item) for item in (methods or ['Pynput']) if item]
+            if getattr(self, 'in_child_session', False) and 'Pynput' not in names:
+                names.append('Pynput')
+            return names
         if kind == 'browser':
             return ['BrowserInteraction']
         if kind == 'adb':

@@ -31,16 +31,43 @@ class PynputInteraction(BaseInteraction):
         'command': 'cmd',
         'meta': 'cmd'
     }
-    def __init__(self, capture: BaseCaptureMethod, hwnd_window):
+    BRING_TO_FRONT_COOLDOWN = 0.5
+    keep_on_top = False
+    _last_bring_to_front = -BRING_TO_FRONT_COOLDOWN
+
+    def __init__(self, capture: BaseCaptureMethod, hwnd_window, keep_on_top=None):
         super().__init__(capture)
         self.hwnd_window = hwnd_window
         self.check_clickable = True
+        if keep_on_top is None:
+            device_manager = getattr(hwnd_window, 'device_manager', None)
+            keep_on_top = bool(getattr(device_manager, 'in_child_session', False))
+        self.keep_on_top = bool(keep_on_top)
+        self._last_bring_to_front = -self.BRING_TO_FRONT_COOLDOWN
         if not is_admin():
             logger.error(f"You must be an admin to use PynputInteraction")
 
+    def _ensure_on_top(self):
+        if self.hwnd_window is None:
+            return False
+        if self.hwnd_window.is_foreground():
+            return True
+        if not getattr(self.hwnd_window, 'exists', True):
+            return False
+        now = time.monotonic()
+        if now - self._last_bring_to_front < self.BRING_TO_FRONT_COOLDOWN:
+            return self.hwnd_window.is_foreground()
+        self._last_bring_to_front = now
+        self.hwnd_window.bring_to_front()
+        return self.hwnd_window.is_foreground()
+
     def clickable(self):
         if self.check_clickable:
-            return self.hwnd_window.is_foreground()
+            if self.hwnd_window.is_foreground():
+                return True
+            if self.keep_on_top:
+                return self._ensure_on_top()
+            return False
         else:
             return True
 
