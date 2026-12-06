@@ -87,7 +87,7 @@ def capture_by_bitblt(context, hwnd, width, height, x, y, render_full_content):
         )
         image = np.frombuffer(context.bitmap.GetBitmapBits(True), dtype=np.uint8)
     except Exception as e:
-        logger.error(f'capture_by_bitblt exception: {e}')
+        logger.warning(f'capture_by_bitblt exception: {e}')
         clean_up_bitblt(context)
         return None
 
@@ -145,7 +145,7 @@ def capture_desktop_by_bitblt(context, width, height, x, y):
         )
         image = np.frombuffer(context.bitmap.GetBitmapBits(True), dtype=np.uint8)
     except Exception as e:
-        logger.error(f'capture_desktop_by_bitblt exception: {e}')
+        logger.warning(f'capture_desktop_by_bitblt exception: {e}')
         clean_up_desktop_bitblt(context)
         return None
 

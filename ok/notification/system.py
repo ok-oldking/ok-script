@@ -104,7 +104,7 @@ class WindowsSystemNotifier:
             return _show_balloon(
                 self._hwnd, self._hicon, display_title, str(message))
         except Exception as exception:
-            logger.error("Windows system notification failed", exception)
+            logger.warning(f"Windows system notification failed: {exception}")
             return False
 
     def close(self):
@@ -159,7 +159,7 @@ class WindowsSystemNotifier:
             if not self._registered:
                 raise RuntimeError("Shell_NotifyIconW(NIM_ADD) rejected the headless tray icon")
         except Exception as exception:
-            logger.error("Windows system notifier startup failed", exception)
+            logger.warning(f"Windows system notifier startup failed: {exception}")
         finally:
             self._ready.set()
         if self._hwnd:
