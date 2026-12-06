@@ -28,6 +28,18 @@ WINDOWS_BUILD_NUMBER = int(platform.version().split(".")[-1]) if sys.platform ==
 def windows_graphics_available():
     logger.info(
         f"check available WINDOWS_BUILD_NUMBER:{WINDOWS_BUILD_NUMBER} >= {WGC_NO_BORDER_MIN_BUILD} {WINDOWS_BUILD_NUMBER >= WGC_NO_BORDER_MIN_BUILD}")
+    # Windows 10 19041-20347 can run a bordered WGC probe. Check the factory
+    # instead of rejecting the whole build range outright.
+    if WGC_MIN_BUILD <= WINDOWS_BUILD_NUMBER < WGC_NO_BORDER_MIN_BUILD:
+        try:
+            from ok.rotypes.roapi import GetActivationFactory
+            from ok.rotypes.Windows.Graphics.Capture import IGraphicsCaptureItemInterop
+            GetActivationFactory('Windows.Graphics.Capture.GraphicsCaptureItem').astype(
+                IGraphicsCaptureItemInterop)
+            return True
+        except Exception as e:
+            logger.warning(f'bordered WGC unavailable: {e}')
+            return False
     if WINDOWS_BUILD_NUMBER >= WGC_NO_BORDER_MIN_BUILD:
         try:
             from ok.rotypes import idldsl
