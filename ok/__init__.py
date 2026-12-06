@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ok.util.handler import Handler, ExitEvent
-from ok.util.logger import Logger
+from ok.util.logger import CommunicateHandler, Logger  # noqa: F401 (CommunicateHandler: old import path)
 from ok.util.file import get_path_relative_to_exe
 from ok.core.ui_config import resolve_gui_icon, resolve_ui_config, resolve_window_size
 os.environ["PYTHONIOENCODING"] = "utf-8"
@@ -192,17 +192,6 @@ def _resolve(name):
     return __getattr__(name)
 
 logger = Logger.get_logger("ok")
-
-
-class CommunicateHandler(logging.Handler):
-    def __init__(self):
-        super().__init__()
-        from ok.core.events import communicate
-        self.communicate = communicate
-
-    def emit(self, record):
-        log_message = self.format(record)
-        self.communicate.log.emit(record.levelno, log_message)
 
 
 _OK_CONFIG_DEFAULTS = {

@@ -1,4 +1,5 @@
 import logging
+import logging.handlers
 from unittest.mock import Mock
 
 import pytest
@@ -24,6 +25,69 @@ def test_logger_exception_preserves_original_traceback(caplog, use_exception_mes
     assert str(record.exc_info[1]) == "schedule resolution failed"
     assert "Traceback (most recent call last)" in caplog.text
     assert "RuntimeError: schedule resolution failed" in caplog.text
+
+
+def test_logger_error_formats_passed_exception_outside_except_block(caplog):
+    logger = logger_module.Logger.get_logger("ok.test")
+    logger.logger = logging.getLogger("test.logger_error")
+
+    try:
+        raise ValueError("captured earlier")
+    except ValueError as error:
+        saved = error
+    logger.error("later", saved)
+
+    assert "ValueError: captured earlier" in caplog.text
+    assert "NoneType: None" not in caplog.text
+
+
+def test_logger_debug_skips_disabled_level(caplog):
+    logger = logger_module.Logger.get_logger("ok.test")
+    logger.logger = logging.getLogger("test.logger_debug_disabled")
+    logger.logger.setLevel(logging.INFO)
+
+    logger.debug("hidden")
+    logger.info("shown")
+
+    assert "hidden" not in caplog.text
+    assert "test:shown" in caplog.text
+
+
+def _restore_logger_state(monkeypatch):
+    monkeypatch.setattr(logger_module._ok_logger, "handlers", list(logger_module._ok_logger.handlers))
+    monkeypatch.setattr(logger_module._ok_logger, "level", logger_module._ok_logger.level)
+
+
+def test_config_logger_routes_all_handlers_through_queue(tmp_path, monkeypatch):
+    _restore_logger_state(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(logger_module, "_should_skip_file_logging", lambda config: False)
+    monkeypatch.setattr(logger_module, "CommunicateHandler", logging.NullHandler)
+    try:
+        config_logger({"debug": True}, name="queued")
+        assert [type(h) for h in logger_module._ok_logger.handlers] == [logging.handlers.QueueHandler]
+
+        logger_module.Logger.get_logger("ok.test").info("through the queue")
+        logger_module.stop_logging()
+
+        text = (tmp_path / "logs" / "queued.log").read_text(encoding="utf-8")
+        assert "test:through the queue" in text
+    finally:
+        logger_module.stop_logging()
+        if logger_module._file_handler is not None:
+            logger_module._file_handler.close()
+            logger_module._file_handler = None
+
+
+def test_config_logger_skips_missing_console_streams(monkeypatch):
+    _restore_logger_state(monkeypatch)
+    monkeypatch.setattr(logger_module.sys, "stdout", None)
+    monkeypatch.setattr(logger_module.sys, "stderr", None)
+    monkeypatch.setattr(logger_module, "CommunicateHandler", logging.NullHandler)
+
+    config_logger({"debug": False})
+
+    assert not any(isinstance(h, logging.StreamHandler) for h in logger_module._ok_logger.handlers)
 
 
 def test_config_logger_does_not_create_file_log_during_pytest(tmp_path, monkeypatch):

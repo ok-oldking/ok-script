@@ -33,6 +33,7 @@ LEVELS = {"ALL": 0, "DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITIC
 
 MAX_LINES = 50000
 TAIL_CHUNK_BYTES = 1024 * 1024
+MAX_TAIL_BYTES = 8 * 1024 * 1024
 POLL_INTERVAL_MS = 250
 FILTER_DELAY_MS = 180
 
@@ -260,7 +261,9 @@ class LogPage(QWidget):
             file.seek(0, 2)
             end = position = file.tell()
             self._file_id = self._file_identity(file)
-            while position > 0 and line_count <= MAX_LINES:
+            # Stop at MAX_LINES or MAX_TAIL_BYTES: a log with very long lines
+            # would otherwise read tens of MB before the page first shows.
+            while position > 0 and line_count <= MAX_LINES and end - position < MAX_TAIL_BYTES:
                 size = min(TAIL_CHUNK_BYTES, position)
                 position -= size
                 file.seek(position)
@@ -268,7 +271,10 @@ class LogPage(QWidget):
                 chunks.insert(0, chunk)
                 line_count += chunk.count(b"\n")
         self._position = end
-        lines = b"".join(chunks).decode("utf-8", errors="replace").splitlines()[-MAX_LINES:]
+        lines = b"".join(chunks).decode("utf-8", errors="replace").splitlines()
+        if position > 0 and lines:
+            lines = lines[1:]  # starts mid-line
+        lines = lines[-MAX_LINES:]
         for line in lines:
             self.buffer.append(line)
 
@@ -313,10 +319,11 @@ class LogPage(QWidget):
             return
         follow = self._at_tail()
         min_level, text = self.min_level(), self.filter_text().lower()
+        filtered = min_level > 0 or bool(text)
         shown = []
         for line in lines:
             _record, level, line = self.buffer.append(line)
-            if not self.is_filtered() or (level >= min_level and (not text or text in line.lower())):
+            if not filtered or (level >= min_level and (not text or text in line.lower())):
                 shown.append(line)
         if shown:
             # One appendPlainText call per poll: a single layout update for the batch.
