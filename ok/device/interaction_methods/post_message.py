@@ -109,7 +109,7 @@ class PostMessageInteraction(BaseInteraction):
         # Positive scroll_amount indicates scroll up, negative is scroll down
         logger.debug(f'scroll {x}, {y}, {scroll_amount}')
         if x > 0 and y > 0:
-            long_position = self.update_mouse_pos(x, y)
+            long_position = self.update_mouse_pos(x, y, screen_coordinates=True)
         else:
             long_position = 0
         wParam = win32api.MAKELONG(0, win32con.WHEEL_DELTA * scroll_amount)
@@ -194,7 +194,7 @@ class PostMessageInteraction(BaseInteraction):
             btn = win32con.MK_RBUTTON
         self.post(action, btn, long_position)
 
-    def update_mouse_pos(self, x, y, activate=True):
+    def update_mouse_pos(self, x, y, activate=True, *, screen_coordinates=False):
         if activate:
             self.try_activate()
 
@@ -206,8 +206,10 @@ class PostMessageInteraction(BaseInteraction):
             x, y = self.hwnd_window.get_top_window_cords(x, y)
             self.bg_mouse_pos = (x, y)
 
+        screen_pos = (0, 0)
         try:
-            abs_x, abs_y = win32gui.ClientToScreen(base_hwnd, (int(x), int(y)))
+            screen_pos = win32gui.ClientToScreen(base_hwnd, (int(x), int(y)))
+            abs_x, abs_y = screen_pos
 
             target_hwnd = base_hwnd
             hwnds = getattr(self.hwnd_window, 'hwnds', [])
@@ -227,7 +229,7 @@ class PostMessageInteraction(BaseInteraction):
                     continue
             self._dynamic_target_hwnd = target_hwnd
 
-            local_x, local_y = win32gui.ScreenToClient(target_hwnd, (abs_x, abs_y))
+            local_x, local_y = win32gui.ScreenToClient(target_hwnd, screen_pos)
             # Button messages must use the same target-client coordinates as
             # the preceding move, including when a child window is selected.
             self.mouse_pos = (local_x, local_y)
@@ -244,13 +246,12 @@ class PostMessageInteraction(BaseInteraction):
             #     f'hwnd_window hwnds hwnd={self.hwnd_window.hwnd} top_hwnd={self.hwnd_window.top_hwnd}: {hwnd_descriptions}')
             # logger.debug(
             #     f'mouse_pos dynamically aimed at {target_hwnd} ({win32gui.GetClassName(target_hwnd)}): {local_x}, {local_y}')
-            return win32api.MAKELONG(local_x, local_y)
-
         except Exception as e:
             logger.error(f'update_mouse_pos conversion error targeting {base_hwnd}', e)
             self._dynamic_target_hwnd = base_hwnd
             self.mouse_pos = (int(x), int(y))
-            return win32api.MAKELONG(*self.mouse_pos)
+
+        return win32api.MAKELONG(*(screen_pos if screen_coordinates else self.mouse_pos))
 
     def mouse_up(self, key="left"):
         if key == "left":

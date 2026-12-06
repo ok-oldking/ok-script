@@ -256,6 +256,8 @@ class ExecutorOperation:
         self.scroll(int(self.width * x), int(self.height * y), count)
 
     def scroll(self, x, y, count):
+        if 0 < x < 1 or 0 < y < 1:
+            return self.scroll_relative(x=x, y=y, count=count)
         frame = self.executor.nullable_frame()
         communicate.emit_draw_box("scroll", [
             Box(x, y, 10, 10,

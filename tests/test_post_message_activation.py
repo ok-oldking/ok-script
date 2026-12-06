@@ -1,7 +1,10 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import win32api
 import win32con
+import win32gui
 
 from ok.device.interaction_methods.post_message import PostMessageInteraction
 
@@ -50,6 +53,35 @@ class TestPostMessageActivation(unittest.TestCase):
         self.interaction.send_key_down('a', activate=False)
         self.interaction.input_text('x', activate=False)
         self.assertEqual(self.activations(), [])
+
+
+def test_scroll_posts_screen_coordinates_to_child(monkeypatch):
+    window = SimpleNamespace(
+        hwnd=100,
+        top_hwnd=100,
+        hwnds=[(200, '', 100, 100, -500, -300)],
+        visible_monitors=[],
+        get_top_window_cords=lambda x, y: (x, y),
+    )
+    post_message = Mock()
+    monkeypatch.setattr(win32gui, 'PostMessage', post_message)
+    monkeypatch.setattr(win32gui, 'IsWindow', lambda hwnd: hwnd in (100, 200))
+    monkeypatch.setattr(win32gui, 'ClientToScreen', lambda hwnd, pos: (-480, -270))
+    monkeypatch.setattr(win32gui, 'ScreenToClient', lambda hwnd, pos: (12, 15))
+    interaction = PostMessageInteraction(None, window)
+
+    interaction.scroll(20, 30, -1)
+
+    post_message.assert_called_with(
+        200,
+        win32con.WM_MOUSEWHEEL,
+        win32api.MAKELONG(0, -win32con.WHEEL_DELTA),
+        win32api.MAKELONG(-480, -270),
+    )
+
+    interaction.mouse_up()
+
+    post_message.assert_called_with(200, win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(12, 15))
 
 
 if __name__ == '__main__':
