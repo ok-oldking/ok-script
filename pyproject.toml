@@ -27,15 +27,16 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
 ]
 dependencies = [
-    "pywin32>=306,!=312",
+    # Win32-only packages; the core installs on macOS, Linux and Android without them.
+    "pywin32>=306,!=312; sys_platform == 'win32'",
     # The standalone extra updates a git checkout without the PyAppify launcher.
     "pyappify[standalone]>=1.0.16",
     "typing-extensions>=4.11.0",
     "requests>=2.32.3",
     "psutil>=6.0.0",
-    "pydirectinput==1.0.4",
-    "pycaw==20240210",
-    "mouse==0.7.1",
+    "pydirectinput==1.0.4; sys_platform == 'win32'",
+    "pycaw==20240210; sys_platform == 'win32'",
+    "mouse==0.7.1; sys_platform == 'win32'",
     "pynput>=1.8.1",
     "mcp==2.3.0",
 ]
@@ -44,7 +45,7 @@ dependencies = [
 default = [
     "numpy>=1.26.4",
     "Pillow>=10.0",
-    "ok-d3dshot>=0.1.5",
+    "ok-d3dshot>=0.1.5; sys_platform == 'win32'",
     "OpenCC==1.2.0",
 ]
 qt = [
@@ -79,7 +80,7 @@ ok = "ok.cli:main"
 default = [
     "numpy>=1.26.4",
     "Pillow>=10.0",
-    "ok-d3dshot>=0.1.5",
+    "ok-d3dshot>=0.1.5; sys_platform == 'win32'",
     "OpenCC==1.2.0",
 ]
 qt = [

@@ -3,7 +3,6 @@ from ok.notification.ppocr import NotificationPPOCR
 from ok.notification.providers import (
     BarkProvider, DiscordProvider, PushPlusProvider, QQBotProvider,
     SmtpProvider, TelegramBotProvider, WeComWebhookProvider)
-from ok.notification.windows_messenger import MessengerAutomation
 from ok.util.GlobalConfig import (
     BARK_NOTIFICATION_ENABLED, BARK_SERVER_URL, BARK_DEVICE_KEY,
     BARK_GROUP, BARK_ICON, BARK_SOUND, BARK_LEVEL, BARK_URL, BARK_ARCHIVE,
@@ -19,6 +18,12 @@ from ok.util.GlobalConfig import (
     SMTP_USERNAME,
 )
 from ok.util.logger import Logger
+from ok.util.os_support import IS_WINDOWS, unsupported_class
+
+if IS_WINDOWS:
+    from ok.notification.windows_messenger import MessengerAutomation
+else:
+    MessengerAutomation = unsupported_class('MessengerAutomation', 'QQ/WeChat desktop notifications')
 
 logger = Logger.get_logger(__name__)
 _DEFAULT_SYSTEM_NOTIFIER = object()
@@ -32,8 +37,10 @@ class NotificationManager:
         self.app_name = str(app_name or 'ok-script')
         self.app_icon = str(app_icon or '')
         if system_notifier is _DEFAULT_SYSTEM_NOTIFIER:
-            from ok.notification.system import WindowsSystemNotifier
-            system_notifier = WindowsSystemNotifier(self.app_name, self.app_icon)
+            system_notifier = None
+            if IS_WINDOWS:
+                from ok.notification.system import WindowsSystemNotifier
+                system_notifier = WindowsSystemNotifier(self.app_name, self.app_icon)
         self.system_notifier = system_notifier
         self.ocr = NotificationPPOCR(executor.ocr_lib)
         self.pipeline = NotificationPipeline(self._send, exit_event=exit_event, interval=5)
@@ -119,7 +126,7 @@ class NotificationManager:
                             None, title, message, images)
         if self.pipeline.stop_event.is_set():
             return False
-        if self.config.get(QQ_NOTIFICATION_ENABLED):
+        if IS_WINDOWS and self.config.get(QQ_NOTIFICATION_ENABLED):
             self._safe_send('QQ', MessengerAutomation(
                 ('QQ.exe',), self.ocr, exit_event=self.pipeline.stop_event,
                 window_titles=('QQ',),
@@ -129,7 +136,7 @@ class NotificationManager:
                             self.config.get(QQ_NICKNAME), '', messenger_message, images)
         if self.pipeline.stop_event.is_set():
             return False
-        if self.config.get(WECHAT_NOTIFICATION_ENABLED):
+        if IS_WINDOWS and self.config.get(WECHAT_NOTIFICATION_ENABLED):
             self._safe_send('WeChat', MessengerAutomation(
                 ('WeChat.exe', 'Weixin.exe'), self.ocr,
                 exit_event=self.pipeline.stop_event,

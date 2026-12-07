@@ -43,8 +43,7 @@ def _open_or_focus(folder, item_name=None, item_path=None):
         f'platform={sys.platform!r}'
     )
     if sys.platform != 'win32':
-        logger.warning('Windows Explorer is only available on Windows')
-        return False
+        return _open_with_desktop_handler(folder)
 
     if _focus_existing_explorer_window(folder, item_name):
         logger.info(f'Explorer focused existing window: folder={str(folder)!r}')
@@ -77,6 +76,22 @@ def _focus_explorer_after_launch(folder, item_name=None, attempts=20, delay=0.05
         time.sleep(delay)
     logger.warning(f'Explorer window did not become focusable: folder={str(folder)!r}')
     return False
+
+
+def _open_with_desktop_handler(folder):
+    """Open *folder* in the system file manager on macOS and Linux desktops."""
+    import shutil
+    import subprocess
+    opener = 'open' if sys.platform == 'darwin' else 'xdg-open'
+    if shutil.which(opener) is None:
+        logger.warning(f'cannot open folder: {opener} is not available')
+        return False
+    try:
+        subprocess.Popen([opener, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as error:
+        logger.warning(f'cannot open folder with {opener}: {error}')
+        return False
+    return True
 
 
 def _open_and_select_item(item_path):

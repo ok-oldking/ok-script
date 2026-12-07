@@ -20,6 +20,39 @@ owns page creation and disposal; the core loader and release downloader remain
 independent of Qt. See [imported plugins](en/plugins.md) for the opt-in manager,
 package format, and task-owned page factories.
 
+## Operating systems
+
+The core (tasks, features, config, executor, device manager, CLI, and MCP
+server) imports on any OS. Windows-only code is kept at the edges:
+
+| Layer | Shared | Windows back end |
+| --- | --- | --- |
+| OS detection | `ok/util/os_support.py`: `CURRENT_OS`, `IS_WINDOWS`, `PlatformNotSupportedError` | |
+| Window lookup and geometry | `ok/util/window.py` pure helpers and fallbacks | `ok/util/win32_window.py` |
+| Capture | ADB, nemu IPC, image (`ok/device/capture_methods`) | BitBlt, WGC, DXGI, HWND, browser window |
+| Input | ADB, Pynput, browser, do-nothing (`ok/device/interaction_methods`) | PostMessage, Genshin, PyDirect |
+| Process and instance lock | `ok/util/process.py` (`flock` off Windows) | named mutex, `os.startfile`, shortcuts |
+| Notifications | providers, `TraySystemNotifier` | balloon notifier, QQ/WeChat automation |
+
+Rules for platform code:
+
+- Do not import Win32 modules (`win32*`, `pywintypes`, `ctypes.wintypes`,
+  `pydirectinput`, `winreg`) at module level in shared modules. Gate them with
+  `ok.util.os_support.IS_WINDOWS` or import them inside the function that uses
+  them.
+- Packages that collect back ends import Windows classes in an `if IS_WINDOWS:`
+  block. Elsewhere they bind `unsupported_class` / `unsupported_function`
+  stand-ins, so imports and `isinstance` checks keep working and use raises
+  `PlatformNotSupportedError`.
+- Off Windows, `DeviceManager` ignores the `windows` capture config with a
+  warning; ADB and image targets keep working.
+- To add an OS, add its back end next to the Windows one, select it in the same
+  `IS_*` block, and extend `tests/test_os_support.py`, which imports the core
+  with Win32 blocked.
+
+Windows-only dependencies carry a `sys_platform == 'win32'` marker in
+`pyproject.toml`.
+
 ## Install a mode
 
 ```bash

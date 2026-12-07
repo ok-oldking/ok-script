@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-from ok.device.capture import HwndWindow, BrowserCaptureMethod, update_capture_method, NemuIpcCaptureMethod, \
-    ADBCaptureMethod
-from ok.device.interaction import PostMessageInteraction, GenshinInteraction, ForegroundPostMessageInteraction, \
-    PynputInteraction, PyDirectInteraction, BrowserInteraction, ADBInteraction
+from ok.device.capture import HwndWindow, BrowserCaptureMethod, update_capture_method, NemuIpcCaptureMethod, ADBCaptureMethod
+from ok.device.interaction import (PostMessageInteraction, GenshinInteraction, ForegroundPostMessageInteraction,
+                                   PynputInteraction, PyDirectInteraction, BrowserInteraction, ADBInteraction)
 from ok.device.interaction_methods.child_session import ChildSessionInteraction
 from ok.core.events import communicate
+from ok.util.os_support import IS_WINDOWS
 
 # The child-session capture method and interaction share this name (app config 'child_session').
 CHILD_SESSION = 'ChildSession'
@@ -75,15 +75,20 @@ class DeviceManager:
         supported_resolution = app_config.get(
             'supported_resolution', {})
         self.supported_ratio = parse_ratio(supported_resolution.get('ratio'))
-        self.windows_capture_config = app_config.get('windows')
+        windows_config = app_config.get('windows')
+        if windows_config is not None and not IS_WINDOWS:
+            # Windows window capture needs Win32; ADB and image targets still work.
+            logger.warning('ignoring the windows capture config: it is only supported on Windows')
+            windows_config = None
+        self.windows_capture_config = windows_config
         self.adb_capture_config = app_config.get('adb')
         self.browser_config = app_config.get('browser')
-        self.in_child_session = _running_in_child_session() if app_config.get('windows') else False
+        self.in_child_session = _running_in_child_session() if windows_config else False
         # Optional: run the Windows game in a child session (requires a 'windows' config
         # and cannot be used when the app is already running inside a child session).
         self.child_session_config = (
             app_config.get('child_session')
-            if app_config.get('windows') and not self.in_child_session
+            if windows_config and not self.in_child_session
             else None
         )
         self._child_session_client = None
@@ -95,7 +100,7 @@ class DeviceManager:
         self.device_dict = {}
         self.exit_event = exit_event
         self.resolution_dict = {}
-        default_capture = 'windows' if app_config.get('windows') else (
+        default_capture = 'windows' if windows_config else (
             'browser' if app_config.get('browser') else 'adb')
         self.config = Config("devices",
                              {"preferred": "", "pc_full_path": "", 'capture': default_capture, 'selected_exe': '',
@@ -454,6 +459,10 @@ class DeviceManager:
 
     def refresh_emulators(self, current=False):
         if self.adb_capture_config is None:
+            return
+        if not IS_WINDOWS:
+            # Emulator discovery reads Windows install locations; ADB devices are
+            # still found by refresh_phones.
             return
         from ok.alas.emulator_windows import EmulatorManager
         manager = EmulatorManager()

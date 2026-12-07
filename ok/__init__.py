@@ -267,6 +267,10 @@ class _OverlayController:
     def _get_or_create_overlay_locked(self):
         if self.exit_event.is_set():
             return None, False
+        from ok.util.os_support import IS_WINDOWS
+        if not IS_WINDOWS:
+            # The overlay is a Win32 GDI window.
+            return None, False
         overlay = self.overlay_window
         if overlay is not None and not overlay.closed:
             return overlay, False
@@ -777,16 +781,18 @@ class OK:
         register_notifications(self.global_config)
         og.global_config = self.global_config
         og.set_use_dml()
-        try:
-            import ctypes
-            # Set DPI Awareness (Windows 10 and 8)
-            errorCode = ctypes.windll.shcore.SetProcessDpiAwareness(2)
-            logger.info(f'SetProcessDpiAwareness {errorCode}')
-            if self.debug:
-                import win32api
-                win32api.SetConsoleCtrlHandler(self.console_handler, True)
-        except Exception as e:
-            logger.error(f'SetProcessDpiAwareness error', e)
+        from ok.util.os_support import IS_WINDOWS
+        if IS_WINDOWS:
+            try:
+                import ctypes
+                # Set DPI Awareness (Windows 10 and 8)
+                errorCode = ctypes.windll.shcore.SetProcessDpiAwareness(2)
+                logger.info(f'SetProcessDpiAwareness {errorCode}')
+                if self.debug:
+                    import win32api
+                    win32api.SetConsoleCtrlHandler(self.console_handler, True)
+            except Exception as e:
+                logger.error(f'SetProcessDpiAwareness error', e)
         self.config = config
         try:
             self.do_init()
