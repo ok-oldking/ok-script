@@ -4,7 +4,6 @@ from unittest.mock import Mock, patch
 
 import win32api
 import win32con
-import win32gui
 
 from ok.device.interaction_methods.post_message import PostMessageInteraction
 
@@ -55,33 +54,55 @@ class TestPostMessageActivation(unittest.TestCase):
         self.assertEqual(self.activations(), [])
 
 
-def test_scroll_posts_screen_coordinates_to_child(monkeypatch):
-    window = SimpleNamespace(
-        hwnd=100,
-        top_hwnd=100,
-        hwnds=[(200, '', 100, 100, -500, -300)],
-        visible_monitors=[],
-        get_top_window_cords=lambda x, y: (x, y),
-    )
-    post_message = Mock()
-    monkeypatch.setattr(win32gui, 'PostMessage', post_message)
-    monkeypatch.setattr(win32gui, 'IsWindow', lambda hwnd: hwnd in (100, 200))
-    monkeypatch.setattr(win32gui, 'ClientToScreen', lambda hwnd, pos: (-480, -270))
-    monkeypatch.setattr(win32gui, 'ScreenToClient', lambda hwnd, pos: (12, 15))
-    interaction = PostMessageInteraction(None, window)
+class TestPostMessageScroll(unittest.TestCase):
+    WHEEL_DOWN = win32api.MAKELONG(0, -win32con.WHEEL_DELTA)
 
-    interaction.scroll(20, 30, -1)
+    def setUp(self):
+        window = SimpleNamespace(
+            hwnd=100,
+            top_hwnd=100,
+            hwnds=[(200, '', 100, 100, -500, -300)],
+            visible_monitors=[],
+            get_top_window_cords=lambda x, y: (x, y),
+        )
+        self.post_message = Mock()
+        self.client_to_screen = Mock(side_effect=lambda hwnd, pos: (pos[0] - 500, pos[1] - 300))
+        module = 'ok.device.interaction_methods.post_message.win32gui'
+        for name, value in (('PostMessage', self.post_message),
+                            ('IsWindow', lambda hwnd: hwnd in (100, 200)),
+                            ('ClientToScreen', self.client_to_screen),
+                            ('ScreenToClient', lambda hwnd, pos: (12, 15))):
+            patcher = patch(f'{module}.{name}', value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.interaction = PostMessageInteraction(None, window)
 
-    post_message.assert_called_with(
-        200,
-        win32con.WM_MOUSEWHEEL,
-        win32api.MAKELONG(0, -win32con.WHEEL_DELTA),
-        win32api.MAKELONG(-480, -270),
-    )
+    def wheel_calls(self):
+        return [c for c in self.post_message.call_args_list if c.args[1] == win32con.WM_MOUSEWHEEL]
 
-    interaction.mouse_up()
+    def test_scroll_posts_screen_coordinates_to_child(self):
+        self.interaction.scroll(20, 30, -1)
 
-    post_message.assert_called_with(200, win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(12, 15))
+        self.post_message.assert_called_with(
+            200, win32con.WM_MOUSEWHEEL, self.WHEEL_DOWN, win32api.MAKELONG(-480, -270))
+
+        # Button messages keep using target-client coordinates.
+        self.interaction.mouse_up()
+        self.post_message.assert_called_with(200, win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(12, 15))
+
+    def test_scroll_without_position_reuses_last_mouse_position(self):
+        self.interaction.move(20, 30)
+        self.interaction.scroll(0, 0, -1)
+
+        self.post_message.assert_called_with(
+            200, win32con.WM_MOUSEWHEEL, self.WHEEL_DOWN, win32api.MAKELONG(-480, -270))
+
+    def test_scroll_skipped_when_screen_position_unresolved(self):
+        self.client_to_screen.side_effect = OSError('invalid window')
+
+        self.interaction.scroll(20, 30, -1)
+
+        self.assertEqual(self.wheel_calls(), [])
 
 
 if __name__ == '__main__':
