@@ -4244,4 +4244,135 @@ Critical: sound even in silent mode</source>
             <translation>ゲーム: {title} {width}x{height}</translation>
         </message>
     </context>
+    <context>
+        <name>RunCodeTab</name>
+        <message>
+            <source>Run Python Code</source>
+            <translation>Python コードを実行</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>実行</translation>
+        </message>
+        <message>
+            <source>Task</source>
+            <translation>タスク</translation>
+        </message>
+        <message>
+            <source>Select task to run with</source>
+            <translation>実行するタスクを選択</translation>
+        </message>
+        <message>
+            <source>No task</source>
+            <translation>タスクなし</translation>
+        </message>
+        <message>
+            <source>Select Screenshots</source>
+            <translation>スクリーンショットを選択</translation>
+        </message>
+        <message>
+            <source>Select screenshots for frame replay</source>
+            <translation>タスク画面の再生用にスクリーンショットを選択</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>クリア</translation>
+        </message>
+        <message>
+            <source>Clear selected screenshots and restore live capture</source>
+            <translation>選択したスクリーンショットをクリアしてライブキャプチャに戻す</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>出力</translation>
+        </message>
+        <message>
+            <source>Not run yet</source>
+            <translation>未実行</translation>
+        </message>
+        <message>
+            <source>Reset Session</source>
+            <translation>セッションをリセット</translation>
+        </message>
+        <message>
+            <source>Clear variables created during runs</source>
+            <translation>実行中に作成された変数をクリア</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>コピー</translation>
+        </message>
+        <message>
+            <source>Copy output</source>
+            <translation>出力をコピー</translation>
+        </message>
+        <message>
+            <source>Clear output</source>
+            <translation>出力をクリア</translation>
+        </message>
+        <message>
+            <source>Run results and logs will appear here.</source>
+            <translation>実行結果とログがここに表示されます。</translation>
+        </message>
+        <message>
+            <source>{count} screenshots</source>
+            <translation>{count} 枚のスクリーンショット</translation>
+        </message>
+        <message>
+            <source>Preparing screenshots</source>
+            <translation>スクリーンショットを準備中</translation>
+        </message>
+        <message>
+            <source>Failed to load screenshots</source>
+            <translation>スクリーンショットの読み込みに失敗しました</translation>
+        </message>
+        <message>
+            <source>Unable to start</source>
+            <translation>開始できません</translation>
+        </message>
+        <message>
+            <source>Selected task has changed. Please run again.</source>
+            <translation>選択したタスクが変更されました。もう一度実行してください。</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>実行中</translation>
+        </message>
+        <message>
+            <source>Session reset</source>
+            <translation>セッションをリセットしました</translation>
+        </message>
+        <message>
+            <source>Session variables reset</source>
+            <translation>実行変数をリセットしました</translation>
+        </message>
+        <message>
+            <source>Stopping</source>
+            <translation>停止中</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>失敗</translation>
+        </message>
+        <message>
+            <source>Cancelled</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Run cancelled.</source>
+            <translation>実行がキャンセルされました。</translation>
+        </message>
+        <message>
+            <source>Finished</source>
+            <translation>完了</translation>
+        </message>
+        <message>
+            <source>Run finished in {duration:.2f}s.</source>
+            <translation>実行が完了しました（{duration:.2f} 秒）。</translation>
+        </message>
+    </context>
 </TS>

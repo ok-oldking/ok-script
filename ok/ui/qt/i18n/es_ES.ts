@@ -4248,4 +4248,135 @@ Crítica: sonar incluso en modo silencio</translation>
             <translation>juego: {title} {width}x{height}</translation>
         </message>
     </context>
+    <context>
+        <name>RunCodeTab</name>
+        <message>
+            <source>Run Python Code</source>
+            <translation>Ejecutar código Python</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>Ejecutar</translation>
+        </message>
+        <message>
+            <source>Task</source>
+            <translation>Tarea</translation>
+        </message>
+        <message>
+            <source>Select task to run with</source>
+            <translation>Seleccionar tarea para ejecutar</translation>
+        </message>
+        <message>
+            <source>No task</source>
+            <translation>Sin tarea</translation>
+        </message>
+        <message>
+            <source>Select Screenshots</source>
+            <translation>Seleccionar capturas</translation>
+        </message>
+        <message>
+            <source>Select screenshots for frame replay</source>
+            <translation>Seleccionar capturas para reproducir fotogramas</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Limpiar</translation>
+        </message>
+        <message>
+            <source>Clear selected screenshots and restore live capture</source>
+            <translation>Borrar capturas seleccionadas y restaurar captura en vivo</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>Salida</translation>
+        </message>
+        <message>
+            <source>Not run yet</source>
+            <translation>Aún no ejecutado</translation>
+        </message>
+        <message>
+            <source>Reset Session</source>
+            <translation>Restablecer sesión</translation>
+        </message>
+        <message>
+            <source>Clear variables created during runs</source>
+            <translation>Borrar variables creadas durante las ejecuciones</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Copiar</translation>
+        </message>
+        <message>
+            <source>Copy output</source>
+            <translation>Copiar salida</translation>
+        </message>
+        <message>
+            <source>Clear output</source>
+            <translation>Limpiar salida</translation>
+        </message>
+        <message>
+            <source>Run results and logs will appear here.</source>
+            <translation>Los resultados de la ejecución y los registros aparecerán aquí.</translation>
+        </message>
+        <message>
+            <source>{count} screenshots</source>
+            <translation>{count} capturas</translation>
+        </message>
+        <message>
+            <source>Preparing screenshots</source>
+            <translation>Preparando capturas</translation>
+        </message>
+        <message>
+            <source>Failed to load screenshots</source>
+            <translation>Error al cargar las capturas</translation>
+        </message>
+        <message>
+            <source>Unable to start</source>
+            <translation>No se puede iniciar</translation>
+        </message>
+        <message>
+            <source>Selected task has changed. Please run again.</source>
+            <translation>La tarea seleccionada ha cambiado. Vuelve a ejecutar.</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>En ejecución</translation>
+        </message>
+        <message>
+            <source>Session reset</source>
+            <translation>Sesión restablecida</translation>
+        </message>
+        <message>
+            <source>Session variables reset</source>
+            <translation>Variables de sesión restablecidas</translation>
+        </message>
+        <message>
+            <source>Stopping</source>
+            <translation>Deteniendo</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Detener</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>Error</translation>
+        </message>
+        <message>
+            <source>Cancelled</source>
+            <translation>Cancelado</translation>
+        </message>
+        <message>
+            <source>Run cancelled.</source>
+            <translation>Ejecución cancelada.</translation>
+        </message>
+        <message>
+            <source>Finished</source>
+            <translation>Finalizado</translation>
+        </message>
+        <message>
+            <source>Run finished in {duration:.2f}s.</source>
+            <translation>Ejecución finalizada en {duration:.2f}s.</translation>
+        </message>
+    </context>
 </TS>

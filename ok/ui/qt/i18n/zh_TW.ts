@@ -4244,4 +4244,135 @@ Critical: sound even in silent mode</source>
             <translation>遊戲：{title} {width}x{height}</translation>
         </message>
     </context>
+    <context>
+        <name>RunCodeTab</name>
+        <message>
+            <source>Run Python Code</source>
+            <translation>執行 Python 程式碼</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>執行</translation>
+        </message>
+        <message>
+            <source>Task</source>
+            <translation>任務</translation>
+        </message>
+        <message>
+            <source>Select task to run with</source>
+            <translation>選擇執行任務</translation>
+        </message>
+        <message>
+            <source>No task</source>
+            <translation>無任務</translation>
+        </message>
+        <message>
+            <source>Select Screenshots</source>
+            <translation>選擇截圖</translation>
+        </message>
+        <message>
+            <source>Select screenshots for frame replay</source>
+            <translation>選擇截圖作為任務畫面回放</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>清除</translation>
+        </message>
+        <message>
+            <source>Clear selected screenshots and restore live capture</source>
+            <translation>清除截圖選擇並恢復即時截圖</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>輸出</translation>
+        </message>
+        <message>
+            <source>Not run yet</source>
+            <translation>尚未執行</translation>
+        </message>
+        <message>
+            <source>Reset Session</source>
+            <translation>重設工作階段</translation>
+        </message>
+        <message>
+            <source>Clear variables created during runs</source>
+            <translation>清除執行過程中建立的變數</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>複製</translation>
+        </message>
+        <message>
+            <source>Copy output</source>
+            <translation>複製輸出</translation>
+        </message>
+        <message>
+            <source>Clear output</source>
+            <translation>清空輸出</translation>
+        </message>
+        <message>
+            <source>Run results and logs will appear here.</source>
+            <translation>執行結果和日誌將顯示在這裡。</translation>
+        </message>
+        <message>
+            <source>{count} screenshots</source>
+            <translation>{count} 張截圖</translation>
+        </message>
+        <message>
+            <source>Preparing screenshots</source>
+            <translation>準備截圖</translation>
+        </message>
+        <message>
+            <source>Failed to load screenshots</source>
+            <translation>截圖讀取失敗</translation>
+        </message>
+        <message>
+            <source>Unable to start</source>
+            <translation>無法啟動</translation>
+        </message>
+        <message>
+            <source>Selected task has changed. Please run again.</source>
+            <translation>所選任務已變更。請重新執行。</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>執行中</translation>
+        </message>
+        <message>
+            <source>Session reset</source>
+            <translation>工作階段已重設</translation>
+        </message>
+        <message>
+            <source>Session variables reset</source>
+            <translation>執行變數已重設</translation>
+        </message>
+        <message>
+            <source>Stopping</source>
+            <translation>正在停止</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>執行失敗</translation>
+        </message>
+        <message>
+            <source>Cancelled</source>
+            <translation>已取消</translation>
+        </message>
+        <message>
+            <source>Run cancelled.</source>
+            <translation>執行已取消。</translation>
+        </message>
+        <message>
+            <source>Finished</source>
+            <translation>已完成</translation>
+        </message>
+        <message>
+            <source>Run finished in {duration:.2f}s.</source>
+            <translation>執行完成，耗時 {duration:.2f} 秒。</translation>
+        </message>
+    </context>
 </TS>
