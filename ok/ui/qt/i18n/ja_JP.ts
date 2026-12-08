@@ -102,6 +102,10 @@
             <source>Azur Promilia</source>
             <translation>アズールプロミリア</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>アップデートの取得元</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -4242,6 +4246,160 @@ Critical: sound even in silent mode</source>
         <message>
             <source>game: {title} {width}x{height}</source>
             <translation>ゲーム: {title} {width}x{height}</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>ダウンロードサーバー</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK の有効期限が切れています。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK が無効です。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK は本日のダウンロード上限に達しました。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>この CDK はこのアプリ用ではありません。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK はブロックされています。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱は CDK を受け付けませんでした（コード {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>CDK を購入</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>CDK を確認しています…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Mirror酱に接続できません：{error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CDK を保存しました。有効期限は {date} です。</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CDK を保存しました。</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>アップデートの取得元</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>CDK は保存済みです。新しい CDK を入力すると置き換えます</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>Mirror酱からアップデートをダウンロードするには CDK が必要です。CDK がない場合は次の取得元からダウンロードします。</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>Mirror酱の CDK は保存済みです。</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>ダウンロードサーバー</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK の有効期限が切れています。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK が無効です。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK は本日のダウンロード上限に達しました。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>この CDK はこのアプリ用ではありません。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK はブロックされています。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱は CDK を受け付けませんでした（コード {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>CDK を購入</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>CDK を確認しています…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Mirror酱に接続できません：{error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>アップデートの取得元を選択</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>アップデートをどこからダウンロードしますか？後で「情報」ページで変更できます。</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>確定</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>高速ダウンロード、CDK が必要です。</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>無料。地域によっては遅い、または接続できない場合があります。</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>CDK を入力するか、別の取得元を選択してください。</translation>
         </message>
     </context>
 </TS>

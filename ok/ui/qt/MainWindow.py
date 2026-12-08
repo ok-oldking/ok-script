@@ -346,6 +346,12 @@ class MainWindow(KitWindow):
             executor=self.executor or getattr(og, 'executor', None),
         )
 
+    def _choose_update_source(self):
+        try:
+            self.about_tab.choose_update_source()
+        except Exception as error:
+            logger.error(f'choosing the update source failed: {error}', error)
+
     def _startup_update_check(self):
         if self.about_tab.update_card is None:
             return
@@ -598,6 +604,7 @@ class MainWindow(KitWindow):
     def _start_background_checks(self):
         if is_pyappify_disabled():
             return
+        self._choose_update_source()
         self._startup_update_check()
         create_app_shortcut(self.basic_global_config)
 

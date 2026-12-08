@@ -3,6 +3,7 @@ from PySide6.QtGui import QDesktopServices, QFontMetrics, QIcon
 from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
                                QVBoxLayout, QWidget)
 
+from ok.ui.qt.about.MirrorChyan import MirrorChyanCard, UpdateSourceDialog, setup_mirrorchyan, should_choose_source
 from ok.ui.qt.about.UpdateCard import ChangeLogView, UpdateCard
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.cards import Card
@@ -101,6 +102,7 @@ class AboutTab(QWidget):
         if pyappify_module is None:
             import pyappify as pyappify_module
         self.config = config
+        self.pyappify_module = pyappify_module
         self.link_config = config.get('links') or {}
         self.sections = []
 
@@ -122,6 +124,7 @@ class AboutTab(QWidget):
         self.vBoxLayout.addWidget(self.version_card)
 
         self.update_card = None
+        self.mirrorchyan_card = None
         if is_pyappify_disabled():
             logger.info("OK_DISABLE_PYAPPIFY=1; update controls are disabled.")
         elif callable(getattr(pyappify_module, 'get_version_list', None)):
@@ -130,6 +133,10 @@ class AboutTab(QWidget):
                 download_url=get_localized_app_config(self.link_config, 'download'),
             )
             self._add_section(self.tr("App update"), self.update_card)
+            if info := setup_mirrorchyan(config, pyappify_module):
+                self.mirrorchyan_card = MirrorChyanCard(config, pyappify_module, info)
+                self.mirrorchyan_card.source_changed.connect(lambda _source: self.update_card.check_for_updates())
+                self._add_section(self.tr("Update source"), self.mirrorchyan_card)
         else:
             logger.warning(
                 "pyappify.get_version_list is unavailable; update controls are disabled. "
@@ -260,6 +267,20 @@ class AboutTab(QWidget):
         QDesktopServices.openUrl(QUrl(url))
 
     # --- updates --------------------------------------------------------------
+
+    def choose_update_source(self):
+        """On the first run of an install updated from update packages, ask
+        whether updates download from MirrorChyan or the other source."""
+        card = self.mirrorchyan_card
+        if card is None or not should_choose_source(card.info):
+            return False
+        dialog = UpdateSourceDialog(self, self.config, self.pyappify_module, card.info)
+        try:
+            chosen = dialog.exec()
+        finally:
+            dialog.deleteLater()
+        card.refresh()
+        return chosen
 
     def check_for_updates(self, automatic=False):
         if self.update_card is not None:
