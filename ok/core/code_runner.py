@@ -211,16 +211,33 @@ class CodeSession:
         }
 
     def submit(self, code, task=None, capture=None, interaction=None, on_output=None):
-        """Submit ``code`` and return its job; ``task`` is bound to the name ``task``."""
+        """Submit ``code`` and return its job.
+
+        ``task`` is bound to the names ``task`` and ``self``; without a task
+        neither name is bound.
+        """
         namespace = self.namespace
 
         def run():
-            if task is not None:
-                namespace['task'] = task
+            if task is None:
+                self._unbind_task(namespace)
+            else:
+                namespace['task'] = namespace['self'] = task
             return _execute(code, namespace)
 
         return submit_call(self.executor, run, name='run_code', owner=self.owner, capture=capture,
                            interaction=interaction, on_output=on_output)
+
+    def unbind_stale_task(self, tasks):
+        """Unbind ``task`` and ``self`` if they are not one of ``tasks``, e.g. after a reload."""
+        bound = self.namespace.get('task')
+        if bound is not None and not any(task is bound for task in tasks):
+            self._unbind_task(self.namespace)
+
+    @staticmethod
+    def _unbind_task(namespace):
+        namespace.pop('task', None)
+        namespace.pop('self', None)
 
     def run(self, code, task=None, timeout=None, on_output=None):
         return wait_result(self.submit(code, task=task, on_output=on_output), timeout)

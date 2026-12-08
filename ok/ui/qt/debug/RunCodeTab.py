@@ -7,7 +7,6 @@ from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QTextCursor
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget
 
-from ok import og
 from ok.core.code_runner import CodeSession, wait_result
 from ok.core.events import communicate
 from ok.ui.qt.kit.buttons import Button
@@ -19,9 +18,6 @@ from ok.ui.qt.kit.theme import theme
 from ok.ui.qt.tasks.PythonHighlighter import PythonHighlighter
 from ok.ui.qt.tasks.code_editor import CodeEditor
 from ok.util.config import Config
-
-_UNSET = object()
-
 
 def _emit_safe(signal, *args):
     try:
@@ -37,12 +33,12 @@ class RunCodeTab(QWidget):
     output_ready = Signal(str)
     run_finished = Signal(object)
 
-    def __init__(self, executor=_UNSET, parent=None):
+    def __init__(self, executor, parent=None):
         super().__init__(parent)
         self.setObjectName("RunCodeTab")
-        self.executor = getattr(og, "executor", None) if executor is _UNSET else executor
+        self.executor = executor
         self.config = Config("run_code", {"code": "", "target_task": "", "screenshots": []})
-        self.session = None
+        self.session = CodeSession(executor, owner="RunCodeTab")
         self.selected_images = [
             path
             for path in self.config.get("screenshots", [])
@@ -51,7 +47,6 @@ class RunCodeTab(QWidget):
         self.current_job = None
         self._preparing = False
         self._stopping = False
-        self._has_output = False
 
         self.title_label = Label(self.tr("Run Python Code"), "display", self)
         self.run_button = Button(self.tr("Run"), "play", "primary", parent=self)
@@ -113,7 +108,6 @@ class RunCodeTab(QWidget):
         editor_layout = QVBoxLayout(editor_container)
         editor_layout.setContentsMargins(20, 10, 20, 0)
         self.editor = CodeEditor(editor_container)
-        self.editor.setObjectName("codeEditor")
         self.editor.setPlaceholderText("# print(og.config.get('gui_title'))")
         self.editor.setPlainText(self.config.get("code", ""))
         self.editor.setTabStopDistance(self.editor.fontMetrics().horizontalAdvance(" ") * 4)
@@ -185,9 +179,7 @@ class RunCodeTab(QWidget):
         self.output_ready.connect(self._append_output)
         self.run_finished.connect(self._on_run_finished, Qt.ConnectionType.QueuedConnection)
         self._update_screenshot_selection()
-        refresh_tasks = self._refresh_task_selector
-        communicate.task_list_updated.connect(refresh_tasks)
-        self.destroyed.connect(lambda _obj=None: communicate.task_list_updated.disconnect(refresh_tasks))
+        communicate.task_list_updated.connect(self._refresh_task_selector)
         self._refresh_task_selector(restore_saved=True)
 
     @staticmethod
@@ -243,15 +235,8 @@ class RunCodeTab(QWidget):
             self.clear_screenshots_button.hide()
 
     def _refresh_task_selector(self, *, restore_saved=False):
-        if self.executor is None:
-            return
-
         tasks = self.executor.get_all_tasks()
-        if self.session is not None:
-            for key in ("task", "self"):
-                bound = self.session.namespace.get(key)
-                if bound is not None and not any(current is bound for current in tasks):
-                    self.session.namespace.pop(key, None)
+        self.session.unbind_stale_task(tasks)
 
         selected = self.task_selector.currentData()
         selected_class = type(selected)
@@ -288,9 +273,6 @@ class RunCodeTab(QWidget):
 
     def run_code(self):
         if self.current_job is not None or self._preparing:
-            return
-        if self.executor is None:
-            show_toast(self, self.tr("Task executor is unavailable"), tone="danger")
             return
 
         self._stopping = False
@@ -341,13 +323,6 @@ class RunCodeTab(QWidget):
             self.output_status.setText(self.tr("Unable to start"))
             show_toast(self, self.tr("Selected task has changed. Please run again."), tone="danger")
             return
-        if self.session is None or self.session.executor is not self.executor:
-            self.session = CodeSession(self.executor, owner="RunCodeTab")
-        if task is None:
-            self.session.namespace.pop("task", None)
-            self.session.namespace.pop("self", None)
-        else:
-            self.session.namespace.update({"self": task})
         try:
             job = self.session.submit(
                 code,
@@ -379,20 +354,13 @@ class RunCodeTab(QWidget):
     def reset_session(self):
         if self.current_job is not None or self._preparing:
             return
-        if self.executor is None:
-            show_toast(self, self.tr("Task executor is unavailable"), tone="danger")
-            return
 
-        if self.session is None or self.session.executor is not self.executor:
-            self.session = CodeSession(self.executor, owner="RunCodeTab")
-        else:
-            self.session.reset()
+        self.session.reset()
         self.output_status.setText(self.tr("Session reset"))
         show_toast(self, self.tr("Session variables reset"))
 
     def clear_output(self):
         self.output.clear()
-        self._has_output = False
         self.output_status.setText(self.tr("Not run yet"))
         self._update_output_buttons()
 
@@ -401,8 +369,7 @@ class RunCodeTab(QWidget):
         self.select_screenshots_button.setEnabled(not busy)
         self.clear_screenshots_button.setEnabled(not busy and bool(self.selected_images))
         self.reset_session_button.setEnabled(not busy)
-        self.copy_button.setEnabled(self._has_output and not busy)
-        self.clear_output_button.setEnabled(self._has_output and not busy)
+        self._update_output_buttons()
 
         if self._stopping:
             self.run_button.setText(self.tr("Stopping"))
@@ -433,13 +400,16 @@ class RunCodeTab(QWidget):
         cursor.insertText(text)
         self.output.setTextCursor(cursor)
         self.output.ensureCursorVisible()
-        self._has_output = True
         self._update_output_buttons()
 
     def _update_output_buttons(self):
-        can_edit = self.current_job is None and not self._preparing
-        self.copy_button.setEnabled(self._has_output and can_edit)
-        self.clear_output_button.setEnabled(self._has_output and can_edit)
+        enabled = (
+            self.current_job is None
+            and not self._preparing
+            and not self.output.document().isEmpty()
+        )
+        self.copy_button.setEnabled(enabled)
+        self.clear_output_button.setEnabled(enabled)
 
     def _on_run_finished(self, job):
         if self.current_job is not job:

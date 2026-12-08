@@ -461,6 +461,9 @@ class TestCodeRunner(ExecutorJobTestCase):
         task = SimpleNamespace(name='T')
 
         self.assertEqual("'T'", self.session.run('task.name', task=task, timeout=WAIT).value)
+        self.assertEqual('True', self.session.run('self is task', task=task, timeout=WAIT).value)
+        unbound = self.session.run("'task' in globals() or 'self' in globals()", timeout=WAIT)
+        self.assertEqual('False', unbound.value)
 
     def test_task_call_does_not_evaluate_property_on_caller_thread(self):
         caller = threading.current_thread()
