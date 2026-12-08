@@ -826,5 +826,57 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
         return [note for item in selected for note in item.get("update_note", [])]
 
 
+class TestDisablePyappifyEnv(unittest.TestCase):
+    def test_disable_pyappify_skips_startup_version_change_and_launcher_options(self):
+        from ok.util.GlobalConfig import register_app_launcher_options
+
+        global_config = SimpleNamespace(configs={}, config_options={}, register_config=Mock())
+        pyappify_mod = SimpleNamespace(
+            app_version="1.0.3",
+            app_starting_version="1.0.2",
+            is_app_updated=lambda: True,
+            is_app_downgraded=lambda: False,
+            get_app_json_path=lambda: "app.json",
+            get_app_config=lambda: {"auto_start": False, "update_method": "AUTO_UPDATE"},
+            update_app_config=lambda **kw: kw,
+        )
+
+        with patch.dict(os.environ, {"OK_DISABLE_PYAPPIFY": "1"}):
+            self.assertIsNone(load_helper().get_startup_version_change(pyappify_mod))
+            self.assertIsNone(register_app_launcher_options(global_config, pyappify_mod))
+
+        global_config.register_config.assert_not_called()
+
+    def test_disable_pyappify_skips_about_tab_update_card_and_background_checks(self):
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow, request_pyappify_shutdown
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        pyappify_mod = SimpleNamespace(
+            app_version="1.0.0",
+            get_version_list=Mock(return_value=[]),
+        )
+
+        with patch.dict(os.environ, {"OK_DISABLE_PYAPPIFY": "1"}):
+            tab = AboutTab({"version": "1.0.0", "links": {}}, pyappify_module=pyappify_mod)
+            self.assertIsNone(tab.update_card)
+            tab.deleteLater()
+            app.processEvents()
+
+            with patch("ok.ui.qt.MainWindow.pyappify.kill_pyappify") as kill_mock:
+                self.assertIsNone(request_pyappify_shutdown())
+                kill_mock.assert_not_called()
+
+            fake_window = SimpleNamespace(
+                _startup_update_check=Mock(),
+                basic_global_config={},
+            )
+            with patch("ok.ui.qt.MainWindow.create_app_shortcut") as shortcut_mock:
+                MainWindow._start_background_checks(fake_window)
+                fake_window._startup_update_check.assert_not_called()
+                shortcut_mock.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

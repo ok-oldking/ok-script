@@ -11,7 +11,7 @@ from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.layout import FlowLayout
 from ok.ui.qt.kit.theme import theme
 from ok.ui.qt.util.app import get_localized_app_config
-from ok.ui.qt.util.pyappify_startup import display_version, get_startup_version_change
+from ok.ui.qt.util.pyappify_startup import display_version, get_startup_version_change, is_pyappify_disabled
 from ok.util.file import get_path_relative_to_exe
 from ok.util.logger import Logger
 
@@ -122,7 +122,9 @@ class AboutTab(QWidget):
         self.vBoxLayout.addWidget(self.version_card)
 
         self.update_card = None
-        if callable(getattr(pyappify_module, 'get_version_list', None)):
+        if is_pyappify_disabled():
+            logger.info("OK_DISABLE_PYAPPIFY=1; update controls are disabled.")
+        elif callable(getattr(pyappify_module, 'get_version_list', None)):
             self.update_card = UpdateCard(
                 config.get('version'), pyappify_module, exit_event=exit_event,
                 download_url=get_localized_app_config(self.link_config, 'download'),
