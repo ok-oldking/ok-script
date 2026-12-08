@@ -3,8 +3,8 @@ first-run choice of update source.
 
 Both only appear in installs updated from update packages (no git or pip),
 where pyappify downloads from GitHub, an HTTP server or MirrorChyan. The app
-names its MirrorChyan resource with the optional ``mirrorchyan_rid`` config;
-``mirrorchyan_source`` sets the ``source`` of the CD-KEY purchase link.
+names its MirrorChyan resource with the optional ``mirrorchyan_rid`` config.
+The CD-KEY purchase link tells MirrorChyan the buyer came from ``ok-script-<rid>``.
 """
 
 import threading
@@ -26,7 +26,6 @@ from ok.util.logger import Logger
 logger = Logger.get_logger(__name__)
 
 MIRRORCHYAN = "mirrorchyan"
-DEFAULT_PURCHASE_SOURCE = "ok-script"
 _REQUIRED_API = ("is_package_install", "get_update_sources", "set_mirrorchyan_rid", "check_mirrorchyan_cdk",
                  "set_mirrorchyan_cdk", "set_update_source")
 
@@ -36,9 +35,9 @@ def mirrorchyan_rid(config):
     return rid.strip() if isinstance(rid, str) else ""
 
 
-def purchase_url(config, rid, language=None):
-    """MirrorChyan's page to buy a CD-KEY for ``rid``, with ``source`` telling where the buyer came from."""
-    source = (config or {}).get("mirrorchyan_source") or DEFAULT_PURCHASE_SOURCE
+def purchase_url(rid, language=None):
+    """MirrorChyan's page to buy a CD-KEY for ``rid``; ``source`` tells MirrorChyan the buyer came from this app."""
+    source = f"ok-script-{rid}"
     page = "zh" if not language or str(language).lower().startswith("zh") else "en"
     return "https://mirrorchyan.com/{}/projects?{}".format(page, urllib.parse.urlencode({"rid": rid, "source": source}))
 
@@ -150,7 +149,7 @@ def _cdk_edit(owner, parent):
 
 def _buy_button(owner, parent, config, rid):
     button = Button(owner.tr("Buy CD-KEY"), "link", "subtle", parent=parent)
-    button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(purchase_url(config, rid, _ui_language()))))
+    button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(purchase_url(rid, _ui_language()))))
     return button
 
 

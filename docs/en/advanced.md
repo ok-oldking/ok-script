@@ -142,12 +142,11 @@ Builds made with PyAppify's `package_update` update from update packages, withou
 
 ```python
 config = {
-    'mirrorchyan_rid': 'my-app',        # MirrorChyan resource id
-    'mirrorchyan_source': 'my-app',     # optional, the source of the CD-KEY purchase link; default ok-script
+    'mirrorchyan_rid': 'my-app',  # MirrorChyan resource id
 }
 ```
 
-In those installs the About page then gets an **Update source** section: pick the source, enter a MirrorChyan CD-KEY and open the CD-KEY purchase page (`https://mirrorchyan.com/zh/projects?rid=<rid>&source=<source>`). A CD-KEY is saved only after MirrorChyan accepts it, and MirrorChyan then becomes the preferred source. On the first run, when MirrorChyan and another source are available, the app asks which one to use; choosing MirrorChyan asks for the CD-KEY. A MirrorChyan source listed in `pyappify.yml` (`update.sources`) works the same without `mirrorchyan_rid`. Needs pyappify 1.0.25 or newer.
+In those installs the About page then gets an **Update source** section: pick the source, enter a MirrorChyan CD-KEY and open the CD-KEY purchase page (`https://mirrorchyan.com/zh/projects?rid=<rid>&source=ok-script-<rid>`). A CD-KEY is saved only after MirrorChyan accepts it, and MirrorChyan then becomes the preferred source. On the first run, when MirrorChyan and another source are available, the app asks which one to use; choosing MirrorChyan asks for the CD-KEY. A MirrorChyan source listed in `pyappify.yml` (`update.sources`) works the same without `mirrorchyan_rid`. Needs pyappify 1.0.25 or newer.
 
 ### Build artifacts
 

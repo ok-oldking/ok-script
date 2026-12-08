@@ -112,3 +112,8 @@ exclude = ["tests*", "docs*"]
 
 [tool.setuptools.package-data]
 ok = ["assets/*.png"]
+
+# Translations load from ok/ui/qt/resources.py (:/i18n); the sources it is built from stay out of the wheel.
+[tool.setuptools.exclude-package-data]
+"ok.ui.qt" = ["qt.qrc"]
+"ok.ui.qt.i18n" = ["*.ts", "*.qm"]

@@ -174,12 +174,11 @@ profiles:
 
 ```python
 config = {
-    'mirrorchyan_rid': 'my-app',        # Mirror酱资源 ID
-    'mirrorchyan_source': 'my-app',     # 可选，CDK 购买链接的 source 参数，默认 ok-script
+    'mirrorchyan_rid': 'my-app',  # Mirror酱资源 ID
 }
 ```
 
-这类安装的“关于”页面会出现 **更新源** 一栏：可选择更新源、输入 Mirror酱 CDK，并打开 CDK 购买页面（`https://mirrorchyan.com/zh/projects?rid=<rid>&source=<source>`）。CDK 经 Mirror酱验证有效后才会保存，并优先使用 Mirror酱更新。首次运行时，若同时有 Mirror酱和其他更新源，应用会让用户选择；选择 Mirror酱时需要输入 CDK。`pyappify.yml` 的 `update.sources` 中已列出 Mirror酱时，不设置 `mirrorchyan_rid` 也同样生效。需要 pyappify 1.0.25 或更新版本。
+这类安装的“关于”页面会出现 **更新源** 一栏：可选择更新源、输入 Mirror酱 CDK，并打开 CDK 购买页面（`https://mirrorchyan.com/zh/projects?rid=<rid>&source=ok-script-<rid>`）。CDK 经 Mirror酱验证有效后才会保存，并优先使用 Mirror酱更新。首次运行时，若同时有 Mirror酱和其他更新源，应用会让用户选择；选择 Mirror酱时需要输入 CDK。`pyappify.yml` 的 `update.sources` 中已列出 Mirror酱时，不设置 `mirrorchyan_rid` 也同样生效。需要 pyappify 1.0.25 或更新版本。
 
 ### 打包产物说明 { #打包产物说明 }
 

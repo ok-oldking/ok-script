@@ -70,7 +70,7 @@ def wait_for(condition, timeout=5):
         wait(10)
 
 
-CONFIG = {"mirrorchyan_rid": "my-app", "mirrorchyan_source": "my-source"}
+CONFIG = {"mirrorchyan_rid": "my-app"}
 
 
 class TestSetup(unittest.TestCase):
@@ -98,10 +98,10 @@ class TestSetup(unittest.TestCase):
         self.assertFalse(MirrorChyan.should_choose_source({"sources": ["mirrorchyan"], "chosen": False}))
 
     def test_purchase_url(self):
-        self.assertEqual(MirrorChyan.purchase_url(CONFIG, "my-app", "zh_CN"),
-                         "https://mirrorchyan.com/zh/projects?rid=my-app&source=my-source")
-        self.assertEqual(MirrorChyan.purchase_url({}, "my-app", "en_US"),
-                         "https://mirrorchyan.com/en/projects?rid=my-app&source=ok-script")
+        self.assertEqual(MirrorChyan.purchase_url("my-app", "zh_CN"),
+                         "https://mirrorchyan.com/zh/projects?rid=my-app&source=ok-script-my-app")
+        self.assertEqual(MirrorChyan.purchase_url("my-app", "en_US"),
+                         "https://mirrorchyan.com/en/projects?rid=my-app&source=ok-script-my-app")
 
 
 class TestCard(unittest.TestCase):
