@@ -368,6 +368,15 @@ class TestStartController(unittest.TestCase):
 
         controller.check_resolution.assert_called_once_with(frame=frame)
 
+    def test_check_device_error_returns_no_game_selected_when_device_is_none(self):
+        controller = self.make_controller()
+        controller.tr = str
+        manager = SimpleNamespace(get_preferred_device=lambda: None)
+        fake_og = SimpleNamespace(device_manager=manager)
+
+        with patch.object(start_controller_module, 'og', fake_og):
+            self.assertEqual('No game selected!', controller.check_device_error())
+
 
 if __name__ == '__main__':
     unittest.main()
