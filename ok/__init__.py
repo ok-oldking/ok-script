@@ -698,6 +698,40 @@ class Response:
 ## OK.py
 
 
+def _filter_windows_capture_methods(windows_config, wgc_available):
+    """Remove unavailable WGC methods from ``windows_config`` and log any fallback."""
+    capture_methods = windows_config.get('capture_method', [])
+    if isinstance(capture_methods, str):
+        capture_methods = [capture_methods]
+    available_methods = []
+    removed_methods = []
+    wgc_ok = None
+    for method in capture_methods:
+        if method in ('WGC', 'WGC_HDR'):
+            if wgc_ok is None:
+                wgc_ok = bool(wgc_available())
+            if wgc_ok:
+                available_methods.append(method)
+            else:
+                removed_methods.append(method)
+        else:
+            available_methods.append(method)
+    if removed_methods:
+        windows_config['capture_method'] = available_methods
+        fallback = available_methods[0] if available_methods else None
+        if fallback:
+            logger.warning(
+                f"Removed unavailable capture method(s) {removed_methods} "
+                f"(WGC unavailable on this system); falling back to {fallback}."
+            )
+        else:
+            logger.warning(
+                f"Removed unavailable capture method(s) {removed_methods} "
+                f"(WGC unavailable on this system); no fallback capture method configured."
+            )
+    return available_methods
+
+
 class OK:
     executor = None
     adb = None
@@ -767,14 +801,7 @@ class OK:
         if windows_config:
             windows_config.setdefault('start_exe', True)
             windows_config.setdefault('start_method', default_start_method)
-            capture_methods = windows_config.get('capture_method', [])
-            available_methods = []
-            for method in capture_methods:
-                if method in ('WGC', 'WGC_HDR'):
-                    if wgc_available():
-                        available_methods.append(method)
-                else:
-                    available_methods.append(method)
+            _filter_windows_capture_methods(windows_config, wgc_available)
 
         register_basic(self.global_config, enable_blur=callable(config.get('blur_area')))
         register_launcher(self.global_config, pyappify)

@@ -52,6 +52,35 @@ class TestPreferredCapture(unittest.TestCase):
         manager = self._manager('browser', 'WGC', [])
         self.assertEqual('browser', DeviceManager.get_preferred_capture(manager))
 
+    def test_unavailable_wgc_is_removed_logged_and_reflected_in_preferred_capture(self):
+        import ok as ok_module
+        windows_config = {'capture_method': ['WGC', 'WGC_HDR', 'BitBlt_RenderFull']}
+        wgc_check = Mock(return_value=False)
+
+        with patch.object(ok_module.logger, 'warning') as warning:
+            available = ok_module._filter_windows_capture_methods(windows_config, wgc_check)
+
+        self.assertEqual(['BitBlt_RenderFull'], available)
+        self.assertEqual(['BitBlt_RenderFull'], windows_config['capture_method'])
+        wgc_check.assert_called_once_with()
+        warning.assert_called_once()
+        self.assertIn('WGC', warning.call_args.args[0])
+        self.assertIn('BitBlt_RenderFull', warning.call_args.args[0])
+
+        manager = self._manager('windows', 'WGC', windows_config['capture_method'])
+        self.assertEqual('BitBlt_RenderFull', DeviceManager.get_preferred_capture(manager))
+
+    def test_available_wgc_is_kept_without_warning(self):
+        import ok as ok_module
+        windows_config = {'capture_method': ['WGC', 'BitBlt_RenderFull']}
+
+        with patch.object(ok_module.logger, 'warning') as warning:
+            available = ok_module._filter_windows_capture_methods(windows_config, lambda: True)
+
+        self.assertEqual(['WGC', 'BitBlt_RenderFull'], available)
+        self.assertEqual(['WGC', 'BitBlt_RenderFull'], windows_config['capture_method'])
+        warning.assert_not_called()
+
 
 class TestDeviceManagerPcWindows(unittest.TestCase):
     def make_manager(self):
