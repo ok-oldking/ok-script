@@ -103,6 +103,12 @@ class TestGpuDriverSettings(unittest.TestCase):
             self.assertIsNone(gpu_settings.is_nvidia_rtx_hdr_enabled(r"C:\Game\game.exe"))
         read_db.assert_not_called()
 
+    def test_rtx_dynamic_vibrance_does_not_fall_back_to_unscoped_database(self):
+        with patch.object(gpu_settings, "_scan_nvapi_profiles", return_value=[]), \
+                patch.object(gpu_settings, "_read_nv_drs_db_values", return_value=[1, 1, 1, 1]) as read_db:
+            self.assertIsNone(gpu_settings.is_nvidia_rtx_dynamic_vibrance_enabled())
+        read_db.assert_not_called()
+
     def test_unknown_nvidia_filter_profile_does_not_block_detected_features(self):
         with patch.object(gpu_settings, "os") as fake_os, \
                 patch.object(gpu_settings, "is_windows_hdr_enabled", return_value=None), \

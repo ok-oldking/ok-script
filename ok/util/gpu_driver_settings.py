@@ -428,10 +428,13 @@ def is_nvidia_image_sharpening_enabled() -> Optional[GpuDriverPostProcessing]:
 
 
 def is_nvidia_rtx_dynamic_vibrance_enabled() -> Optional[GpuDriverPostProcessing]:
+    # Unscoped raw nvdrsdb scans can match internal [1, 1] records even when
+    # RTX Dynamic Vibrance is disabled in every NVAPI profile.
     result = _detect_nvidia_drs_flags(
         (NV_DRS_RTX_DYNAMIC_VIBRANCE_ENABLE_ID,),
         lambda value: value == 1,
         "RTX Dynamic Vibrance",
+        allow_db_fallback=False,
     )
     _log_feature_enabled("NVIDIA RTX Dynamic Vibrance", result)
     return result
