@@ -302,9 +302,9 @@ class HwndWindow:
             self.exe_names = [exe_name]
         else:
             self.exe_names = exe_name
-        self.update_frame_size(frame_width, frame_height)
         self.hwnd_class = hwnd_class
         self.top_hwnd_class = top_hwnd_class
+        self.update_frame_size(frame_width, frame_height)
 
     def update_frame_size(self, width, height):
         logger.debug(f"update_frame_size:{self.frame_width}x{self.frame_height} to {width}x{height}")

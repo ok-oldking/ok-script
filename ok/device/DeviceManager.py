@@ -1,6 +1,7 @@
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -824,6 +825,30 @@ class DeviceManager:
     def start(self):
         self.handler.post(self.do_start, remove_existing=True, skip_if_running=True)
 
+    def _sync_start(self, timeout=10.0):
+        handler = getattr(self, 'handler', None)
+        if handler is None or getattr(handler, 'thread', None) is threading.current_thread():
+            self.do_start()
+            return
+        done = threading.Event()
+
+        def _run():
+            try:
+                self.do_start()
+            finally:
+                done.set()
+
+        if not handler.post(_run):
+            self.do_start()
+            return
+        deadline = time.monotonic() + timeout
+        while not done.is_set() and not self.exit_event.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                logger.warning('_sync_start timed out waiting for do_start')
+                break
+            done.wait(timeout=min(0.1, remaining))
+
     def get_local_overlay_source(self):
         """Return the local Win32 capture window for overlay attachment, or None."""
         from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
@@ -1115,6 +1140,8 @@ class DeviceManager:
             if 'interaction' in win_config:
                 self.set_interaction(win_config['interaction'])
 
+            self._sync_start()
+
             if 'resolution' in win_config:
                 resolution = win_config['resolution']
                 if getattr(self, 'hwnd_window', None):
@@ -1233,6 +1260,8 @@ class DeviceManager:
                 self.set_capture('windows')
             if 'interaction' in win_config:
                 self.set_interaction(win_config['interaction'])
+
+            self._sync_start()
                 
             if 'resolution' in win_config:
                 resolution = win_config['resolution']
