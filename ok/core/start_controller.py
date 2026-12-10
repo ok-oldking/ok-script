@@ -222,7 +222,7 @@ class StartController:
                 logger.info('windows.start_exe is False, skip start_device')
                 self.resize_to_requested_size()
             self.check_auto_hdr()
-            self.check_gpu_driver_post_processing()
+            self._start_gpu_driver_post_processing_check()
 
             def add_task_to_enable(enable_task):
                 if enable_task and enable_task not in tasks_to_enable:
@@ -427,6 +427,21 @@ class StartController:
                 alert_error(message, tray=True)
         except Exception as e:
             logger.error(f'check_auto_hdr exception: {e}', e)
+
+    def _start_gpu_driver_post_processing_check(self):
+        if not IS_WINDOWS:
+            return
+        thread = self.__dict__.get('_gpu_driver_check_thread')
+        if thread is not None and thread.is_alive():
+            logger.debug('gpu driver post-processing check already running; skipping duplicate check')
+            return
+        thread = threading.Thread(
+            target=self.check_gpu_driver_post_processing,
+            name='gpu-driver-check',
+            daemon=True,
+        )
+        self.__dict__['_gpu_driver_check_thread'] = thread
+        thread.start()
 
     def check_gpu_driver_post_processing(self):
         if not IS_WINDOWS:
