@@ -204,11 +204,22 @@ class DeviceManager:
                 logger.error(f'capture method close failed: {e}')
         self.end_child_session()
 
+    def mark_child_session_started(self):
+        """Record that this app signed in the child session, so it signs it out again on exit."""
+        self._child_session_started = True
+
     def end_child_session(self):
-        """The child session lives and dies with this app: sign it out on exit."""
+        """Sign out on exit the child session this app started.
+
+        Windows gives each user one child session, shared with other apps such as OK-Manager:
+        a session this app never started belongs to someone else and is left running.
+        """
         if not self.child_session_config or getattr(self, '_child_session_ended', False):
             return
         self._child_session_ended = True
+        if not getattr(self, '_child_session_started', False):
+            logger.info('child session was not started by this app; leaving it signed in')
+            return
         try:
             from ok.child_session import win_api
             session = win_api.child_session_id()
