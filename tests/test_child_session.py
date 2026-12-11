@@ -54,7 +54,18 @@ class TestProtocol(unittest.TestCase):
 class TestHost(unittest.TestCase):
     def test_window_spec_normalizes_exe(self):
         spec = host.window_spec({'exe': 'Game.exe', 'hwnd_class': 'UnrealWindow', 'title': None})
-        self.assertEqual({'exe': ['Game.exe'], 'hwnd_class': 'UnrealWindow', 'title': None}, spec)
+        self.assertEqual({'exe': ['Game.exe'], 'hwnd_class': 'UnrealWindow', 'title': None,
+                          'top_hwnd_class': None}, spec)
+
+    def test_window_spec_sends_top_hwnd_class_as_json(self):
+        import json
+        import re
+        spec = host.window_spec({'exe': 'Game.exe', 'top_hwnd_class': [re.compile('CLoginDlg_P_'), '#32770']})
+        sent = json.loads(json.dumps(spec))
+        self.assertEqual([{'regex': 'CLoginDlg_P_'}, '#32770'], sent['top_hwnd_class'])
+        patterns = protocol.class_patterns_from_json(sent['top_hwnd_class'])
+        self.assertEqual('CLoginDlg_P_', patterns[0].pattern)
+        self.assertEqual('#32770', patterns[1])
 
     def test_window_spec_ignores_regex_title(self):
         import re
@@ -202,8 +213,23 @@ class FakeDesktop:
         ]
 
 
+class FakeOverlayWindow:
+    """The agent's GameWindow with game window 1 and an overlay (login dialog) 70."""
+
+    hwnd = 1
+
+    def __init__(self, overlays=(70,)):
+        self.overlays = list(overlays)
+
+    def game_windows(self):
+        return {1, *self.overlays}
+
+    def front_window(self):
+        return self.overlays[0] if self.overlays else 1
+
+
 class TestAgentInputFront(unittest.TestCase):
-    def make_input(self):
+    def make_input(self, window=None):
         from ok.child_session.agent_input import Input
         inp = Input.__new__(Input)
         inp.mouse = Mock()
@@ -211,7 +237,35 @@ class TestAgentInputFront(unittest.TestCase):
         inp._mouse_module = Mock()
         inp._keyboard_module = Mock()
         inp._log = Mock()
+        inp.window = window
         return inp
+
+    def login_desktop(self, **kwargs):
+        # The login dialog 70 is a #32770 of a helper process (pid 40), not of the game.
+        desktop = FakeDesktop(**kwargs)
+        desktop.pids[70] = 40
+        desktop.classes[70] = '#32770'
+        return desktop
+
+    def test_overlay_in_front_counts_as_game(self):
+        desktop = self.login_desktop(foreground=70, under_point=70)
+        inp = self.make_input(FakeOverlayWindow())
+        self.assertTrue(self.run_with(desktop, lambda: inp.bring_to_front(1, (5, 5))))
+        self.assertEqual([], desktop.closed)
+        inp.keyboard.press.assert_not_called()
+
+    def test_without_overlay_config_a_helper_dialog_is_still_dismissed(self):
+        desktop = self.login_desktop(foreground=70, under_point=70)
+        inp = self.make_input()
+        self.run_with(desktop, lambda: inp.bring_to_front(1, (5, 5)))
+        self.assertEqual([70], desktop.closed)
+
+    def test_overlay_is_brought_front_instead_of_the_game(self):
+        desktop = self.login_desktop(foreground=60, under_point=60)
+        inp = self.make_input(FakeOverlayWindow())
+        self.assertTrue(self.run_with(desktop, lambda: inp.bring_to_front(1, (5, 5))))
+        self.assertEqual(70, desktop.foreground)
+        self.assertEqual([], desktop.closed)
 
     def run_with(self, desktop, fn):
         patches = desktop.patches()
@@ -261,6 +315,71 @@ class TestAgentInputFront(unittest.TestCase):
         inp = self.make_input()
         self.run_with(desktop, lambda: inp.click(1, 5, 5))
         inp.mouse.press.assert_called_once()
+
+
+class TestAgentGameWindowOverlays(unittest.TestCase):
+    def make_window(self, overlays, log=None):
+        from ok.child_session.agent_server import GameWindow
+        from ok.util.win32_window import HwndInfo
+        window = GameWindow(Mock(), log)
+        window.configure({'exe': ['Game.exe'], 'hwnd_class': 'UnrealWindow',
+                          'top_hwnd_class': [{'regex': 'CLoginDlg_P_'}, 'Button']})
+        window._hwnd = 1
+        main = HwndInfo(1, r'C:\Game\Game.exe', 1920, 1080, 0, 0, 'Game', 'UnrealWindow', 1.0)
+        calls = []
+
+        def find_overlay_hwnds(main_info, top_hwnd_class):
+            calls.append((main_info, top_hwnd_class))
+            return list(overlays) + [main_info]
+
+        patches = [patch('ok.util.win32_window.find_overlay_hwnds', find_overlay_hwnds),
+                   patch('ok.util.win32_window.hwnd_info', lambda h, path=None: main._replace(full_path=path)),
+                   patch('ok.util.win32_window.get_exe_by_hwnd', lambda h: ('Game.exe', main.full_path, [])),
+                   patch('win32gui.IsWindow', lambda h: True),
+                   patch('win32gui.IsWindowVisible', lambda h: True),
+                   patch('win32gui.GetAncestor', lambda h, flag: {80: 70}.get(h, h))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        return window, calls, main
+
+    def overlay(self, hwnd, class_name):
+        from ok.util.win32_window import HwndInfo
+        return HwndInfo(hwnd, r'C:\Game\login.exe', 400, 300, 10, 10, '', class_name, 1.0)
+
+    def test_overlays_of_the_game_window_are_listed(self):
+        log = Mock()
+        button, dialog = self.overlay(80, 'Button'), self.overlay(70, 'CLoginDlg_P_1')
+        window, calls, main = self.make_window([button, dialog], log)
+        self.assertEqual([button, dialog, main], window.refresh_overlays())
+        main_info, patterns = calls[0]
+        self.assertEqual(main, main_info)
+        self.assertEqual('CLoginDlg_P_', patterns[0].pattern)
+        self.assertEqual({1, 70, 80}, window.game_windows())
+        # The Button child control is listed first; its dialog takes the foreground.
+        self.assertEqual(70, window.front_window())
+        log.assert_called_with("overlay windows: [(80, 'Button'), (70, 'CLoginDlg_P_1')]")
+
+    def test_without_overlays_the_game_takes_the_foreground(self):
+        window, _, main = self.make_window([])
+        self.assertEqual([main], window.refresh_overlays())
+        self.assertEqual(1, window.front_window())
+        self.assertEqual({1}, window.game_windows())
+
+    def test_lookup_is_throttled(self):
+        window, calls, _ = self.make_window([])
+        window.refresh_overlays()
+        window.refresh_overlays()
+        self.assertEqual(1, len(calls))
+        window.refresh_overlays(force=True)
+        self.assertEqual(2, len(calls))
+
+    def test_no_lookup_without_top_hwnd_class(self):
+        window, calls, _ = self.make_window([])
+        window.configure({'exe': ['Game.exe']})
+        window._hwnd = 1
+        self.assertIsNone(window.refresh_overlays())
+        self.assertEqual([], calls)
 
 
 class TestDeviceManagerChildSession(unittest.TestCase):

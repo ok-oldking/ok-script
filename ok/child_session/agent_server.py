@@ -16,6 +16,8 @@ from ok.child_session import protocol, win_api
 AGENT_VERSION = 1
 STARTUP_CLEANUP_SECONDS = 180
 LOG_MAX_BYTES = 2 * 1024 * 1024
+# How often the game's overlay windows (top_hwnd_class) are looked up again.
+OVERLAY_REFRESH_SECONDS = 0.5
 
 
 class AgentLog:
@@ -41,22 +43,33 @@ class AgentLog:
 
 
 class GameWindow:
-    """Finds the game window in this session and gives WGC the window object it needs."""
+    """Finds the game window in this session and gives WGC the window object it needs.
 
-    def __init__(self, exit_event):
+    With ``top_hwnd_class`` configured, ``hwnds`` lists the game window and its overlays
+    (login and agreement dialogs, see ``find_overlay_hwnds``), so the capture composites
+    them over the game and input treats them as the game."""
+
+    def __init__(self, exit_event, log=None):
         self.app_exit_event = exit_event
         self.hwnds = None
         self.exe_names = []
         self.hwnd_class = None
         self.title = None
+        self.top_hwnd_class = None
         self._hwnd = 0
+        self._overlays_time = 0
+        self._overlay_log = None
+        self._log = log or (lambda *args: None)
 
     def configure(self, spec):
         exe = spec.get('exe') or []
         self.exe_names = [e.lower() for e in ([exe] if isinstance(exe, str) else exe)]
         self.hwnd_class = spec.get('hwnd_class')
         self.title = spec.get('title')
+        self.top_hwnd_class = protocol.class_patterns_from_json(spec.get('top_hwnd_class'))
         self._hwnd = 0
+        self.hwnds = None
+        self._overlays_time = 0
 
     def _matches(self, hwnd):
         import win32gui
@@ -98,6 +111,70 @@ class GameWindow:
     def exists(self):
         return bool(self.hwnd)
 
+    @property
+    def x(self):
+        return self._client_origin()[0]
+
+    @property
+    def y(self):
+        return self._client_origin()[1]
+
+    def _client_origin(self):
+        import win32gui
+        hwnd = self.hwnd
+        if not hwnd:
+            return 0, 0
+        try:
+            return win32gui.ClientToScreen(hwnd, (0, 0))
+        except Exception:
+            return 0, 0
+
+    def refresh_overlays(self, force=False):
+        """Look up the overlay windows again, at most every OVERLAY_REFRESH_SECONDS."""
+        now = time.monotonic()
+        if not force and now - self._overlays_time < OVERLAY_REFRESH_SECONDS:
+            return self.hwnds
+        self._overlays_time = now
+        hwnd = self.hwnd
+        hwnds = None
+        if hwnd and self.top_hwnd_class:
+            try:
+                from ok.util.win32_window import find_overlay_hwnds, get_exe_by_hwnd, hwnd_info
+                main = hwnd_info(hwnd, get_exe_by_hwnd(hwnd)[1])
+                hwnds = find_overlay_hwnds(main, self.top_hwnd_class)
+            except Exception as e:
+                self._log(f'overlay lookup failed: {e!r}')
+        self.hwnds = hwnds
+        overlays = tuple((w.hwnd, w.class_name) for w in hwnds or () if w.hwnd != hwnd)
+        if overlays != self._overlay_log:
+            self._overlay_log = overlays
+            self._log(f'overlay windows: {list(overlays) or "none"}')
+        return hwnds
+
+    def game_windows(self):
+        """The game window and its overlays, for input."""
+        hwnd = self.hwnd
+        windows = {hwnd} if hwnd else set()
+        windows.update(w.hwnd for w in self.refresh_overlays() or ())
+        return windows
+
+    def front_window(self):
+        """The window to bring to the foreground: the topmost overlay, else the game."""
+        import win32con
+        import win32gui
+        hwnd = self.hwnd
+        for w in self.refresh_overlays() or ():
+            if w.hwnd != hwnd:
+                # The list also holds the dialogs' child controls; only a top-level
+                # window can take the foreground.
+                try:
+                    root = win32gui.GetAncestor(w.hwnd, win32con.GA_ROOT) or w.hwnd
+                except Exception:
+                    root = w.hwnd
+                if root != hwnd:
+                    return root
+        return hwnd
+
     def client_size(self):
         import win32gui
         hwnd = self.hwnd
@@ -124,7 +201,7 @@ class Agent:
         self.project_dir = project_dir
         self.log = log
         self.exit_event = threading.Event()
-        self.window = GameWindow(self.exit_event)
+        self.window = GameWindow(self.exit_event, log)
         self.token = secrets.token_hex(16)
         self.session = win_api.current_session_id()
         self.elevated = win_api.is_elevated()
@@ -132,7 +209,7 @@ class Agent:
         self._capture_hwnd = 0
         self._capture_lock = threading.Lock()
         from ok.child_session.agent_input import Input
-        self.input = Input(log)
+        self.input = Input(log, self.window)
         config = protocol.read_json(protocol.config_file(project_dir)) or {}
         self.window.configure(config.get('window') or {})
         self.close_apps = [name.lower() for name in config.get('close_apps') or []]
@@ -147,6 +224,8 @@ class Agent:
                 from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
                 self._capture = WindowsGraphicsCaptureMethod(self.window)
                 self._capture_hwnd = self.window.hwnd
+            # The capture composites the overlay windows listed in window.hwnds.
+            self.window.refresh_overlays()
             return self._capture.do_get_frame_wait(2)
 
     # --- windows in this session ---------------------------------------------

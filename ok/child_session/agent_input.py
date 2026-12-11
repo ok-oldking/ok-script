@@ -37,13 +37,17 @@ class NotInFront(Exception):
 class Input:
     """Mouse and keyboard for the game window ``hwnd`` in this session."""
 
-    def __init__(self, log=None):
+    # The agent's GameWindow: its overlay windows (top_hwnd_class) count as the game.
+    window = None
+
+    def __init__(self, log=None, window=None):
         from pynput import keyboard, mouse
         self.mouse = mouse.Controller()
         self.keyboard = keyboard.Controller()
         self._mouse_module = mouse
         self._keyboard_module = keyboard
         self._log = log or (lambda *args: None)
+        self.window = window
 
     # --- helpers --------------------------------------------------------------
 
@@ -72,9 +76,30 @@ class Input:
         except Exception:
             return 0
 
+    def _overlays(self, hwnd):
+        """The game's overlay windows (top_hwnd_class), such as a login dialog that runs
+        in a helper process of the game."""
+        if self.window is None or self.window.hwnd != hwnd:
+            return set()
+        try:
+            return self.window.game_windows() - {hwnd}
+        except Exception as e:
+            self._log(f'overlay lookup failed: {e!r}')
+            return set()
+
+    def _front_target(self, hwnd):
+        """The window that should hold the foreground: the topmost overlay, else the game."""
+        if self.window is None or self.window.hwnd != hwnd:
+            return hwnd
+        try:
+            return self.window.front_window() or hwnd
+        except Exception:
+            return hwnd
+
     def _is_game(self, window, hwnd):
         """The game window or one of the game's own windows (its dialogs are game UI)."""
-        return bool(window) and (window == hwnd or self._pid(window) == self._pid(hwnd))
+        return bool(window) and (window == hwnd or self._pid(window) == self._pid(hwnd)
+                                 or window in self._overlays(hwnd))
 
     def _blocker(self, hwnd, point):
         """The window in the way of input to the game, or None. 0 means no foreground."""
@@ -128,13 +153,16 @@ class Input:
                 win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
         except Exception as e:
             self._log(f'restore failed: {e}')
-        if win32gui.GetForegroundWindow() != hwnd:
+        # With an overlay (a login dialog) up, raise it rather than the game, so the
+        # game never ends up over its own dialog.
+        target = self._front_target(hwnd)
+        if win32gui.GetForegroundWindow() != target:
             # Windows only lets a process take the foreground right after input;
             # an Alt tap satisfies that rule inside this session.
             self.keyboard.press(self._keyboard_module.Key.alt)
             self.keyboard.release(self._keyboard_module.Key.alt)
             try:
-                win32gui.SetForegroundWindow(hwnd)
+                win32gui.SetForegroundWindow(target)
             except Exception as e:
                 self._log(f'SetForegroundWindow failed: {e}')
         if self._blocker(hwnd, point) is None:
@@ -143,10 +171,10 @@ class Input:
         # over other windows without leaving it topmost.
         flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW
         try:
-            win32gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
-            win32gui.SetWindowPos(hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
-            win32gui.BringWindowToTop(hwnd)
-            win32gui.SetForegroundWindow(hwnd)
+            win32gui.SetWindowPos(target, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+            win32gui.SetWindowPos(target, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+            win32gui.BringWindowToTop(target)
+            win32gui.SetForegroundWindow(target)
         except Exception as e:
             self._log(f'raising the game failed: {e}')
 

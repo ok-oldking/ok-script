@@ -6,6 +6,7 @@ import platform
 import re
 import sys
 import time
+from typing import NamedTuple
 
 import psutil
 import win32api
@@ -114,7 +115,7 @@ def sort_hwnds_top_to_bottom(hwnds):
     if not hwnds:
         return hwnds
 
-    hwnd_map = {hwnd_info[0]: hwnd_info for hwnd_info in hwnds}
+    hwnd_map = {info[0]: info for info in hwnds}
     ordered = []
     seen = set()
 
@@ -130,31 +131,46 @@ def sort_hwnds_top_to_bottom(hwnds):
     except Exception as e:
         logger.debug(f'sort_hwnds_top_to_bottom failed: {e}')
 
-    ordered.extend(hwnd_info for hwnd_info in hwnds if hwnd_info[0] not in seen)
+    ordered.extend(info for info in hwnds if info[0] not in seen)
     return ordered
 
 
-def _hwnd_info(hwnd, full_path=None):
+class HwndInfo(NamedTuple):
+    """A window as ``find_hwnd`` reports it. A tuple, so code that indexes it keeps working."""
+    hwnd: int
+    full_path: str
+    width: int  # client size and position, in screen pixels
+    height: int
+    x: int
+    y: int
+    title: str
+    class_name: str
+    scaling: float
+
+
+def hwnd_info(hwnd, full_path=None):
     x, y, _, _, width, height, m_scaling = get_window_bounds(hwnd)
-    text = win32gui.GetWindowText(hwnd)
-    cname = win32gui.GetClassName(hwnd)
-    return hwnd, full_path, width, height, x, y, text, cname, m_scaling
+    return HwndInfo(hwnd, full_path, width, height, x, y, win32gui.GetWindowText(hwnd),
+                    win32gui.GetClassName(hwnd), m_scaling)
+
+
+def _is_usable(hwnd):
+    return win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd) and win32gui.IsWindowEnabled(hwnd)
 
 
 def _clickable_child_hwnds(parent_info, known_hwnds, top_hwnd_class=None):
-    parent_hwnd = parent_info[0]
-    full_path = parent_info[1]
+    """The parent's visible child controls (of ``top_hwnd_class`` when given), deepest first."""
     clickable = []
 
     def append_children(parent):
         child = win32gui.GetTopWindow(parent)
         while child:
-            if child not in known_hwnds and win32gui.IsWindow(child) and win32gui.IsWindowVisible(child) and win32gui.IsWindowEnabled(child):
+            if child not in known_hwnds and _is_usable(child):
                 try:
-                    child_info = _hwnd_info(child, full_path)
-                    if child_info[2] > 0 and child_info[3] > 0:
+                    child_info = hwnd_info(child, parent_info.full_path)
+                    if child_info.width > 0 and child_info.height > 0:
                         append_children(child)
-                        if top_hwnd_class is None or _match_class_name(child_info[7], top_hwnd_class) >= 0:
+                        if top_hwnd_class is None or _match_class_name(child_info.class_name, top_hwnd_class) >= 0:
                             clickable.append(child_info)
                             known_hwnds.add(child)
                 except Exception:
@@ -162,21 +178,64 @@ def _clickable_child_hwnds(parent_info, known_hwnds, top_hwnd_class=None):
             child = win32gui.GetWindow(child, win32con.GW_HWNDNEXT)
 
     try:
-        append_children(parent_hwnd)
+        append_children(parent_info.hwnd)
     except Exception as e:
-        logger.debug(f'_clickable_child_hwnds failed for {parent_hwnd}: {e}')
+        logger.debug(f'_clickable_child_hwnds failed for {parent_info.hwnd}: {e}')
     return clickable
 
 
 def expand_clickable_hwnds(hwnds, main_hwnd=0, top_hwnd_class=None):
+    """Put each window's child controls just ahead of it. The main window's own children
+    are left out, unless it is the only window."""
     expanded = []
-    known_hwnds = {hwnd_info[0] for hwnd_info in hwnds}
+    known_hwnds = {info[0] for info in hwnds}
 
-    for hwnd_info in hwnds:
-        if len(hwnds) == 1 or hwnd_info[0] != main_hwnd:
-            expanded.extend(_clickable_child_hwnds(hwnd_info, known_hwnds, top_hwnd_class))
-        expanded.append(hwnd_info)
+    for info in hwnds:
+        if len(hwnds) == 1 or info[0] != main_hwnd:
+            expanded.extend(_clickable_child_hwnds(HwndInfo(*info), known_hwnds, top_hwnd_class))
+        expanded.append(info)
     return expanded
+
+
+def _same_install(path, main_path):
+    """True when ``path`` is the main window's exe, or another exe in its folder or below
+    (a game's login dialog can run in a helper process next to the game)."""
+    if not path or not main_path:
+        return False
+    path = os.path.normcase(os.path.normpath(path))
+    main_path = os.path.normcase(os.path.normpath(main_path))
+    return path == main_path or path.startswith(os.path.dirname(main_path) + os.sep)
+
+
+def find_overlay_hwnds(main, top_hwnd_class):
+    """The main window and the overlays that belong to it, top to bottom.
+
+    An overlay is a visible top-level window of a ``top_hwnd_class`` class whose exe is
+    the main window's or installed beside it, such as a game's login or agreement
+    dialog. Each overlay's child controls of those classes come just ahead of it, so
+    capture can paste them over the game and input can tell them from other apps.
+    Returns ``[main]`` when there is no overlay.
+    """
+    main = HwndInfo(*main)
+    if not top_hwnd_class:
+        return [main]
+    overlays = []
+
+    def collect(hwnd, _):
+        try:
+            if (hwnd != main.hwnd and _is_usable(hwnd)
+                    and _match_class_name(win32gui.GetClassName(hwnd), top_hwnd_class) >= 0):
+                full_path = get_exe_by_hwnd(hwnd)[1]
+                if _same_install(full_path, main.full_path):
+                    overlays.append(hwnd_info(hwnd, full_path))
+        except Exception as e:
+            logger.debug(f'find_overlay_hwnds skipped {hwnd}: {e}')
+        return True
+
+    win32gui.EnumWindows(collect, None)
+    if not overlays:
+        return [main]
+    return expand_clickable_hwnds(sort_hwnds_top_to_bottom(overlays + [main]), main.hwnd, top_hwnd_class)
 
 
 def show_title_bar(hwnd):
@@ -282,31 +341,18 @@ def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_n
         exe_names = [exe_names]
     frame_aspect_ratio = frame_width / frame_height if frame_height != 0 else 0
 
-    top_results = []
-
     def is_match(hwnd, results):
         if not win32gui.IsWindow(hwnd) or not win32gui.IsWindowEnabled(hwnd):
             return True
 
         cname = win32gui.GetClassName(hwnd)
-        is_main_class = class_name is None or _match_class_name(cname, class_name) >= 0
-        if is_main_class and class_name is None and not win32gui.IsWindowVisible(hwnd):
-            is_main_class = False
-
-        t_idx = _match_class_name(cname, top_hwnd_class) if top_hwnd_class is not None else -1
-
-        if not is_main_class and t_idx < 0:
+        if class_name is None:
+            if not win32gui.IsWindowVisible(hwnd):
+                return True
+        elif _match_class_name(cname, class_name) < 0:
             return True
 
         text = win32gui.GetWindowText(hwnd)
-        if t_idx >= 0 and win32gui.IsWindowVisible(hwnd):
-            name, full_path, cmdline = get_exe_by_hwnd(hwnd)
-            tx, ty, _, _, tcw, tch, m_ts = get_window_bounds(hwnd)
-            top_results.append((hwnd, full_path, tcw, tch, tx, ty, text, cname, m_ts, t_idx))
-
-        if not is_main_class:
-            return True
-
         if title:
             if isinstance(title, str):
                 if title != text:
@@ -328,7 +374,7 @@ def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_n
         if width <= 10 or height <= 10:
             return True
         # logger.debug(f'find_hwnd EnumWindows selected_hwnd {selected_hwnd} {results}')
-        results.append((hwnd, full_path, width, height, x, y, text, cname, m_scaling))
+        results.append(HwndInfo(hwnd, full_path, width, height, x, y, text, cname, m_scaling))
         return True
 
     results = []
@@ -337,44 +383,22 @@ def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_n
     if not results:
         return None, 0, None, 0, 0, 0, 0, []
 
-    w_biggest = max(results, key=lambda r: r[2] * r[3])
-    w_selected = next((r for r in results if 0 < selected_hwnd == r[0]), None)
-    w_last = next((r for r in results if 0 < last_hwnd == r[0]), None)
+    def area(info):
+        return info.width * info.height
+
+    w_biggest = max(results, key=area)
+    w_selected = next((r for r in results if 0 < selected_hwnd == r.hwnd), None)
+    w_last = next((r for r in results if 0 < last_hwnd == r.hwnd), None)
 
     biggest = w_biggest
     if w_selected:
         biggest = w_selected
-    elif w_last and w_biggest:
-        if (w_biggest[2] * w_biggest[3]) <= (w_last[2] * w_last[3]) * 1.1:
-            biggest = w_last
+    elif w_last and area(w_biggest) <= area(w_last) * 1.1:
+        biggest = w_last
 
-    results = [biggest]
+    results = find_overlay_hwnds(biggest, top_hwnd_class)
 
-    if top_hwnd_class is not None:
-        bg_exe_path, bg_dir = biggest[1], None
-        if bg_exe_path:
-            bg_dir = os.path.dirname(os.path.normpath(bg_exe_path)).lower()
-
-        filtered_top = []
-        for result in top_results:
-            top_exe_path = result[1]
-            if top_exe_path and bg_exe_path:
-                top_exe_path_norm = os.path.normpath(top_exe_path).lower()
-                bg_exe_path_norm = os.path.normpath(bg_exe_path).lower()
-                if top_exe_path_norm == bg_exe_path_norm or (bg_dir and top_exe_path_norm.startswith(bg_dir + os.sep)):
-                    filtered_top.append(result)
-
-        if filtered_top:
-            for top_item in reversed(filtered_top):
-                if top_item[0] != biggest[0] and not any(r[0] == top_item[0] for r in results):
-                    results.insert(0, top_item[:9] if len(top_item) > 9 else top_item)
-            sorted_results = sort_hwnds_top_to_bottom(results)
-            if [r[0] for r in sorted_results] != [r[0] for r in results]:
-                logger.debug(f'find_hwnd sorted hwnds by z-order {[r[0] for r in sorted_results]}')
-            results = sorted_results
-            results = expand_clickable_hwnds(results, biggest[0], top_hwnd_class)
-
-    x_offset, y_offset, real_width, real_height = 0, 0, biggest[2], biggest[3]
+    x_offset, y_offset, real_width, real_height = 0, 0, biggest.width, biggest.height
     if class_name is None and frame_aspect_ratio != 0:
         matching_child = enum_child_windows(biggest, frame_aspect_ratio, frame_width, frame_height)
         if matching_child is not None:
@@ -385,7 +409,7 @@ def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_n
 
     # logger.debug(f'find_hwnd {results}')
 
-    return biggest[6], biggest[0], biggest[1], x_offset, y_offset, real_width, real_height, results
+    return biggest.title, biggest.hwnd, biggest.full_path, x_offset, y_offset, real_width, real_height, results
 
 def find_all_visible_windows():
     windows = []

@@ -109,6 +109,10 @@ class _NoNativeWindows:
         return list(hwnds)
 
     @staticmethod
+    def find_overlay_hwnds(main, top_hwnd_class):
+        return [main]
+
+    @staticmethod
     def show_title_bar(hwnd):
         return False
 

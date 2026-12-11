@@ -153,6 +153,7 @@ def window_spec(windows_config: dict) -> dict:
         'exe': [exe] if isinstance(exe, str) else list(exe),
         'hwnd_class': windows_config.get('hwnd_class'),
         'title': windows_config.get('title') if isinstance(windows_config.get('title'), str) else None,
+        'top_hwnd_class': protocol.class_patterns_to_json(windows_config.get('top_hwnd_class')),
     }
 
 

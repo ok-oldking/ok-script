@@ -13,6 +13,7 @@ Both sessions belong to the same Windows user, so they share ``%LOCALAPPDATA%``:
 import hashlib
 import json
 import os
+import re
 import socket
 import tempfile
 
@@ -57,6 +58,35 @@ def write_json(path: str, data) -> None:
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
+
+
+def class_patterns_to_json(patterns):
+    """``top_hwnd_class`` as JSON: a string stays an exact class name, a compiled
+    pattern becomes ``{'regex': pattern}``. None when not configured."""
+    if patterns is None:
+        return None
+    if not isinstance(patterns, (list, tuple)):
+        patterns = [patterns]
+    result = []
+    for pattern in patterns:
+        if isinstance(pattern, str):
+            result.append(pattern)
+        elif hasattr(pattern, 'pattern'):
+            result.append({'regex': pattern.pattern})
+    return result or None
+
+
+def class_patterns_from_json(patterns):
+    """The reverse of ``class_patterns_to_json``, in the form ``find_hwnd`` matches."""
+    if not patterns:
+        return None
+    result = []
+    for pattern in patterns:
+        if isinstance(pattern, str):
+            result.append(pattern)
+        elif isinstance(pattern, dict) and isinstance(pattern.get('regex'), str):
+            result.append(re.compile(pattern['regex']))
+    return result or None
 
 
 def send_message(sock: socket.socket, message: dict, payload: bytes = None) -> None:
