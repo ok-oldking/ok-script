@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="es_ES" sourcelanguage="en_US">
     <context>
         <name>@default</name>
@@ -4250,6 +4249,18 @@ Crítica: sonar incluso en modo silencio</translation>
         <message>
             <source>game: {title} {width}x{height}</source>
             <translation>juego: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>Esta cuenta de Windows no tiene contraseña, y Windows solo permite que las cuentas sin contraseña inicien sesión directamente en el equipo, no en una sesión secundaria. Establece una contraseña para tu cuenta de Windows y vuelve a iniciar.</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>El servicio de Escritorio remoto se reinició. Reconectando a la sesión secundaria...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>El servicio de Escritorio remoto no se reinició. Vuelve a iniciar la sesión secundaria más tarde.</translation>
         </message>
     </context>
     <context>

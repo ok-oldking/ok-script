@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="en_US" sourcelanguage="en_US">
     <context>
         <name>@default</name>
@@ -4252,6 +4251,18 @@ Critical: sound even in silent mode</translation>
         <message>
             <source>game: {title} {width}x{height}</source>
             <translation>game: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>The Remote Desktop service restarted. Reconnecting to the child session...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>The Remote Desktop service did not restart. Start the child session again later.</translation>
         </message>
     </context>
     <context>

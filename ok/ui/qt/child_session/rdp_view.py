@@ -222,7 +222,9 @@ class RdpView(QWidget):
             advanced.RedirectPrinters = False
         except Exception:
             pass
-        if user_name and password:
+        # The password may be blank: start_session only lets one through when Windows
+        # allows blank-password remote sign-ins.
+        if user_name and password is not None:
             sep = user_name.find('\\')
             if 0 < sep < len(user_name) - 1:
                 try:

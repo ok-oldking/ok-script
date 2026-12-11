@@ -100,6 +100,67 @@ def logoff(session: int, wait: bool = True) -> bool:
     return bool(_wts().WTSLogoffSession(None, session, bool(wait)))
 
 
+def sign_out_current_session() -> bool:
+    """Sign out the session this process runs in (used by the agent, inside it).
+
+    Asks the Remote Desktop service first; when that service is stopped or restarting
+    (after a crash) it cannot, so sign out through Windows directly, which does not need it.
+    """
+    if _wts().WTSLogoffSession(None, NO_SESSION, False):  # NO_SESSION is WTS_CURRENT_SESSION
+        return True
+    ewx_logoff, ewx_force, reason_planned = 0x0, 0x4, 0x80000000
+    return bool(ctypes.WinDLL('user32').ExitWindowsEx(ewx_logoff | ewx_force, reason_planned))
+
+
+def blank_password_remote_logon_blocked() -> bool:
+    """True when Windows lets blank-password accounts sign in only at the console.
+
+    That is the default (policy "Accounts: Limit local account use of blank passwords to
+    console logon only", ``Lsa\\LimitBlankPasswordUse``); a missing value counts as on. The
+    child session is a loopback Remote Desktop sign-in, so it refuses such accounts then.
+    """
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Lsa') as key:
+            value, value_type = winreg.QueryValueEx(key, 'LimitBlankPasswordUse')
+    except OSError:
+        return True
+    return value_type != winreg.REG_DWORD or value != 0
+
+
+def termservice_pid():
+    """The process the Remote Desktop service (TermService) runs in: its pid while running,
+    0 while stopped, None when it cannot be read. A new pid means it was restarted."""
+    try:
+        import win32service
+        manager = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT)
+        try:
+            service = win32service.OpenService(manager, 'TermService', win32service.SERVICE_QUERY_STATUS)
+            try:
+                return int(win32service.QueryServiceStatusEx(service)['ProcessId'])
+            finally:
+                win32service.CloseServiceHandle(service)
+        finally:
+            win32service.CloseServiceHandle(manager)
+    except Exception:
+        return None
+
+
+def is_termservice_restart(pid_at_connect, pid_now) -> bool:
+    """Whether a disconnect came from the Remote Desktop service stopping: it ran as
+    ``pid_at_connect`` when the view connected and now runs in another process or not at all."""
+    return bool(pid_at_connect) and pid_at_connect > 0 and pid_now is not None and pid_now != pid_at_connect
+
+
+def start_termservice() -> bool:
+    """Start the Remote Desktop service. Needs admin; Windows normally restarts it by itself."""
+    try:
+        import win32serviceutil
+        win32serviceutil.StartService('TermService')
+        return True
+    except Exception:
+        return False
+
+
 def is_elevated() -> bool:
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())

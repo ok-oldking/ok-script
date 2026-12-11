@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="ja_JP" sourcelanguage="en_US">
     <context>
         <name>@default</name>
@@ -4246,6 +4245,18 @@ Critical: sound even in silent mode</source>
         <message>
             <source>game: {title} {width}x{height}</source>
             <translation>ゲーム: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>この Windows アカウントにはパスワードがありません。Windows はパスワードのないアカウントに、このコンピューターでの直接サインインのみを許可し、子セッションへのサインインは許可しません。Windows アカウントにパスワードを設定してから、もう一度開始してください。</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>リモート デスクトップ サービスが再起動しました。子セッションに再接続しています...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>リモート デスクトップ サービスが再起動しませんでした。後でもう一度子セッションを開始してください。</translation>
         </message>
     </context>
     <context>

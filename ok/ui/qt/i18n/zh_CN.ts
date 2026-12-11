@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="zh_CN" sourcelanguage="en_US">
     <context>
         <name>@default</name>
@@ -4248,6 +4247,18 @@ Critical: sound even in silent mode</source>
         <message>
             <source>game: {title} {width}x{height}</source>
             <translation>游戏：{title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>此 Windows 账户没有密码，Windows 只允许无密码账户在本机直接登录，不能登录子会话。请为 Windows 账户设置密码后再启动。</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>远程桌面服务已重启，正在重新连接子会话...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>远程桌面服务没有重新启动，请稍后再次启动子会话。</translation>
         </message>
     </context>
     <context>

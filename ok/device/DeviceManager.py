@@ -221,11 +221,9 @@ class DeviceManager:
             logger.info('child session was not started by this app; leaving it signed in')
             return
         try:
-            from ok.child_session import win_api
-            session = win_api.child_session_id()
-            if session is not None:
-                logger.info(f'signing out child session {session}')
-                win_api.logoff(session, wait=False)
+            from ok.child_session import host
+            logger.info('signing out the child session')
+            host.sign_out_child_session(self.child_session_client())
         except Exception as e:
             logger.error(f'child session sign-out failed: {e}')
 
@@ -406,7 +404,7 @@ class DeviceManager:
 
     def child_session_client(self):
         """The agent client for the child-session capture and interaction (created on first use)."""
-        if self._child_session_client is None:
+        if getattr(self, '_child_session_client', None) is None:
             from ok.child_session.client import AgentClient
             from ok.child_session.host import project_dir
             self._child_session_client = AgentClient(project_dir())

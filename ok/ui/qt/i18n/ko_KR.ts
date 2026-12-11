@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="ko_KR" sourcelanguage="en_US">
     <context>
         <name>@default</name>
@@ -4251,6 +4250,18 @@ Critical: sound even in silent mode</source>
         <message>
             <source>game: {title} {width}x{height}</source>
             <translation>게임: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>이 Windows 계정에는 암호가 없으며, Windows는 암호가 없는 계정이 이 컴퓨터에서 직접 로그인하는 것만 허용하고 자식 세션 로그인은 허용하지 않습니다. Windows 계정에 암호를 설정한 다음 다시 시작하세요.</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>원격 데스크톱 서비스가 다시 시작되었습니다. 자식 세션에 다시 연결하는 중...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>원격 데스크톱 서비스가 다시 시작되지 않았습니다. 나중에 자식 세션을 다시 시작하세요.</translation>
         </message>
     </context>
     <context>

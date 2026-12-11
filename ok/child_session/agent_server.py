@@ -374,6 +374,10 @@ class Agent:
                 self.log(f'{cmd} not sent: {e}')
                 return {'error': str(e)}, None
             return {'ok': True}, None
+        if cmd == 'sign_out':
+            # Reply first: signing out ends this process.
+            threading.Timer(0.5, self.sign_out).start()
+            return {'ok': True}, None
         if cmd == 'restart':
             self.restart()
             return {'ok': True}, None
@@ -381,6 +385,11 @@ class Agent:
             self.exit_event.set()
             return {'ok': True}, None
         return {'error': f'unknown command {cmd}'}, None
+
+    def sign_out(self):
+        self.log('signing out this child session')
+        if not win_api.sign_out_current_session():
+            self.log('sign-out failed')
 
     def restart(self):
         """Start a fresh copy in this session (it inherits elevation) once the port is free."""

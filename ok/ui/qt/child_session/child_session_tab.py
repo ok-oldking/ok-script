@@ -29,6 +29,11 @@ logger = Logger.get_logger(__name__)
 
 REFRESH_MS = 2000
 AUDIO_CHECK_MS = 700
+# After the Remote Desktop service crashes: how long to wait for it to come back, how
+# often to check, and when to start it ourselves if Windows has not.
+RECONNECT_TIMEOUT_S = 90
+RECONNECT_POLL_MS = 2000
+START_SERVICE_AFTER_S = 15
 
 
 def _tr(text: str) -> str:
@@ -114,6 +119,11 @@ class ChildSessionTab(QWidget):
         self._startup_guard = None
         self._launch_generation = 0
         self._launching_agent = False
+        self._stopping = False
+        self._termservice_pid = None
+        self._reconnect_deadline = None
+        self._reconnect_started = 0.0
+        self._reconnect_started_service = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 16)
@@ -197,6 +207,9 @@ class ChildSessionTab(QWidget):
         app = QApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self._release_audio)
+        self.reconnect_timer = QTimer(self)
+        self.reconnect_timer.setSingleShot(True)
+        self.reconnect_timer.timeout.connect(self._poll_reconnect)
         self.audio_timer = QTimer(self)
         self.audio_timer.timeout.connect(self._update_audio)
         self.audio_timer.start(AUDIO_CHECK_MS)
@@ -392,12 +405,23 @@ class ChildSessionTab(QWidget):
         dialog.body.addWidget(password)
         QTimer.singleShot(0, password.setFocus)
         try:
-            if not dialog.exec() or not password.text():
+            if not dialog.exec():
+                return None
+            if not password.text() and win_api.blank_password_remote_logon_blocked():
+                self._show_blank_password_blocked()
                 return None
             credentials.save(user_name, password.text())
             return user_name, password.text()
         finally:
             dialog.deleteLater()
+
+    def _show_blank_password_blocked(self):
+        self._clear_error_toast()
+        self._error_toast = show_toast(
+            self, _tr('This Windows account has no password, and Windows lets accounts without a password '
+                      'sign in only at the computer itself, not to a child session. Set a password for '
+                      'your Windows account, then start again.'),
+            tone='danger', duration=0)
 
     def _release_startup_guard(self):
         guard = self._startup_guard
@@ -476,7 +500,15 @@ class ChildSessionTab(QWidget):
         host.sync_agent_config(self.windows_config)
         # Clean up any legacy Startup-folder shortcut; the agent is now launched directly into the session.
         host.remove_autostart(self.project)
+        self._cancel_reconnect()
+        self._stopping = False
         saved = credentials.load_for_connect()
+        if saved is not None and not saved[1] and win_api.blank_password_remote_logon_blocked():
+            # A blank password saved while Windows allowed it no longer works: drop it.
+            credentials.forget()
+            self._show_blank_password_blocked()
+            self.refresh()
+            return
         if saved is None and ask_password:
             self._asking_password = True
             try:
@@ -513,13 +545,15 @@ class ChildSessionTab(QWidget):
                 ok_text=_tr('Stop'), danger=True):
             return
         self._starting = False
+        self._stopping = True
+        self._cancel_reconnect()
         self._launch_generation += 1
         self._release_startup_guard()
         self.view.disconnect_session()
-        session = win_api.child_session_id()
-        if session is not None and not win_api.logoff(session, wait=False):
+        if not host.sign_out_child_session(self.device_manager.child_session_client()) \
+                and win_api.child_session_id() is not None:
             show_toast(self, _tr('Windows refused to sign out the child session.'), tone='danger')
-        logger.info(f'child session {session} stopped')
+        logger.info('child session stopped')
         self._release_audio()
         self.refresh()
 
@@ -543,6 +577,8 @@ class ChildSessionTab(QWidget):
 
     def _on_login_complete(self):
         self._logged_in = True
+        # Remembered to tell a Remote Desktop service crash from other disconnects.
+        self._termservice_pid = win_api.termservice_pid()
         self._start_agent_launcher()
         self.refresh()
 
@@ -550,6 +586,8 @@ class ChildSessionTab(QWidget):
         logger.warning(f'child session logon error {code}')
 
     def _on_disconnected(self, reason):
+        was_logged_in = self._logged_in and not self._stopping
+        self._stopping = False
         self._launch_generation += 1
         self._release_startup_guard()
         if self._starting and not self._logged_in:
@@ -572,10 +610,58 @@ class ChildSessionTab(QWidget):
         self._logged_in = False
         self._tried_passwordless = False
         self._release_audio()
+        pid_at_connect, self._termservice_pid = self._termservice_pid, None
+        if was_logged_in and not self._disposed and win_api.is_termservice_restart(
+                pid_at_connect, win_api.termservice_pid()):
+            self._begin_reconnect()
         self.refresh()
+
+    # --- Remote Desktop service crash -----------------------------------------
+
+    def _begin_reconnect(self):
+        """The Remote Desktop service crashed and dropped the view, but the child session,
+        the agent and the game keep running: wait for the service and connect the view again."""
+        logger.warning('the Remote Desktop service stopped; reconnecting to the child session once it is back')
+        self._clear_error_toast()
+        self._error_toast = show_toast(
+            self, _tr('The Remote Desktop service restarted. Reconnecting to the child session...'),
+            tone='warning', duration=0)
+        self._reconnect_started = time.monotonic()
+        self._reconnect_deadline = self._reconnect_started + RECONNECT_TIMEOUT_S
+        self._reconnect_started_service = False
+        self.reconnect_timer.start(RECONNECT_POLL_MS)
+
+    def _cancel_reconnect(self):
+        self._reconnect_deadline = None
+        self.reconnect_timer.stop()
+
+    def _poll_reconnect(self):
+        if self._disposed or self._reconnect_deadline is None:
+            return
+        now = time.monotonic()
+        pid = win_api.termservice_pid()
+        if pid:
+            logger.info(f'the Remote Desktop service is back (pid {pid}); reconnecting')
+            self._cancel_reconnect()
+            self._clear_error_toast()
+            self.start_session()
+            return
+        if now >= self._reconnect_deadline:
+            self._cancel_reconnect()
+            logger.error('the Remote Desktop service did not come back; giving up reconnecting')
+            self._clear_error_toast()
+            self._error_toast = show_toast(
+                self, _tr('The Remote Desktop service did not restart. Start the child session again later.'),
+                tone='danger', duration=0)
+            return
+        if pid == 0 and not self._reconnect_started_service and now - self._reconnect_started >= START_SERVICE_AFTER_S:
+            self._reconnect_started_service = True
+            logger.info(f'starting the Remote Desktop service: {win_api.start_termservice()}')
+        self.reconnect_timer.start(RECONNECT_POLL_MS)
 
     def dispose(self):
         self._disposed = True
+        self._cancel_reconnect()
         self._launch_generation += 1
         self._release_startup_guard()
         self.timer.stop()

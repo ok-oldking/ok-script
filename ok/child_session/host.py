@@ -145,6 +145,25 @@ def remove_autostart(project: str) -> bool:
         return False
 
 
+def sign_out_child_session(client=None) -> bool:
+    """Sign out this user's child session, which closes the game in it.
+
+    Asks the Remote Desktop service first. That fails while the service is down (after it
+    crashed), so then the agent inside the session signs it out itself.
+    """
+    from ok.child_session import win_api
+    session = win_api.child_session_id()
+    if session is not None and win_api.logoff(session, wait=False):
+        logger.info(f'signed out child session {session}')
+        return True
+    if client is not None and client.try_call('sign_out') is not None:
+        logger.info(f'child session {session} signs itself out through the agent')
+        return True
+    if session is not None:
+        logger.warning(f'could not sign out child session {session}')
+    return False
+
+
 def window_spec(windows_config: dict) -> dict:
     """The parts of the app's ``windows`` config the agent needs to find the game window."""
     windows_config = windows_config or {}
