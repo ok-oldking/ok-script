@@ -276,6 +276,15 @@ class TestDeviceManagerChildSession(unittest.TestCase):
         manager.start = Mock()
         return manager
 
+    def test_signs_out_the_child_session_it_started_only_once(self):
+        manager = self.make_manager()
+        manager.mark_child_session_started()
+        with patch('ok.child_session.win_api.child_session_id', return_value=12), \
+                patch('ok.child_session.win_api.logoff') as logoff:
+            manager.end_child_session()
+            manager.end_child_session()
+        logoff.assert_called_once_with(12, wait=False)
+
     def test_child_session_is_a_pc_capture_and_interaction(self):
         manager = self.make_manager()
         device = {'device': 'windows'}
@@ -639,13 +648,23 @@ class TestPcDeviceStatus(unittest.TestCase):
 
 
 class TestSessionLifetime(unittest.TestCase):
-    def test_close_signs_out_the_child_session(self):
+    def test_close_signs_out_the_child_session_it_started(self):
         manager = TestDeviceManagerChildSession().make_manager()
         manager.hwnd_window = None
+        manager.mark_child_session_started()
         with patch('ok.child_session.win_api.child_session_id', return_value=16), \
                 patch('ok.child_session.win_api.logoff', return_value=True) as logoff:
             manager.close()
         logoff.assert_called_once_with(16, wait=False)
+
+    def test_close_leaves_a_child_session_another_app_started(self):
+        # Windows gives a user one child session; OK-Manager may be running its own in it.
+        manager = TestDeviceManagerChildSession().make_manager()
+        manager.hwnd_window = None
+        with patch('ok.child_session.win_api.child_session_id', return_value=16), \
+                patch('ok.child_session.win_api.logoff') as logoff:
+            manager.close()
+        logoff.assert_not_called()
 
     def test_close_leaves_sessions_alone_without_config(self):
         manager = TestDeviceManagerChildSession().make_manager(child=False)

@@ -222,7 +222,7 @@ class StartController:
                 logger.info('windows.start_exe is False, skip start_device')
                 self.resize_to_requested_size()
             self.check_auto_hdr()
-            self.check_gpu_driver_post_processing()
+            self._start_gpu_driver_post_processing_check()
 
             def add_task_to_enable(enable_task):
                 if enable_task and enable_task not in tasks_to_enable:
@@ -428,6 +428,21 @@ class StartController:
         except Exception as e:
             logger.error(f'check_auto_hdr exception: {e}', e)
 
+    def _start_gpu_driver_post_processing_check(self):
+        if not IS_WINDOWS:
+            return
+        thread = self.__dict__.get('_gpu_driver_check_thread')
+        if thread is not None and thread.is_alive():
+            logger.debug('gpu driver post-processing check already running; skipping duplicate check')
+            return
+        thread = threading.Thread(
+            target=self.check_gpu_driver_post_processing,
+            name='gpu-driver-check',
+            daemon=True,
+        )
+        self.__dict__['_gpu_driver_check_thread'] = thread
+        thread.start()
+
     def check_gpu_driver_post_processing(self):
         if not IS_WINDOWS:
             # The checks read Windows display and NVIDIA driver settings.
@@ -534,11 +549,11 @@ class StartController:
     def check_device_error(self):
         try:
             device = og.device_manager.get_preferred_device()
-            error_msg = self.tr("{} is not connected, please select the game window.").format(
-                device['nick'])
-            logger.info(f'test check_device_error msg: {error_msg}')
             if not device:
                 return self.tr('No game selected!')
+            error_msg = self.tr("{} is not connected, please select the game window.").format(
+                device.get('nick', ''))
+            logger.info(f'test check_device_error msg: {error_msg}')
             if og.device_manager.capture_method is None:
                 return self.tr("Selected capture method is not supported by the game or your system!")
             if not og.device_manager.device_connected():

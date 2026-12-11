@@ -38,6 +38,7 @@ DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1
 DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO = 9
 CCHDEVICENAME = 32
 MONITOR_DEFAULTTONEAREST = 2
+SM_REMOTESESSION = 0x1000
 NVIDIA_FILTER_PROFILE_LOG_MAX_AGE_SECONDS = 300
 NVIDIA_OVERLAY_LOG_TAIL_BYTES = 2 * 1024 * 1024
 NVIDIA_OVERLAY_TARGET_CONTEXT_LINES = 300
@@ -259,12 +260,31 @@ def is_gpu_post_processing_enabled():
         return False
 
 
+def _is_remote_session() -> bool:
+    if os.name != "nt":
+        return False
+    session_name = os.environ.get("SESSIONNAME")
+    if isinstance(session_name, str) and session_name.strip().upper().startswith("RDP-"):
+        return True
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+        user32.GetSystemMetrics.restype = ctypes.c_int
+        return bool(user32.GetSystemMetrics(SM_REMOTESESSION))
+    except Exception as e:
+        logger.debug(f"Remote session check failed: {e}")
+        return False
+
+
 def get_enabled_gpu_driver_post_processing(target_exe_path: Optional[str] = None, target_hwnd: Optional[int] = None):
     """
     Return enabled driver-level post-processing features known to alter captured pixels.
     """
     if os.name != "nt":
         logger.info("GPU driver post-processing check skipped: not Windows")
+        return []
+    if _is_remote_session():
+        logger.info("GPU driver post-processing check skipped: remote/RDP session")
         return []
 
     enabled: List[GpuDriverPostProcessing] = []
@@ -428,10 +448,13 @@ def is_nvidia_image_sharpening_enabled() -> Optional[GpuDriverPostProcessing]:
 
 
 def is_nvidia_rtx_dynamic_vibrance_enabled() -> Optional[GpuDriverPostProcessing]:
+    # Unscoped raw nvdrsdb scans can match internal [1, 1] records even when
+    # RTX Dynamic Vibrance is disabled in every NVAPI profile.
     result = _detect_nvidia_drs_flags(
         (NV_DRS_RTX_DYNAMIC_VIBRANCE_ENABLE_ID,),
         lambda value: value == 1,
         "RTX Dynamic Vibrance",
+        allow_db_fallback=False,
     )
     _log_feature_enabled("NVIDIA RTX Dynamic Vibrance", result)
     return result
@@ -951,6 +974,9 @@ def _nv_drs_db_setting_is_on(setting_id: int, is_enabled_value: Callable[[int], 
 @contextmanager
 def _nvapi_drs_session():
     global _NVAPI_INIT_UNAVAILABLE_MESSAGE
+
+    if _is_remote_session():
+        raise NvApiUnavailable("remote/RDP session")
 
     if _NVAPI_INIT_UNAVAILABLE_MESSAGE is not None:
         raise NvApiUnavailable(_NVAPI_INIT_UNAVAILABLE_MESSAGE)

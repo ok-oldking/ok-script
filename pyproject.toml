@@ -30,7 +30,7 @@ dependencies = [
     # Win32-only packages; the core installs on macOS, Linux and Android without them.
     "pywin32>=306,!=312; sys_platform == 'win32'",
     # The standalone extra updates a git checkout without the PyAppify launcher.
-    "pyappify[standalone]>=1.0.16",
+    "pyappify[standalone]>=1.0.25",
     "typing-extensions>=4.11.0",
     "requests>=2.32.3",
     "psutil>=6.0.0",
@@ -112,3 +112,8 @@ exclude = ["tests*", "docs*"]
 
 [tool.setuptools.package-data]
 ok = ["assets/*.png"]
+
+# Translations load from ok/ui/qt/resources.py (:/i18n); the sources it is built from stay out of the wheel.
+[tool.setuptools.exclude-package-data]
+"ok.ui.qt" = ["qt.qrc"]
+"ok.ui.qt.i18n" = ["*.ts", "*.qm"]

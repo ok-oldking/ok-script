@@ -541,6 +541,8 @@ def create_app_launcher_options(pyappify_module, basic_config=None):
 
 
 def register_app_launcher_options(global_config, pyappify_module):
+    if os.environ.get('OK_DISABLE_PYAPPIFY') == '1':
+        return None
     basic_config = global_config.configs.get('Basic Options')
     launcher_options = create_app_launcher_options(pyappify_module, basic_config)
     if launcher_options is None:

@@ -11,6 +11,8 @@ _pyappify_stop_lock = threading.Lock()
 
 def request_pyappify_shutdown():
     """Terminate the launcher without ever blocking Qt's GUI thread."""
+    if is_pyappify_disabled():
+        return None
     def stop_launcher():
         if not _pyappify_stop_lock.acquire(blocking=False):
             return
@@ -39,7 +41,7 @@ from ok.ui.qt.shell.lazy_page import LazyPage
 from ok.ui.qt.shell.nav_icons import nav_icon
 from ok.ui.qt.shell.run_bar import RunBar
 from ok.ui.qt.util.Alert import alert_error
-from ok.ui.qt.util.pyappify_startup import display_version, get_startup_version_change
+from ok.ui.qt.util.pyappify_startup import display_version, get_startup_version_change, is_pyappify_disabled
 from ok.util.GlobalConfig import basic_options, KILL_LAUNCHER_AFTER_START, NOTIFICATION_OPTION_NAME
 from ok.util.clazz import init_class_by_name
 from ok.util.process import restart_as_admin
@@ -352,6 +354,12 @@ class MainWindow(KitWindow):
             executor=self.executor or getattr(og, 'executor', None),
         )
 
+    def _choose_update_source(self):
+        try:
+            self.about_tab.choose_update_source()
+        except Exception as error:
+            logger.error(f'choosing the update source failed: {error}', error)
+
     def _startup_update_check(self):
         if self.about_tab.update_card is None:
             return
@@ -560,14 +568,15 @@ class MainWindow(KitWindow):
         first_show = event.type() == QEvent.Show and not self.shown
         if first_show:
             self.shown = True
-            pyappify.hide_pyappify()
-            if update_pyappify := self.config.get("update_pyappify"):
-                pyappify.upgrade(
-                    update_pyappify.get('to_version'),
-                    update_pyappify.get('sha256'),
-                    [update_pyappify.get('zip_url')],
-                    exit_event=self.exit_event,
-                )
+            if not is_pyappify_disabled():
+                pyappify.hide_pyappify()
+                if update_pyappify := self.config.get("update_pyappify"):
+                    pyappify.upgrade(
+                        update_pyappify.get('to_version'),
+                        update_pyappify.get('sha256'),
+                        [update_pyappify.get('zip_url')],
+                        exit_event=self.exit_event,
+                    )
             logger.info("Window has fully displayed")
             from ok import og
             og.ok.start_runtime()
@@ -601,6 +610,9 @@ class MainWindow(KitWindow):
             self._start_background_checks()
 
     def _start_background_checks(self):
+        if is_pyappify_disabled():
+            return
+        self._choose_update_source()
         self._startup_update_check()
         create_app_shortcut(self.basic_global_config)
 

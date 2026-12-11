@@ -102,6 +102,10 @@
             <source>Azur Promilia</source>
             <translation>Azur Promilia</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>Fuente de actualizaciones</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -4377,6 +4381,160 @@ Crítica: sonar incluso en modo silencio</translation>
         <message>
             <source>Run finished in {duration:.2f}s.</source>
             <translation>Ejecución finalizada en {duration:.2f}s.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>Servidor de descarga</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>El CD-KEY ha caducado.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>El CD-KEY no es válido.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>El CD-KEY ha alcanzado el límite de descargas de hoy.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>El CD-KEY no es para esta aplicación.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>El CD-KEY está bloqueado.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>MirrorChyan no aceptó el CD-KEY (código {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>CD-KEY de MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>Comprar CD-KEY</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>Comprobando el CD-KEY…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>No se pudo conectar con MirrorChyan: {error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CD-KEY guardado, válido hasta el {date}.</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CD-KEY guardado.</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>Descargar actualizaciones desde</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Guardar</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>Hay un CD-KEY guardado; introduce otro para reemplazarlo</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>MirrorChyan necesita un CD-KEY para descargar actualizaciones; sin él, se descargan desde la siguiente fuente.</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>Hay un CD-KEY de MirrorChyan guardado.</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>Servidor de descarga</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>El CD-KEY ha caducado.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>El CD-KEY no es válido.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>El CD-KEY ha alcanzado el límite de descargas de hoy.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>El CD-KEY no es para esta aplicación.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>El CD-KEY está bloqueado.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>MirrorChyan no aceptó el CD-KEY (código {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>CD-KEY de MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>Comprar CD-KEY</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>Comprobando el CD-KEY…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>No se pudo conectar con MirrorChyan: {error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>Elige la fuente de actualizaciones</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>¿Desde dónde se descargan las actualizaciones? Puedes cambiarlo más tarde en la página Acerca de.</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>Confirmar</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>Descargas rápidas, necesita un CD-KEY.</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>Gratis, puede ser lenta o inaccesible en algunas regiones.</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>Introduce un CD-KEY o elige otra fuente.</translation>
         </message>
     </context>
 </TS>

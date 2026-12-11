@@ -102,6 +102,10 @@
             <source>Azur Promilia</source>
             <translation>藍色星原：旅謠</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>更新來源</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -4373,6 +4377,160 @@ Critical: sound even in silent mode</source>
         <message>
             <source>Run finished in {duration:.2f}s.</source>
             <translation>執行完成，耗時 {duration:.2f} 秒。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror醬</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>下載伺服器</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK 已過期。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK 無效。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK 已達到今日下載次數上限。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>該 CDK 不適用於此應用。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK 已被封鎖。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror醬未接受該 CDK（錯誤碼 {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror醬 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>購買 CDK</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>正在驗證 CDK…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>無法連線 Mirror醬：{error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CDK 已儲存，有效期至 {date}。</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CDK 已儲存。</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>更新下載來源</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>儲存</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>已儲存 CDK，輸入新的 CDK 可替換</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>Mirror醬需要 CDK 才能下載更新；沒有 CDK 時將從下一個下載來源下載。</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>已儲存 Mirror醬 CDK。</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror醬</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>下載伺服器</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK 已過期。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK 無效。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK 已達到今日下載次數上限。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>該 CDK 不適用於此應用。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK 已被封鎖。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror醬未接受該 CDK（錯誤碼 {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror醬 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>購買 CDK</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>正在驗證 CDK…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>無法連線 Mirror醬：{error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>選擇更新來源</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>從哪裡下載更新？之後可以在「關於」頁面中變更。</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>確定</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>下載速度快，需要 CDK。</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>免費，在部分地區可能較慢或無法存取。</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>請輸入 CDK，或選擇其他更新來源。</translation>
         </message>
     </context>
 </TS>
