@@ -1,5 +1,3 @@
-import sys
-import types
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -24,11 +22,6 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         launch_context = AsyncMock(return_value=context)
         if fail_first:
             launch_context.side_effect = [RuntimeError('Browser not installed'), context]
-        playwright = Mock()
-        playwright.chromium.launch_persistent_context = launch_context
-        api = types.ModuleType('playwright.async_api')
-        playwright.stop = AsyncMock()
-        api.async_playwright = Mock(return_value=Mock(start=AsyncMock(return_value=playwright)))
 
         capture = BrowserCaptureMethod.__new__(BrowserCaptureMethod)
         capture.config = config
@@ -41,8 +34,7 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         capture.hwnd = 0
         capture.update_window_geometry = Mock(return_value=True)
         self.capture, self.context, self.page = capture, context, page
-        with patch.dict(sys.modules, {'playwright': types.ModuleType('playwright'),
-                                      'playwright.async_api': api}), \
+        with patch('ok.device.browser_cdp.launch_persistent_context', new=launch_context), \
                 patch('ok.device.capture_methods.browser.asyncio.sleep', new=AsyncMock()), \
                 patch('ok.device.capture_methods.browser.find_hwnd',
                       return_value=('Cloud Game', hwnd, 'browser.exe', 0, 0, 1920, 1080)), \
@@ -57,7 +49,6 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         self.context.close.assert_awaited_once()
         self.assertIsNone(self.capture.page)
         self.assertIsNone(self.capture.browser)
-        self.assertIsNone(self.capture.playwright)
         self.assertFalse(self.capture.connected())
 
     async def test_navigation_timeout_defaults_to_60_seconds(self):
@@ -84,7 +75,7 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual('msedge', launch.call_args.kwargs['channel'])
         self.assertIn('--disable-background-timer-throttling', launch.call_args.kwargs['args'])
 
-    async def test_configured_channel_and_arguments_reach_playwright(self):
+    async def test_configured_channel_and_arguments_reach_the_browser(self):
         args = ['--webrtc-ip-handling-policy=default']
         launch = await self.launch({'channels': ['chrome'], 'args': args})
         launch.assert_awaited_once()

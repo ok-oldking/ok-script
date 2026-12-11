@@ -1,4 +1,4 @@
-"""Mute the cloud page through Playwright without changing system audio."""
+"""Mute the cloud page through the browser connection without changing system audio."""
 
 import asyncio
 

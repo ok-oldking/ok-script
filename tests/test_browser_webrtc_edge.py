@@ -1,5 +1,4 @@
 import asyncio
-import importlib.util
 import unittest
 
 from ok.device.capture_methods.browser_webrtc import (
@@ -10,6 +9,7 @@ from ok.device.capture_methods.browser_webrtc import (
     parse_message,
     place_in_viewport,
 )
+from tests.browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 # Mimics a cloud game SDK in canvas player mode: the remote WebRTC track is never attached to a
 # <video>; the page draws it on a canvas. Headless browsers may gather no ICE candidates (no usable
@@ -33,26 +33,17 @@ window.ready = (async () => {
 </script></body>'''
 
 
-@unittest.skipUnless(importlib.util.find_spec('playwright'), 'Optional Playwright browser dependency is not installed')
-class TestPeerConnectionTapInEdge(unittest.IsolatedAsyncioTestCase):
+@skip_without_edge
+class TestPeerConnectionTapInEdge(EdgeTestCase):
     async def asyncSetUp(self):
-        from playwright.async_api import async_playwright
-        self.playwright = await async_playwright().start()
-        self.addAsyncCleanup(self.playwright.stop)
-        try:
-            self.browser = await self.playwright.chromium.launch(channel='msedge', headless=True)
-        except Exception as error:
-            self.skipTest(f'Edge is not available: {error}')
-        self.addAsyncCleanup(self.browser.close)
-        self.context = await self.browser.new_context(viewport={'width': 640, 'height': 360})
+        await super().asyncSetUp()
         self.receiver = WebRtcFrameReceiver()
         self.addCleanup(self.receiver.close)
 
     async def open_player(self, registry):
         if registry:
             await self.context.add_init_script(script=f'({PEER_CONNECTION_REGISTRY_JS})()')
-        page = await self.context.new_page()
-        await page.set_content(CANVAS_PLAYER_PAGE)
+        page = await self.open(CANVAS_PLAYER_PAGE)
         self.assertTrue(await page.evaluate('window.ready'))
         return page
 
@@ -63,7 +54,7 @@ class TestPeerConnectionTapInEdge(unittest.IsolatedAsyncioTestCase):
                 status, frame, content, element = parse_message(message)
                 if status == STATUS_FRAME:
                     return frame, content, element
-            await page.wait_for_timeout(100)
+            await asyncio.sleep(0.1)
         self.fail('no frame from the tap')
 
     async def test_without_registry_there_is_no_video(self):

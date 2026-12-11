@@ -2,7 +2,7 @@
 
 A script injected into the page keeps the newest decoded VideoFrame of the largest live WebRTC
 video and copies it to Python over a loopback WebSocket when asked. Python places the frame where
-the video is drawn in the page, so frames use the same coordinates as Playwright input.
+the video is drawn in the page, so frames use the same coordinates as page input.
 
 Some pages (e.g. the cloud game SDK in its canvas player mode) draw the stream on a <canvas> and
 leave no <video> playing it. For those the tap reads the video track a peer connection receives,

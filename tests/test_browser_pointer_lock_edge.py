@@ -1,7 +1,8 @@
-import importlib.util
+import asyncio
 import unittest
 
 from ok.device.capture_methods.browser import FAKE_POINTER_LOCK_JS
+from tests.browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 # Mimics the cloud game SDK: caches requestPointerLock on the element, locks on mouse down and
 # sends Esc (records 'esc') when the lock is lost or refused.
@@ -23,40 +24,30 @@ REFUSE_LOCK = '''Element.prototype.requestPointerLock = function () {
 };'''
 
 
-@unittest.skipUnless(importlib.util.find_spec('playwright'), 'Optional Playwright browser dependency is not installed')
-class TestFakePointerLockInEdge(unittest.IsolatedAsyncioTestCase):
+@skip_without_edge
+class TestFakePointerLockInEdge(EdgeTestCase):
     async def asyncSetUp(self):
-        from playwright.async_api import async_playwright
-        self.playwright = await async_playwright().start()
-        self.addAsyncCleanup(self.playwright.stop)
-        try:
-            self.browser = await self.playwright.chromium.launch(channel='msedge', headless=True)
-        except Exception as error:
-            self.skipTest(f'Edge is not available: {error}')
-        self.addAsyncCleanup(self.browser.close)
-        self.context = await self.browser.new_context()
+        await super().asyncSetUp()
         await self.context.add_init_script(script=REFUSE_LOCK)
-        self.page = await self.context.new_page()
 
     async def middle_click_events(self):
-        await self.page.mouse.click(200, 150, button='middle')
-        await self.page.wait_for_timeout(100)
+        await self.click(200, 150, button='middle')
+        await asyncio.sleep(0.1)
         return await self.page.evaluate('window.events')
 
     async def test_background_window_refuses_lock_without_fake(self):
-        await self.page.set_content(SDK_PAGE)
+        await self.open(SDK_PAGE)
         self.assertEqual(['down1', 'esc', 'rejected'], sorted(await self.middle_click_events()))
 
     async def test_init_script_grants_lock_on_click(self):
         await self.context.add_init_script(script=f'({FAKE_POINTER_LOCK_JS})()')
-        self.page = await self.context.new_page()  # init scripts run when a document is created
-        await self.page.set_content(SDK_PAGE)
+        await self.open(SDK_PAGE)
         self.assertEqual(['down1', 'locked'], await self.middle_click_events())
         await self.page.evaluate('document.exitPointerLock()')
         self.assertIsNone(await self.page.evaluate('document.pointerLockElement'))
 
     async def test_patching_already_loaded_page_replaces_cached_function(self):
-        await self.page.set_content(SDK_PAGE)
+        await self.open(SDK_PAGE)
         self.assertTrue(await self.page.evaluate(FAKE_POINTER_LOCK_JS))
         self.assertTrue(await self.page.evaluate(FAKE_POINTER_LOCK_JS))  # idempotent
         self.assertEqual(['down1', 'locked'], await self.middle_click_events())

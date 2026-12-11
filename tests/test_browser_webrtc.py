@@ -216,7 +216,7 @@ class TestWebRtcCaptureMode(unittest.TestCase):
         self.assertIs(shot, capture._webrtc_or_screenshot_frame())
         capture._webrtc.disconnect.assert_called_once()
         capture._webrtc.request.assert_not_called()
-        self.assertEqual('Playwright screenshot', capture._frame_source)
+        self.assertEqual('page screenshot', capture._frame_source)
 
     def test_video_frame_is_used(self):
         img = np.full((72, 128, 3), 9, np.uint8)

@@ -18,7 +18,7 @@ class TestBrowserAudioMute(unittest.IsolatedAsyncioTestCase):
         self.controller = BrowserAudioMute(
             self.page, lambda: self.foreground, lambda: self.enabled, self.exit_event)
 
-    async def test_background_mutes_every_frame_through_playwright(self):
+    async def test_background_mutes_every_frame(self):
         await self.controller.update()
         for frame in self.frames:
             frame.evaluate.assert_awaited_once_with(SET_MEDIA_MUTED, True)
@@ -73,7 +73,6 @@ class TestBrowserAudioMute(unittest.IsolatedAsyncioTestCase):
         capture._audio_mute = controller
         capture.page = Mock(close=AsyncMock())
         capture.browser = None
-        capture.playwright = None
         await capture._close_async()
         controller.close.assert_awaited_once()
         capture.page.close.assert_awaited_once()
