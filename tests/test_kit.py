@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QAbstractAnimation, QEvent, QObject, QPoint, QPointF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QImage, QMouseEvent, QPalette
 from qt_helpers import key_click, mouse_click, wait
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QListView, QScrollArea, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QLabel, QListView, QScrollArea, QWidget
 
 from ok.ui.qt.kit import (Button, ComboBox, Dialog, FlowLayout, ICON_NAMES, Label, NumberBox, Pill, ProgressRing,
                           SettingGroup, SettingRow, StatusDot, Switch, TabStrip, Table, Theme, Toast, icon, load_icon,
@@ -673,6 +673,44 @@ class TestWidgets(KitTestCase):
         self.assertEqual("4", strip.item("daily").count_label.text())
         with self.assertRaises(ValueError):
             strip.add_tab("all", "Again")
+
+    def test_tab_strip_short_of_room_elides_labels_instead_of_clipping(self):
+        strip = TabStrip()
+        texts = {"all": "All", "manual": "On-demand", "daily": "Daily Activities", "echo": "Echo Management"}
+        for key, text in texts.items():
+            strip.add_tab(key, text, 10, "calendar")
+        host = QWidget()
+        layout = QHBoxLayout(host)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(strip)
+        layout.addStretch(1)
+        theme.install(host)
+        width = (strip.sizeHint().width() + strip.minimumSizeHint().width()) // 2
+        host.resize(width, 60)
+        host.show()
+        QApplication.processEvents()
+        self.addCleanup(self.dispose, host)
+        self.assertLess(strip.minimumSizeHint().width(), strip.sizeHint().width())
+        self.assertLessEqual(strip.width(), width)
+        elided = 0
+        for key, text in texts.items():
+            item = strip.item(key)
+            label = item.text_label
+            self.assertEqual(text, item.text())
+            if label.text() == text:
+                self.assertEqual("", item.toolTip())
+                continue
+            elided += 1
+            self.assertTrue(label.text().endswith("\u2026"), label.text())
+            self.assertEqual(text, item.toolTip())
+            shown = label.fontMetrics().horizontalAdvance(label.text())
+            self.assertLessEqual(shown, label.contentsRect().width() + 1, key)
+        self.assertGreater(elided, 0)
+        host.resize(strip.sizeHint().width() + 40, 60)
+        QApplication.processEvents()
+        for key, text in texts.items():
+            self.assertEqual(text, strip.item(key).text_label.text())
+            self.assertEqual("", strip.item(key).toolTip())
 
     def test_pill_and_dot_tones(self):
         pill = Pill("Running", "success")
