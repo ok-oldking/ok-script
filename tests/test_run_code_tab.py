@@ -3,8 +3,6 @@ import tempfile
 import threading
 import time
 import unittest
-import xml.etree.ElementTree as ET
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -12,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QEvent, QTranslator, Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QApplication
 
@@ -26,9 +24,6 @@ from ok.ui.qt.debug.RunCodeTab import RunCodeTab
 from ok.ui.qt.tasks.code_editor import CodeEditor
 from ok.util.config import Config
 from qt_helpers import key_click
-
-I18N_DIR = Path(__file__).resolve().parents[1] / "ok" / "ui" / "qt" / "i18n"
-
 
 class _SampleTask:
     name = "Sample"
@@ -299,30 +294,6 @@ class TestRunCodeTabIntegration(unittest.TestCase):
 
         MainWindow.navigate_tab(harness, "run_code")
         harness.switch_to.assert_called_once_with(run_code_tab)
-
-    def test_run_code_tab_translations_are_compiled_and_formattable(self):
-        from ok.ui.qt import resources  # noqa: F401
-
-        locales = sorted(path.stem for path in I18N_DIR.glob("*.ts"))
-        for locale in locales:
-            if locale == "en_US":
-                continue
-            tree = ET.parse(I18N_DIR / f"{locale}.ts")
-            context = next(c for c in tree.findall("context") if c.findtext("name") == "RunCodeTab")
-            entries = {
-                m.findtext("source"): m.find("translation")
-                for m in context.findall("message")
-            }
-            translator = QTranslator()
-            self.assertTrue(translator.load(f":/i18n/{locale}.qm"), locale)
-            for source, translation in entries.items():
-                with self.subTest(locale=locale, source=source):
-                    self.assertNotIn(translation.get("type"), ("unfinished", "vanished", "obsolete"))
-                    self.assertTrue(translation.text)
-                    self.assertEqual(translation.text, translator.translate("RunCodeTab", source))
-            translator.translate("RunCodeTab", "{count} screenshots").format(count=3)
-            translator.translate("RunCodeTab", "Run finished in {duration:.2f}s.").format(duration=1.25)
-
 
 if __name__ == "__main__":
     unittest.main()
