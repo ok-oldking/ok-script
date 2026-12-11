@@ -272,9 +272,10 @@ class StartController:
             error = self.check_device_error()
             if error is None:
                 return True
-            logger.error(f'waiting for game to start error {error}')
+            logger.warning(f'waiting for game to start: {error}')
             remaining_time = wait_until - time.time()
             if remaining_time <= 0:
+                logger.error(f'waiting for game to start timed out: {error}')
                 communicate.starting_emulator.emit(True, self.tr('Start game timeout!'), 0)
                 return False
             communicate.starting_emulator.emit(False, None, int(remaining_time))
@@ -557,14 +558,14 @@ class StartController:
             if og.device_manager.capture_method is None:
                 return self.tr("Selected capture method is not supported by the game or your system!")
             if not og.device_manager.device_connected():
-                logger.error(f'Emulator is not connected {og.device_manager.device}')
+                logger.warning(f'Emulator is not connected {og.device_manager.device}')
                 return self.tr("Emulator is not connected, start the emulator first!")
             if isinstance(og.device_manager.capture_method,
                           BrowserCaptureMethod) and not og.device_manager.capture_method.connected():
                 logger.info(f"start browser")
                 og.device_manager.capture_method.start_browser()
             if not og.device_manager.capture_method.connected():
-                logger.error(f'Game window is not connected {og.device_manager.capture_method}')
+                logger.warning(f'Game window is not connected {og.device_manager.capture_method}')
                 return error_msg
             if isinstance(og.device_manager.capture_method, BaseWindowsCaptureMethod):
 
