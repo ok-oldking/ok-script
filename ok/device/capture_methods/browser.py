@@ -77,7 +77,8 @@ class BrowserCaptureMethod(BaseCaptureMethod):
     Browser config keys (app config 'browser'):
         url: page to open.
         resolution: page viewport (width, height); default (1280, 720).
-        channels: browsers to try in order; default ['msedge', 'chrome', 'chromium'].
+        channels: installed browsers to try in order; default ['msedge', 'chrome']. Adding
+            'chromium' needs Playwright's own browser download (`playwright install chromium`).
         args: extra browser command-line arguments.
         navigation_timeout: seconds to wait for the page to load; default 60, 0 waits without limit.
         fake_pointer_lock: grant pointer lock requests without OS focus; default True.
@@ -180,7 +181,7 @@ class BrowserCaptureMethod(BaseCaptureMethod):
 
         user_data_dir = os.path.join('cache', 'playwright')
 
-        channels = self.config.get('channels', ['msedge', 'chrome', 'chromium'])
+        channels = self.config.get('channels', ['msedge', 'chrome'])
         for channel in channels:
             try:
                 logger.info(f'Attempting to launch persistent context with channel: {channel}')
