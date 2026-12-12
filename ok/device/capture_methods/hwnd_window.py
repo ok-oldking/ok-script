@@ -24,6 +24,11 @@ ENFORCE_MAX_INTERVAL = 60
 ENFORCE_STABLE_TIME = 30  # size held this long after a resize: back to the first interval
 KEEP_ON_TOP_INTERVAL = 0.5  # minimum interval between keep-on-top attempts in a child session
 
+# How long to stop calling the audio API after it reported no usable endpoint.
+AUDIO_UNAVAILABLE_RETRY_SECONDS = 60.0
+_audio_unavailable_until = 0.0
+_audio_unavailable_warned = False
+
 
 class HwndWindow:
     _last_keep_on_top = -KEEP_ON_TOP_INTERVAL
@@ -570,6 +575,12 @@ def get_mute_state(hwnd):
 
 
 def set_mute_state(hwnd, mute):
+    global _audio_unavailable_until, _audio_unavailable_warned
+
+    now = time.time()
+    if now < _audio_unavailable_until:
+        return
+
     try:
         from pycaw.api.audioclient import ISimpleAudioVolume
         from pycaw.utils import AudioUtilities
@@ -580,5 +591,13 @@ def set_mute_state(hwnd, mute):
                 volume = session._ctl.QueryInterface(ISimpleAudioVolume)
                 volume.SetMute(mute, None)
                 break
+        _audio_unavailable_until = 0.0
+        _audio_unavailable_warned = False
     except Exception as e:
-        logger.warning(f"No default audio endpoint, skip mute. Exception: {e}")
+        # handle_mute() polls this every 2 seconds, so without a guard a machine
+        # without an audio endpoint (e.g. an RDP child session) logs the same
+        # warning for the whole run and drowns out everything else.
+        if not _audio_unavailable_warned:
+            logger.warning(f"No default audio endpoint, skip mute. Exception: {e}")
+            _audio_unavailable_warned = True
+        _audio_unavailable_until = now + AUDIO_UNAVAILABLE_RETRY_SECONDS
