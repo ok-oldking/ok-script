@@ -4265,6 +4265,137 @@ Critical: sound even in silent mode</source>
         </message>
     </context>
     <context>
+        <name>RunCodeTab</name>
+        <message>
+            <source>Run Python Code</source>
+            <translation>Python 코드 실행</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>실행</translation>
+        </message>
+        <message>
+            <source>Task</source>
+            <translation>작업</translation>
+        </message>
+        <message>
+            <source>Select task to run with</source>
+            <translation>실행할 작업 선택</translation>
+        </message>
+        <message>
+            <source>No task</source>
+            <translation>작업 없음</translation>
+        </message>
+        <message>
+            <source>Select Screenshots</source>
+            <translation>스크린샷 선택</translation>
+        </message>
+        <message>
+            <source>Select screenshots for frame replay</source>
+            <translation>작업 화면 재생용 스크린샷 선택</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>지우기</translation>
+        </message>
+        <message>
+            <source>Clear selected screenshots and restore live capture</source>
+            <translation>선택한 스크린샷을 지우고 실시간 캡처로 복원</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>출력</translation>
+        </message>
+        <message>
+            <source>Not run yet</source>
+            <translation>아직 실행되지 않음</translation>
+        </message>
+        <message>
+            <source>Reset Session</source>
+            <translation>세션 초기화</translation>
+        </message>
+        <message>
+            <source>Clear variables created during runs</source>
+            <translation>실행 중 생성된 변수 지우기</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Copy output</source>
+            <translation>출력 복사</translation>
+        </message>
+        <message>
+            <source>Clear output</source>
+            <translation>출력 비우기</translation>
+        </message>
+        <message>
+            <source>Run results and logs will appear here.</source>
+            <translation>실행 결과와 로그가 여기에 표시됩니다.</translation>
+        </message>
+        <message>
+            <source>{count} screenshots</source>
+            <translation>스크린샷 {count}장</translation>
+        </message>
+        <message>
+            <source>Preparing screenshots</source>
+            <translation>스크린샷 준비 중</translation>
+        </message>
+        <message>
+            <source>Failed to load screenshots</source>
+            <translation>스크린샷을 불러오지 못했습니다</translation>
+        </message>
+        <message>
+            <source>Unable to start</source>
+            <translation>시작할 수 없습니다</translation>
+        </message>
+        <message>
+            <source>Selected task has changed. Please run again.</source>
+            <translation>선택한 작업이 변경되었습니다. 다시 실행해 주세요.</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>실행 중</translation>
+        </message>
+        <message>
+            <source>Session reset</source>
+            <translation>세션이 초기화되었습니다</translation>
+        </message>
+        <message>
+            <source>Session variables reset</source>
+            <translation>세션 변수가 초기화되었습니다</translation>
+        </message>
+        <message>
+            <source>Stopping</source>
+            <translation>중지 중</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>중지</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>실패</translation>
+        </message>
+        <message>
+            <source>Cancelled</source>
+            <translation>취소됨</translation>
+        </message>
+        <message>
+            <source>Run cancelled.</source>
+            <translation>실행이 취소되었습니다.</translation>
+        </message>
+        <message>
+            <source>Finished</source>
+            <translation>완료</translation>
+        </message>
+        <message>
+            <source>Run finished in {duration:.2f}s.</source>
+            <translation>실행 완료 ({duration:.2f}초 소요).</translation>
+        </message>
+    </context>
+    <context>
         <name>MirrorChyanCard</name>
         <message>
             <source>MirrorChyan</source>

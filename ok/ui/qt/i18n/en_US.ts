@@ -4266,6 +4266,137 @@ Critical: sound even in silent mode</translation>
         </message>
     </context>
     <context>
+        <name>RunCodeTab</name>
+        <message>
+            <source>Run Python Code</source>
+            <translation>Run Python Code</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>Run</translation>
+        </message>
+        <message>
+            <source>Task</source>
+            <translation>Task</translation>
+        </message>
+        <message>
+            <source>Select task to run with</source>
+            <translation>Select task to run with</translation>
+        </message>
+        <message>
+            <source>No task</source>
+            <translation>No task</translation>
+        </message>
+        <message>
+            <source>Select Screenshots</source>
+            <translation>Select Screenshots</translation>
+        </message>
+        <message>
+            <source>Select screenshots for frame replay</source>
+            <translation>Select screenshots for frame replay</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Clear</translation>
+        </message>
+        <message>
+            <source>Clear selected screenshots and restore live capture</source>
+            <translation>Clear selected screenshots and restore live capture</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>Output</translation>
+        </message>
+        <message>
+            <source>Not run yet</source>
+            <translation>Not run yet</translation>
+        </message>
+        <message>
+            <source>Reset Session</source>
+            <translation>Reset Session</translation>
+        </message>
+        <message>
+            <source>Clear variables created during runs</source>
+            <translation>Clear variables created during runs</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Copy</translation>
+        </message>
+        <message>
+            <source>Copy output</source>
+            <translation>Copy output</translation>
+        </message>
+        <message>
+            <source>Clear output</source>
+            <translation>Clear output</translation>
+        </message>
+        <message>
+            <source>Run results and logs will appear here.</source>
+            <translation>Run results and logs will appear here.</translation>
+        </message>
+        <message>
+            <source>{count} screenshots</source>
+            <translation>{count} screenshots</translation>
+        </message>
+        <message>
+            <source>Preparing screenshots</source>
+            <translation>Preparing screenshots</translation>
+        </message>
+        <message>
+            <source>Failed to load screenshots</source>
+            <translation>Failed to load screenshots</translation>
+        </message>
+        <message>
+            <source>Unable to start</source>
+            <translation>Unable to start</translation>
+        </message>
+        <message>
+            <source>Selected task has changed. Please run again.</source>
+            <translation>Selected task has changed. Please run again.</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>Running</translation>
+        </message>
+        <message>
+            <source>Session reset</source>
+            <translation>Session reset</translation>
+        </message>
+        <message>
+            <source>Session variables reset</source>
+            <translation>Session variables reset</translation>
+        </message>
+        <message>
+            <source>Stopping</source>
+            <translation>Stopping</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Stop</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>Failed</translation>
+        </message>
+        <message>
+            <source>Cancelled</source>
+            <translation>Cancelled</translation>
+        </message>
+        <message>
+            <source>Run cancelled.</source>
+            <translation>Run cancelled.</translation>
+        </message>
+        <message>
+            <source>Finished</source>
+            <translation>Finished</translation>
+        </message>
+        <message>
+            <source>Run finished in {duration:.2f}s.</source>
+            <translation>Run finished in {duration:.2f}s.</translation>
+        </message>
+    </context>
+    <context>
         <name>MirrorChyanCard</name>
         <message>
             <source>MirrorChyan</source>

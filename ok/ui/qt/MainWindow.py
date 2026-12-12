@@ -190,6 +190,14 @@ class MainWindow(KitWindow):
         self.diagnosis_page = DiagnosisPage(exit_event, debug=debug)
         self.add_page(self.diagnosis_page, "pulse", self.tr('Diagnosis'), SECTION_DEVELOP)
 
+        self.run_code_tab = None
+        if debug:
+            def run_code_tab():
+                from ok.ui.qt.debug.RunCodeTab import RunCodeTab
+                return RunCodeTab(executor=self.executor)
+            self.run_code_tab = LazyPage(run_code_tab)
+            self.add_page(self.run_code_tab, "code", self.tr('Run Code'), SECTION_DEVELOP)
+
         self._add_plugin_tab()
 
         # Initial load of imported tabs
@@ -743,6 +751,8 @@ class MainWindow(KitWindow):
             self.switch_to(self.log_page)
         elif index == "diagnosis":
             self.switch_to(self.diagnosis_page)
+        elif index == "run_code" and self.run_code_tab is not None:
+            self.switch_to(self.run_code_tab)
         elif index == "about" and self.about_tab is not None:
             self.switch_to(self.about_tab)
         elif index == "child_session" and self.child_session_tab is not None:
