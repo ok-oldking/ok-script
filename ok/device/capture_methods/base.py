@@ -8,6 +8,8 @@ CAPTURE_BUSY_WAIT = 5.0
 class BaseCaptureMethod:
     name = "None"
     description = ""
+    # Frames only come while the game window is in front (it reads the screen, not the window).
+    foreground_only = False
 
     def __init__(self):
         self._size = (0, 0)

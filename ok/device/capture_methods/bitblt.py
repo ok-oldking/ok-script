@@ -98,6 +98,7 @@ class BitBltCaptureMethod(BaseWindowsCaptureMethod):
 
 class ForegroundBitBltCaptureMethod(BaseWindowsCaptureMethod):
     name = "ForegroundBitBlt"
+    foreground_only = True
     short_description = "fastest, foreground only"
     description = (
             "\nCaptures the desktop pixels at the game window position. "

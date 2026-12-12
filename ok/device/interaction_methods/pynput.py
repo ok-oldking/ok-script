@@ -220,6 +220,11 @@ class PynputInteraction(BaseInteraction):
         controller.release(button)
 
     def should_capture(self):
+        # In a child session the game is raised right before input (clickable), not to take a
+        # frame: WGC and BitBlt_RenderFull capture it while another window covers it, so the user
+        # can work in the app's own window while tasks only watch the screen.
+        if self.keep_on_top and not getattr(self.capture, 'foreground_only', False):
+            return True
         return self.clickable()
 
     def on_run(self):

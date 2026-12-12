@@ -8,6 +8,7 @@ from ok.device.capture_methods.base import BaseWindowsCaptureMethod
 
 class DesktopDuplicationCaptureMethod(BaseWindowsCaptureMethod):
     name = "Direct3D Desktop Duplication"
+    foreground_only = True
     short_description = "slower, bound to display"
     description = (
             "\nDuplicates the desktop using Direct3D. "

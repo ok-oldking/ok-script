@@ -22,11 +22,9 @@ ENFORCE_SETTLE_TIME = 1  # a wrong frame size must last this long before resizin
 ENFORCE_MIN_INTERVAL = 2  # first interval between resizes, doubled after each one
 ENFORCE_MAX_INTERVAL = 60
 ENFORCE_STABLE_TIME = 30  # size held this long after a resize: back to the first interval
-KEEP_ON_TOP_INTERVAL = 0.5  # minimum interval between keep-on-top attempts in a child session
 
 
 class HwndWindow:
-    _last_keep_on_top = -KEEP_ON_TOP_INTERVAL
 
     def __init__(self, exit_event, title, exe_name=None, frame_width=0, frame_height=0, player_id=-1, hwnd_class=None,
                  global_config=None, device_manager=None, top_hwnd_class=None):
@@ -80,7 +78,6 @@ class HwndWindow:
         self._enforce_interval = ENFORCE_MIN_INTERVAL
         self._frame_size = None
         self._frame_size_time = 0
-        self._last_keep_on_top = -KEEP_ON_TOP_INTERVAL
         self.mute_option = global_config.get_config(basic_options)
         self.global_config = global_config
         self.mute_option.validator = self.validate_mute_config
@@ -149,23 +146,6 @@ class HwndWindow:
             pass
         win32gui.BringWindowToTop(hwnd)
         win32gui.SetForegroundWindow(hwnd)
-        return True
-
-    def _should_keep_on_top(self):
-        dm = self.device_manager
-        if dm is None or not getattr(dm, 'in_child_session', False):
-            return False
-        preferred = dm.get_preferred_device() if hasattr(dm, 'get_preferred_device') else None
-        if preferred is not None and preferred.get('device') != 'windows':
-            return False
-        executor = getattr(dm, 'executor', None)
-        if executor is None:
-            return False
-        if executor.paused and getattr(executor, 'current_job', None) is None:
-            return False
-        current_task = getattr(executor, 'current_task', None)
-        if current_task is not None and getattr(current_task, 'paused', False):
-            return False
         return True
 
     def bring_to_front(self):
@@ -414,12 +394,6 @@ class HwndWindow:
                 exists = win32gui.IsWindow(self.hwnd)
                 if exists:
                     visible = self.is_foreground()
-                    if not visible and self._should_keep_on_top():
-                        now = time.monotonic()
-                        if now - self._last_keep_on_top >= KEEP_ON_TOP_INTERVAL:
-                            self._last_keep_on_top = now
-                            self.bring_to_front()
-                            visible = self.is_foreground()
                     x, y, window_width, window_height, width, height, scaling = get_window_bounds(
                         self.hwnd)
                     client_width, client_height = width, height

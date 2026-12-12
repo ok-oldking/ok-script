@@ -587,15 +587,29 @@ class TestDeviceManagerChildSession(unittest.TestCase):
         hwnd.bring_to_front.side_effect = bring_front
 
         with patch('ok.device.interaction_methods.pynput.is_admin', return_value=True):
-            interaction = PynputInteraction(Mock(), hwnd)
+            interaction = PynputInteraction(Mock(foreground_only=False), hwnd)
 
         self.assertTrue(interaction.keep_on_top)
+        # Capturing does not raise the game: WGC and BitBlt_RenderFull work while it is covered,
+        # so the user can use the app's own window while tasks only watch the screen.
         self.assertTrue(interaction.should_capture())
+        hwnd.bring_to_front.assert_not_called()
+
+        # Input does: it raises the game right before it goes out.
+        self.assertTrue(interaction.clickable())
         hwnd.bring_to_front.assert_called_once()
 
         # Already foreground: no extra bring_to_front call.
         self.assertTrue(interaction.clickable())
         hwnd.bring_to_front.assert_called_once()
+
+        # A capture that reads the screen still needs the game in front to get a frame.
+        state['foreground'] = False
+        screen_capture = Mock(foreground_only=True)
+        with patch('ok.device.interaction_methods.pynput.is_admin', return_value=True):
+            screen_interaction = PynputInteraction(screen_capture, hwnd)
+        self.assertTrue(screen_interaction.should_capture())
+        self.assertEqual(2, hwnd.bring_to_front.call_count)
 
         # Outside a child session, clickable() does not steal focus.
         hwnd_host = Mock()
@@ -626,7 +640,7 @@ class TestDeviceManagerChildSession(unittest.TestCase):
 
         self.assertEqual(2, hwnd.bring_to_front.call_count)
 
-    def test_hwnd_window_keeps_game_on_top_in_child_session_while_active(self):
+    def test_hwnd_window_does_not_raise_game_while_watching_it_in_child_session(self):
         import time
         from ok.device.capture_methods.hwnd_window import HwndWindow
 
@@ -666,7 +680,6 @@ class TestDeviceManagerChildSession(unittest.TestCase):
             win.mute_option = {}
             win.global_config = Mock()
             win._hwnd_title = ''
-            win._last_keep_on_top = -1.0
             dm = Mock()
             dm.in_child_session = in_child
             dm.capture_method = None
@@ -694,20 +707,10 @@ class TestDeviceManagerChildSession(unittest.TestCase):
                 patch('ok.device.capture_methods.hwnd_window.communicate'):
             win.do_update_window_size()
 
-        win.bring_to_front.assert_called_once()
-        self.assertTrue(win.visible)
-
-        # When paused (and no job), do not steal focus from the UI.
-        paused_win = make_window(in_child=True, device_kind='windows', paused=True)
-        self.assertFalse(paused_win._should_keep_on_top())
-
-        # When paused but running an active job, keep on top.
-        job_win = make_window(in_child=True, device_kind='windows', paused=True, current_job=object())
-        self.assertTrue(job_win._should_keep_on_top())
-
-        # Outside a child session or for non-Windows devices, do not keep on top.
-        self.assertFalse(make_window(in_child=False, device_kind='windows', paused=False)._should_keep_on_top())
-        self.assertFalse(make_window(in_child=True, device_kind='adb', paused=False)._should_keep_on_top())
+        # Only input raises the game (see PynputInteraction.clickable); watching it does not,
+        # so the user can work in the app's own window while tasks wait.
+        win.bring_to_front.assert_not_called()
+        self.assertFalse(win.visible)
 
     def test_hwnd_window_activate_falls_back_when_set_foreground_fails(self):
         from ok.device.capture_methods.hwnd_window import HwndWindow
