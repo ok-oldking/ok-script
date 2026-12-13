@@ -1,4 +1,4 @@
-# Native Windows Graphics Capture
+# Native capture and vision
 
 Build the optional `ok-script-native` wheel separately from the Python framework.
 The extension uses C++20, C++/WinRT, D3D11 and a Shader Model 5 compute shader.
@@ -9,6 +9,7 @@ From the repository root in PowerShell, install it into the environment that run
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install ./native
 & $py -m pytest tests/test_wgc_backends.py tests/test_windows_graphics_capture.py tests/test_windows_graphics_hdr.py
+& $py -m pytest tests/test_native_vision.py tests/test_native_desktop.py tests/test_feature_batch.py tests/test_gpu_recognition.py
 ```
 
 Existing `WGC` and `WGC_HDR` configurations work unchanged. Set `OK_WGC_BACKEND`
@@ -38,6 +39,61 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
+## Additional accelerators in 0.2.0
+
+All entry points ship in the same extension. The framework detects each feature
+individually so older wheels still work. Set `OK_NATIVE_DISABLE=1` before
+startup to disable the additional CPU, DXGI and BitBlt accelerators. WGC
+continues to use its separate `OK_WGC_BACKEND` setting.
+
+- Color percentage uses inclusive BGR ranges. The native counter accepts
+  interleaved byte images, including BGRA views and padded rows. The x64 path
+  uses SSE2. Other layouts go through OpenCV.
+- Native filtering preserves row-major tie order and rejects overlapping
+  matches. `find_feature` with a list reuses preprocessing on identical search
+  regions within a call. A pool of up to four workers runs independent OpenCV
+  searches. Custom callbacks and screenshots retain sequential execution.
+- BitBlt reuses a top-down DIB section per capture context. RenderFull keeps
+  its existing PrintWindow implementation. Window BitBlt can yield a solid
+  image on GPU-rendered windows. Use WGC for those targets.
+- DXGI chooses the adapter for the requested monitor and downloads the
+  requested rectangle. It captures visible desktop pixels, including any
+  overlapping windows. A region spanning displays yields no frame. Rotated
+  outputs and unsupported devices use the existing d3dshot path.
+
+## Optional GPU recognition
+
+Native WGC can evaluate several tests on one fresh frame. Only eight bytes
+per query come back from the GPU. This leaves the task's cached frame
+unchanged. Inside a task, this call checks a color range and searches for
+a BGR template in the same area.
+
+```python
+from ok.feature.Box import Box
+
+area = Box(30, 40, 160, 96)
+orange = {'r': (180, 255), 'g': (70, 160), 'b': (0, 60)}
+result = self.recognize_gpu(colors=[(area, orange)], templates=[(area, template)])
+if result is not None:
+    fractions, matches = result
+    orange_fraction = fractions[0]
+    best_box = matches[0]
+```
+
+Both lists preserve input order. Templates use the lowest sum of squared
+BGR differences with row-major tie breaking. Every template yields one best
+box. Its confidence is `1 - RMSE / 255`, with 1 for an exact match. Choose
+thresholds for this metric independently of the correlation scores returned
+by `find_feature`.
+
+Use 1–128 queries. Each template must be a three-channel uint8 image at most
+128×128 and fit inside its search box. The batch budget is 134,217,728 pixel
+comparisons, counting each template pixel at each candidate location plus
+each color test pixel. Reduce the search area or split larger batches.
+Unsupported methods, child-window composition and custom browser crops raise
+`NotImplementedError`. A busy request lock raises `CaptureBusyException`.
+Timeout, exit or mismatched frame geometry can return `None`.
+
 ## Live benchmark
 
 Use an existing, non-minimized window. Keep its size, foreground state and
@@ -47,12 +103,16 @@ rendering settings stable. No input is sent and no screenshots are saved.
 $window = (Get-Process -Name Wow).MainWindowHandle
 & $py -m benchmarks.wgc $window --frames 240 --warmup 20
 & $py -m benchmarks.wgc $window --frames 240 --warmup 20 --hdr
+& $py -m benchmarks.vision $window --frames 240
 ```
 
 To run the optional live buffer-lifetime test, set `OK_WGC_TEST_HWND` to the
 numeric handle of an updating window at least 70 by 48 pixels in size, then
 run `tests/test_wgc_backends.py` with pytest. The test writes sentinels into
 local NumPy slices and verifies that subsequent captures leave them intact.
+The same setting enables the SDR and HDR live recognition tests. Set
+`OK_DESKTOP_TEST=1` to verify DXGI and both BitBlt paths against a temporary
+non-activating color window on the desktop.
 
 The default order is Python, native, native, Python. For the pre-refactor baseline,
 copy `benchmarks/wgc.py` to the same relative path in a checkout of the old code

@@ -570,6 +570,18 @@ class ExecutorOperation:
         self.draw_boxes(box.name, box)
         return percentage
 
+    def recognize_gpu(self, *, colors=(), templates=(), timeout=4.0):
+        """Analyze one fresh native WGC frame. Pass (Box, color) and (Box, BGR image) pairs.
+
+        Returns (color fractions, best-match boxes) or None. Confidence uses
+        normalized root mean square error. The cached task frame is unchanged.
+        """
+        recognize = getattr(self.executor.method, 'recognize_gpu', None)
+        if recognize is None:
+            raise NotImplementedError('GPU recognition requires native Windows Graphics Capture')
+        self.executor.check_enabled()
+        return recognize(colors=colors, templates=templates, timeout=timeout)
+
     def adb_shell(self, *args, **kwargs):
         """
         Executes ADB shell command.

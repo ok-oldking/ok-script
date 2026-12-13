@@ -46,3 +46,34 @@ path includes HDR-to-SDR conversion regardless of the display's HDR setting.
 
 See [build and benchmark instructions](../native/README.md) and the
 [benchmark script](wgc.py).
+
+## Vision and recognition in 0.2.0
+
+[The vision benchmark](vision.py) used a fresh 1920×1080 WoW frame for
+the CPU comparison. The table reports median wall time over 15 repetitions
+after warm-up. The reference uses OpenCV and NumPy with the native helpers
+disabled. The template reference calls the eight searches sequentially.
+
+| CPU operation | Reference (ms) | Optimized (ms) |
+| --- | ---: | ---: |
+| Full-frame color percentage | 1.546 | 0.232 |
+| Suppression of 8,625 candidate positions | 3.296 | 0.667 |
+| Eight 16×16 grayscale templates in one 640×360 area | 29.097 | 8.445 |
+
+The live test used native SDR WGC on 960 new frames with WoW in the
+background. Each frame included one full-client color check and four 16×16
+templates, each in a 96×96 search region. The CPU path used the SIMD color
+counter and OpenCV squared differences. The GPU path used the same color
+and template inputs on the packed D3D11 buffer. Each run warmed up for 12
+frames then measured 240 frames in CPU, GPU, GPU, CPU order.
+
+| Recognition path | FPS by run | Combined FPS | Process CPU ms/frame | GPU readback bytes/frame |
+| --- | --- | ---: | ---: | ---: |
+| CPU after frame download | 117.48, 95.17 | 105.15 | 3.65 | 6,220,800 |
+| GPU with result download | 121.85, 117.47 | 119.62 | 1.01 | 40 |
+
+This workload used 72% less process CPU time with GPU recognition. Readback
+counts exclude query uploads. The runs used different live game frames, so
+scene changes can affect FPS. Deterministic shader tests compare the results
+against exhaustive CPU calculations on identical input, including HDR,
+non-aligned crops and tied template scores.

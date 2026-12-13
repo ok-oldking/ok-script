@@ -1,3 +1,4 @@
+import math
 import os
 import threading
 import time
@@ -7,6 +8,7 @@ import numpy as np
 import win32gui
 
 from ok.capture.windows.python_wgc import PythonWGCSession, PythonHDRSession
+from ok.feature.Box import Box
 from ok.util.logger import Logger
 from ok.util.window import WINDOWS_BUILD_NUMBER, WGC_NO_BORDER_MIN_BUILD
 
@@ -252,7 +254,44 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         finally:
             self.get_frame_lock.release()
 
-    def _do_get_frame(self, frame_deadline=None):
+    def recognize_gpu(self, *, colors=(), templates=(), timeout=WGC_FRAME_WAIT_TIMEOUT):
+        """Read color fractions and best squared-difference boxes on one fresh WGC frame.
+
+        Each item is (Box, BGR range dict) or (Box, uint8 BGR template). Returns
+        (fractions, boxes) in request order, or None on timeout, exit or resize.
+        This explicit native path does not modify the task's cached frame.
+        """
+        def packed(bounds, index):
+            channels = [bounds[key][index] for key in 'bgr']
+            if not all(isinstance(v, (int, np.integer)) and 0 <= v <= 255 for v in channels):
+                raise ValueError('Color channels must be bytes')
+            return sum(int(v) << (8 * i) for i, v in enumerate(channels))
+
+        def region(box):
+            return box.x, box.y, box.width, box.height
+
+        color_jobs = [(*region(box), packed(bounds, 0), packed(bounds, 1)) for box, bounds in colors]
+        template_jobs = [(region(box), image) for box, image in templates]
+        timeout = max(0., float(timeout))
+        deadline = time.monotonic() + timeout
+        if not self.get_frame_lock.acquire(timeout=timeout):
+            raise CaptureBusyException('Windows Graphics Capture is busy')
+        try:
+            answers = self._do_get_frame(deadline, (color_jobs, template_jobs))
+        finally:
+            self.get_frame_lock.release()
+        if not answers:
+            return None
+        fractions = [answer[0] / (job[2] * job[3]) for answer, job in zip(answers, color_jobs)]
+        boxes = []
+        for (error, index), ((left, top, width, _), image) in zip(answers[len(color_jobs):], template_jobs):
+            h, w = image.shape[:2]
+            y, x = divmod(index, width - w + 1)
+            confidence = 1 - math.sqrt(error / (w * h * 3)) / 255
+            boxes.append(Box(left + x, top + y, w, h, confidence))
+        return fractions, boxes
+
+    def _do_get_frame(self, frame_deadline=None, recognition=None):
         if self.exit_event.is_set():
             return None
         with self.lock:
@@ -260,7 +299,14 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 return None
             session = self.session
             generation = self._frame_cancel_generation
-            session.request()
+            if recognition is None:
+                session.request()
+            else:
+                if (not hasattr(session, 'request_recognition')
+                        or type(self).crop_image is not WindowsGraphicsCaptureMethod.crop_image
+                        or len(getattr(self.hwnd_window, 'hwnds', None) or []) > 1):
+                    raise NotImplementedError('GPU recognition requires single-window native WGC 0.2 or later')
+                session.request_recognition(self.hwnd_window.width, self.hwnd_window.height, *recognition)
 
         if frame_deadline is None:
             frame_deadline = time.monotonic() + WGC_FRAME_WAIT_TIMEOUT
@@ -278,6 +324,8 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         finally:
             session.cancel()
 
+        if recognition is not None:
+            return frame
         frame = self.crop_image(frame)
         frame = composite_hwnds(frame, self.hwnd_window, self.contexts, bitblt.render_full)
         if frame is not None and frame.shape[0] > 0 and frame.shape[1] > 0:

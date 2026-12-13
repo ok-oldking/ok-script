@@ -23,6 +23,8 @@ using winrt::com_ptr;
 using Clock = std::chrono::steady_clock;
 using Size = winrt::Windows::Graphics::SizeInt32;
 
+#include "recognition.h"
+
 // Keep WinRT available even for Python callers without a COM apartment.
 struct Apartment {
     CO_MTA_USAGE_COOKIE cookie{};
@@ -35,8 +37,12 @@ using Pixels = std::shared_ptr<uint8_t[]>;
 struct Frame {
     Pixels data;
     int height, width;
+    Answers answers;
+    bool size_changed = false;
 
     py::object array() {
+        if (size_changed) return py::list();
+        if (!answers.empty()) return py::cast(answers);
         if (!data) return py::none();
         auto pixels = data.get();
         // A slice can outlive its frame, the session and even the D3D device.
@@ -57,6 +63,8 @@ struct Crop {
 };
 
 class Converter {
+    Recognition recognition;
+    uint64_t last_readback = 0;
     com_ptr<ID3D11Device> device;
     com_ptr<ID3D11DeviceContext> context;
     com_ptr<ID3D11ComputeShader> shader;
@@ -126,12 +134,13 @@ public:
         py::dict info;
         info["buffer_allocations"] = allocations;
         info["shader_views"] = views;
-        info["readback_bytes"] = size_t((width + 3) / 4) * 12 * height;
+        info["readback_bytes"] = last_readback;
         return info;
     }
 
     // Exercise the same shader, staging and row packing on deterministic input.
-    static py::object convert(py::array source, UINT x, UINT y, UINT w, UINT h) {
+    static py::object convert(py::array source, UINT x, UINT y, UINT w, UINT h,
+                              const std::vector<ColorTest>& colors, const std::vector<TemplateTest>& templates) {
         if (source.ndim() != 3 || source.shape(2) != 4 || !(source.flags() & py::array::c_style))
             throw py::value_error("Expected contiguous H x W x 4 input");
         if (source.shape(0) <= 0 || source.shape(1) <= 0 ||
@@ -157,7 +166,10 @@ public:
         D3D11_SUBRESOURCE_DATA pixels{source.data(), UINT(source.strides(0)), 0};
         com_ptr<ID3D11Texture2D> texture;
         check_hresult(converter.device->CreateTexture2D(&desc, &pixels, texture.put()));
-        return converter.read(texture.get()).array();
+        Queries queries{};
+        if (!colors.empty() || !templates.empty())
+            queries = Queries(w ? w : desc.Width, h ? h : desc.Height, colors, templates);
+        return converter.read(texture.get(), queries).array();
     }
 
     dx::Direct3D11::IDirect3DDevice initialize(bool hdr) {
@@ -173,13 +185,12 @@ public:
         check_hresult(result);
         check_hresult(device->CreateComputeShader(bytecode->GetBufferPointer(), bytecode->GetBufferSize(),
                                                 nullptr, shader.put()));
-        context->CSSetShader(shader.get(), nullptr, 0);
         com_ptr<::IInspectable> wrapped;
         check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(), wrapped.put()));
         return wrapped.as<dx::Direct3D11::IDirect3DDevice>();
     }
 
-    Frame read(ID3D11Texture2D* texture) {
+    Frame read(ID3D11Texture2D* texture, const Queries& queries) {
         D3D11_TEXTURE2D_DESC desc{};
         texture->GetDesc(&desc);
         // Geometry can change before the window tracker refreshes the session.
@@ -188,6 +199,11 @@ public:
         if (cropping) {
             desc.Width = crop.width;
             desc.Height = crop.height;
+        }
+        if (queries.count && (desc.Width != queries.width || desc.Height != queries.height)) {
+            Frame invalid{};
+            invalid.size_changed = true;
+            return invalid;
         }
         const bool copy = cropping || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE);
         if (width != desc.Width || height != desc.Height || bool(input_copy) != copy)
@@ -205,6 +221,7 @@ public:
             ++views;
         }
         auto uav = output.get();
+        context->CSSetShader(shader.get(), nullptr, 0);
         context->CSSetShaderResources(0, 1, &srv);
         context->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
         context->Dispatch((width + 63) / 64, (height + 15) / 16, 1);
@@ -212,10 +229,17 @@ public:
         uav = nullptr;
         context->CSSetShaderResources(0, 1, &srv);
         context->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+        if (queries.count) {
+            Frame summary{};
+            summary.answers = recognition.run(device.get(), context.get(), output.get(), queries);
+            last_readback = queries.count * 8;
+            return summary;
+        }
         context->CopyResource(staging.get(), packed.get());
 
         // Each returned array owns its pixels independently of the staging buffer.
         const size_t row = width * 3, pitch = ((width + 3) / 4) * 12;
+        last_readback = pitch * height;
         Frame frame{acquire_pixels(), int(height), int(width)};
         D3D11_MAPPED_SUBRESOURCE map{};
         check_hresult(context->Map(staging.get(), 0, D3D11_MAP_READ, 0, &map));
@@ -245,6 +269,7 @@ class Session : public std::enable_shared_from_this<Session> {
     Clock::time_point last = Clock::now();
     bool stopped = false, requested = false;
     Frame result{};
+    Queries queries{};
     std::string failure;
 
     void stop() {
@@ -277,7 +302,7 @@ class Session : public std::enable_shared_from_this<Session> {
             auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
             com_ptr<ID3D11Texture2D> texture;
             check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
-            result = converter.read(texture.get());
+            result = converter.read(texture.get(), queries);
             frame.Close();
             requested = false;
         } catch (...) {
@@ -351,6 +376,16 @@ public:
 
     void request() {
         std::lock_guard lock(mutex);
+        queries = {};
+        result = {};
+        requested = true;
+    }
+
+    void request_recognition(UINT w, UINT h, const std::vector<ColorTest>& colors,
+                             const std::vector<TemplateTest>& templates) {
+        Queries next(w, h, colors, templates);
+        std::lock_guard lock(mutex);
+        queries = std::move(next);
         result = {};
         requested = true;
     }
@@ -393,7 +428,8 @@ PYBIND11_MODULE(ok_script_native, m) {
     bind_vision(m);
     bind_desktop(m);
     m.def("_convert", &Converter::convert, py::arg("source"), py::arg("x") = 0, py::arg("y") = 0,
-          py::arg("width") = 0, py::arg("height") = 0);
+          py::arg("width") = 0, py::arg("height") = 0,
+          py::arg("colors") = py::list(), py::arg("templates") = py::list());
     py::register_local_exception_translator([](std::exception_ptr error) {
         try { std::rethrow_exception(error); }
         catch (const winrt::hresult_error& e) {
@@ -407,6 +443,7 @@ PYBIND11_MODULE(ok_script_native, m) {
         .def("set_crop", &Session::set_crop)
         .def("stats", &Session::stats)
         .def("request", &Session::request)
+        .def("request_recognition", &Session::request_recognition)
         .def("wait", &Session::wait)
         .def("cancel", &Session::cancel)
         .def("close", &Session::close)
