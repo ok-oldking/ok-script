@@ -4,6 +4,7 @@ requires = [
     "wheel",
     "requests>=2.32.3",
     "packaging>=24.0",
+    "pybind11>=3.0.1; sys_platform == 'win32'",
 ]
 build-backend = "setuptools.build_meta"
 

@@ -36,10 +36,18 @@ choice of capture method.
 
 ## Installed projects
 
-The optional `ok-script-native` wheel builds separately from the framework.
-To install it into an environment without a linked source tree, use that
-environment's interpreter and the path to the framework's `native` directory.
-The following commands use the framework environment for development tests.
+Starting with the 3.0.27b3 beta, the Windows x64 CPython 3.11 through 3.14
+wheels include the capture and vision extension. A normal install selects
+the matching wheel. No compiler or separate native download is needed.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "ok-script[default]==3.0.27b3"
+.\.venv\Scripts\python.exe -c "from ok import _native; print(_native.native.__file__)"
+```
+
+The portable wheel keeps the Python fallback. The standalone native build
+is still available for development. From the framework source directory,
+these commands install and test it in the framework environment.
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
@@ -48,27 +56,16 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m pytest tests/test_native_vision.py tests/test_native_desktop.py tests/test_feature_batch.py tests/test_gpu_recognition.py
 ```
 
-## Proposed Windows wheel rollout
+## GitHub Actions builds
 
-1. Add a Windows x64 build job for standard CPython 3.11, 3.12, 3.13
-   and 3.14. Build `native/` with MSVC and the Windows SDK. Keep the pure
-   Python framework build on Ubuntu. Use the version in `native/pyproject.toml`
-   and release the native package independently when its sources change.
-2. Use a clean checkout for release builds so stale files in `build/lib`
-   cannot enter the package. Install each wheel into a clean environment
-   outside the checkout. Check
-   the wheel tag and module path, import the entry points and test vision
-   parity and fallback behavior. Run the live D3D11 and WGC tests on a
-   Windows machine with an interactive desktop. Verify the framework's
-   wheel and source archive exclude local binaries.
-3. Publish the tested native wheels together and verify binary-only installs
-   for every supported interpreter. Verify that an existing native release
-   can be reused for a framework-only update.
-4. Once wheels are available, add the Windows x64 CPython dependency to both
-   `default` profiles in `pyproject.toml`. Limit it to tested Python versions
-   and architectures. Test a clean `ok-script[default]` install, an upgrade,
-   and a Python-only environment before publishing the framework. Runtime
-   fallback cannot recover from a missing required wheel during installation.
+Pushes to `refactor` validate the release workflow without publishing.
+Windows jobs set `OK_SCRIPT_BUILD_NATIVE=1` for `python -m build --wheel`.
+They compile the extension from source into `ok/_bin/` inside each platform
+wheel. Git and source archives exclude locally compiled binaries. Ubuntu
+builds the portable wheel and source archive. Each job installs its wheel
+and checks it outside the checkout's import path. The publish job requires
+all six files and uploads them to the existing `ok-script` project only for
+a version tag. Run live WGC tests on a Windows desktop with a GPU.
 
 ## Capture selection
 
