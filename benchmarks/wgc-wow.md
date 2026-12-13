@@ -208,3 +208,79 @@ main()
     Pop-Location
 }
 ```
+
+## Windows ML on WoW
+
+One 1920×1080 WGC frame, PP-OCRv6 small, Intel Core Ultra 9 386H,
+Intel AI Boost NPU and RTX 5090 Laptop GPU. Each backend ran in a
+separate process. Calls ran one at a time, rotating the starting backend
+each round. Medians in milliseconds exclude capture, process communication,
+model initialization and a warm-up for each case.
+
+| Backend | One line (24) | Six lines (18) | 320×48 region (18) | Full frame (6) | Full labels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OpenVINO NPU | 5.63 | 35.71 | 58.48 | 443.82 | 68 |
+| Windows ML OpenVINO NPU | 6.70 | 40.52 | 61.80 | 624.74 | 68 |
+| Windows ML DirectML GPU | 7.39 | 53.16 | 54.77 | 649.43 | 68 |
+| OpenVINO CPU | 11.76 | 52.61 | 36.42 | 825.89 | 63 |
+| Windows ML CPU | 14.43 | 58.06 | 40.58 | 938.82 | 63 |
+| ONNX Runtime CPU | 16.05 | 62.01 | 43.33 | 1012.04 | 63 |
+
+Line cases skip detection. The region at (740, 0) included three returned
+labels. Both accelerators used a 960×960 detector and a 960×48 recognizer
+with batch size one. CPU paths used dynamic shapes and batches of up to six.
+These are pipeline comparisons. Device type, model shape, runtime version
+and amount of detected text can all affect the numbers.
+
+On the same 69 crops from the ONNX Runtime CPU detector, both Windows ML
+accelerators agreed with direct OpenVINO NPU on 69 strings. All CPU paths
+agreed with each other and matched the NPU on 55 strings. Including detection,
+each Windows ML accelerator shared 67 of 68 returned strings with direct
+OpenVINO NPU, counting duplicate occurrences without requiring the same order
+or coordinates. The frame has no ground truth.
+
+The machine ran OpenVINO 2026.4.1, ONNX Runtime 1.24.4 and Windows ML
+1.25.2. Windows ML assigned all 242 detector and 286 recognizer nodes to
+the requested accelerator. The catalog could not prepare the Intel provider
+on this machine. The benchmark used the registered Windows workload package
+1.8.95.0 via its installed plugin path. Use an installed, trusted provider
+only. Omit `--plugin` when the catalog already reports the provider ready.
+
+### Reproduce with the sibling checkouts
+
+Use the OnnxOCR checkout with `onnx_session_factory`, its existing Python 3.12
+environment, and the ok-script capture wheel as above. Install the matching
+[Windows App SDK runtime](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/distributing-your-app).
+For this experiment the Windows ML packages live in an isolated directory
+because the two ONNX Runtime wheels share a module name. Install once into
+an empty directory. The existing environment supplies NumPy and the ordinary
+ONNX Runtime dependencies.
+
+```powershell
+Push-Location ..\OnnxOCR
+try {
+    $py = ".\.venv\Scripts\python.exe"
+    $sdk = ".\.venv\winml-sdk"
+    if (-not (Test-Path $sdk)) {
+        & $py -m pip install --target $sdk --only-binary=:all: --no-deps `
+            wasdk-Microsoft.Windows.AI.MachineLearning==2.3.0 `
+            wasdk-Microsoft.Windows.ApplicationModel.DynamicDependency.Bootstrap==2.3.0 `
+            onnxruntime-windowsml==1.25.2.202605110140 winrt-runtime==3.2.1 `
+            winrt-Windows.Foundation==3.2.1 winrt-Windows.Foundation.Collections==3.2.1 `
+            winrt-Windows.ApplicationModel==3.2.1 typing_extensions
+    }
+    $window = (Get-Process -Name Wow).MainWindowHandle
+    $package = Get-AppxPackage WindowsWorkload.EP.Intel.OpenVINO.Framework.1.8
+    $plugin = Join-Path $package.InstallLocation "ExecutionProvider\onnxruntime_providers_openvino_plugin.dll"
+    $previous = $env:PYTHONPATH
+    try {
+        $env:PYTHONPATH = (Resolve-Path ..\ok-script).Path
+        & $py -u -m benchmarks.ocr_windows_ml $window --winml $sdk --gpu 0 `
+            --capture-site ..\ok-script\.venv\Lib\site-packages --plugin $plugin --repeats 6
+    } finally {
+        $env:PYTHONPATH = $previous
+    }
+} finally {
+    Pop-Location
+}
+```
