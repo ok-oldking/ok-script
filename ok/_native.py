@@ -12,3 +12,5 @@ except ImportError:
 
 count_color = getattr(native, "count_color", None)
 filter_matches = getattr(native, "filter_matches", None)
+BitBltSession = getattr(native, "BitBltSession", None)
+DesktopDuplication = getattr(native, "DesktopDuplication", None)
