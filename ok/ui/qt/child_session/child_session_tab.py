@@ -34,6 +34,7 @@ AUDIO_CHECK_MS = 700
 RECONNECT_TIMEOUT_S = 90
 RECONNECT_POLL_MS = 2000
 START_SERVICE_AFTER_S = 15
+STATE_NOT_STARTED = 'Not started'
 
 
 def _tr(text: str) -> str:
@@ -133,7 +134,7 @@ class ChildSessionTab(QWidget):
         header = QHBoxLayout()
         header.setSpacing(10)
         header.addWidget(Label(_tr('Child Session'), 'display', self))
-        self.state_pill = Pill(_tr('Not started'), 'neutral', self)
+        self.state_pill = Pill(_tr(STATE_NOT_STARTED), 'neutral', self)
         header.addWidget(self.state_pill)
         header.addStretch(1)
         self.start_button = Button(_tr('Start'), 'play', 'primary', parent=self)
@@ -332,14 +333,11 @@ class ChildSessionTab(QWidget):
             self._agent_launch_error = None
             self.state_pill.setText(_tr('Running'))
             self.state_pill.set_tone('success')
-        elif self.view.is_connected and self._agent_launch_error:
-            self.state_pill.setText(_tr('Not started'))
-            self.state_pill.set_tone('neutral')
-        elif self.view.is_connected:
+        elif self.view.is_connected and not self._agent_launch_error:
             self.state_pill.setText(_tr('Starting'))
             self.state_pill.set_tone('accent')
         else:
-            self.state_pill.setText(_tr('Not started'))
+            self.state_pill.setText(_tr(STATE_NOT_STARTED))
             self.state_pill.set_tone('neutral')
 
         parts = []
@@ -447,21 +445,31 @@ class ChildSessionTab(QWidget):
             name='ChildSessionAgentLaunch',
         ).start()
 
+    def _agent_launch_is_current(self, generation: int) -> bool:
+        return not self._disposed and generation == self._launch_generation
+
+    def _wait_for_child_session_id(self, generation: int):
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            if not self._agent_launch_is_current(generation):
+                return None
+            session_id = win_api.child_session_id()
+            if session_id is not None:
+                return session_id
+            time.sleep(0.4)
+        return None
+
+    def _report_agent_launch_failure(self, generation: int, message: str):
+        if self._agent_launch_is_current(generation):
+            self.agent_launch_failed.emit(message)
+
     def _launch_agent_worker(self, generation: int, elevate: bool):
         try:
-            session_id = None
-            deadline = time.monotonic() + 20.0
-            while time.monotonic() < deadline:
-                if self._disposed or generation != self._launch_generation:
-                    return
-                session_id = win_api.child_session_id()
-                if session_id is not None:
-                    break
-                time.sleep(0.4)
+            session_id = self._wait_for_child_session_id(generation)
             if session_id is None:
-                logger.warning('timed out waiting for child session id before launching agent')
-                if not self._disposed and generation == self._launch_generation:
-                    self.agent_launch_failed.emit('timed out waiting for the child session')
+                if self._agent_launch_is_current(generation):
+                    logger.warning('timed out waiting for child session id before launching agent')
+                    self._report_agent_launch_failure(generation, 'timed out waiting for the child session')
                 return
             if self.device_manager.child_session_client().try_call('ping') is not None:
                 logger.info(f'child session {session_id} agent already running')
@@ -471,12 +479,10 @@ class ChildSessionTab(QWidget):
                 logger.info(f'child session agent launch: {msg}')
             else:
                 logger.warning(f'child session agent launch failed: {msg}')
-                if not self._disposed and generation == self._launch_generation:
-                    self.agent_launch_failed.emit(msg)
+                self._report_agent_launch_failure(generation, msg)
         except Exception as e:
             logger.error('child session agent launch worker failed', e)
-            if not self._disposed and generation == self._launch_generation:
-                self.agent_launch_failed.emit(str(e))
+            self._report_agent_launch_failure(generation, str(e))
         finally:
             self._launching_agent = False
 
