@@ -1304,7 +1304,7 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
         with patch('ok.child_session.host.settings', return_value={}), \
                 patch('ok.child_session.host.sync_agent_config'), \
                 patch('ok.child_session.host.install_autostart'), \
-                patch('ok.child_session.host.remove_autostart'), \
+                patch('ok.child_session.host.install_autostart'), \
                 patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.child_session_id', return_value=None), \
@@ -1405,7 +1405,7 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
                 patch('ok.child_session.host.settings', return_value={'auto_connect': True}), \
                 patch('ok.child_session.host.sync_agent_config'), \
                 patch('ok.child_session.host.install_autostart'), \
-                patch('ok.child_session.host.remove_autostart'), \
+                patch('ok.child_session.host.install_autostart'), \
                 patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.child_session_id', return_value=None), \
@@ -1477,7 +1477,7 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
         with rdp_stack, \
                 patch('ok.child_session.host.settings', return_value={}), \
                 patch('ok.child_session.host.sync_agent_config'), \
-                patch('ok.child_session.host.remove_autostart') as remove_auto, \
+                patch('ok.child_session.host.install_autostart', side_effect=OSError('startup folder unavailable')) as install_auto, \
                 patch('ok.child_session.host.StartupAppsLogonGuard') as guard_cls, \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.ensure_localhost_rdp_cert_trusted', return_value=True), \
@@ -1494,7 +1494,7 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
                 with patch.object(tab, '_ask_password') as ask:
                     tab.start_session()
                 ask.assert_not_called()
-                remove_auto.assert_called_once_with(tab.project)
+                install_auto.assert_called_once_with(tab.project)
                 guard_cls.assert_called_once()
                 rdp.Connect.assert_called_once()
                 self.assertTrue(tab._tried_passwordless)
@@ -1738,6 +1738,18 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             start.assert_called_once_with()
         self.assertFalse(tab.reconnect_timer.isActive())
 
+    def test_agent_launch_failure_is_reported_and_does_not_stay_starting(self):
+        from ok.ui.qt.child_session import child_session_tab
+        tab = self.make_tab()
+        tab.view.is_connected = True
+        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                patch('ok.child_session.launcher.launch_agent_in_session', return_value=(False, 'launch denied')):
+            tab._launch_agent_worker(tab._launch_generation, True)
+
+        self.assertEqual('launch denied', tab._agent_launch_error)
+        tab._apply_status({'enabled': True, 'session': 42, 'agent': None})
+        self.assertEqual(child_session_tab._tr('Not started'), tab.state_pill.text())
+
     def test_stopped_service_is_started_after_a_while(self):
         tab = self.make_tab()
         tab._begin_reconnect()
@@ -1792,7 +1804,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         tab.window = lambda: object()
         with patch('ok.child_session.credentials.load_for_connect', return_value=('PC\\user', '')), \
                 patch('ok.child_session.win_api.blank_password_remote_logon_blocked', return_value=False), \
-                patch('ok.child_session.host.remove_autostart'), \
+                patch('ok.child_session.host.install_autostart'), \
                 patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch.object(tab.view, 'connect_session') as connect:
             tab.start_session()

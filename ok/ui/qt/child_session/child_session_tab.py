@@ -111,6 +111,7 @@ class ChildSessionTab(QWidget):
         self._starting = False
         self._asking_password = False
         self._error_toast = None
+        self._agent_launch_error = None
         self._refreshing = False
         self._agent_ready = False
         self._auto_start_checked = False
@@ -328,8 +329,12 @@ class ChildSessionTab(QWidget):
             self.state_pill.setText(_tr('Starting'))
             self.state_pill.set_tone('accent')
         elif self.view.is_connected and info:
+            self._agent_launch_error = None
             self.state_pill.setText(_tr('Running'))
             self.state_pill.set_tone('success')
+        elif self.view.is_connected and self._agent_launch_error:
+            self.state_pill.setText(_tr('Not started'))
+            self.state_pill.set_tone('neutral')
         elif self.view.is_connected:
             self.state_pill.setText(_tr('Starting'))
             self.state_pill.set_tone('accent')
@@ -455,6 +460,8 @@ class ChildSessionTab(QWidget):
                 time.sleep(0.4)
             if session_id is None:
                 logger.warning('timed out waiting for child session id before launching agent')
+                if not self._disposed and generation == self._launch_generation:
+                    self.agent_launch_failed.emit('timed out waiting for the child session')
                 return
             if self.device_manager.child_session_client().try_call('ping') is not None:
                 logger.info(f'child session {session_id} agent already running')
@@ -468,12 +475,16 @@ class ChildSessionTab(QWidget):
                     self.agent_launch_failed.emit(msg)
         except Exception as e:
             logger.error('child session agent launch worker failed', e)
+            if not self._disposed and generation == self._launch_generation:
+                self.agent_launch_failed.emit(str(e))
         finally:
             self._launching_agent = False
 
     def _on_agent_launch_failed(self, message: str):
         if self._disposed:
             return
+        self._agent_launch_error = message
+        self.refresh()
         self._clear_error_toast()
         self._error_toast = show_toast(
             self,
@@ -497,9 +508,13 @@ class ChildSessionTab(QWidget):
             self.settings_group.setVisible(True)
             return
         self._clear_error_toast()
+        self._agent_launch_error = None
         host.sync_agent_config(self.windows_config)
-        # Clean up any legacy Startup-folder shortcut; the agent is now launched directly into the session.
-        host.remove_autostart(self.project)
+        # Keep a sign-in fallback for Windows configurations where direct token launch is denied.
+        try:
+            host.install_autostart(self.project)
+        except Exception as e:
+            logger.warning(f'could not install child-session agent autostart fallback: {e}')
         self._cancel_reconnect()
         self._stopping = False
         saved = credentials.load_for_connect()
