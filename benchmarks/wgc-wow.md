@@ -77,3 +77,32 @@ counts exclude query uploads. The runs used different live game frames, so
 scene changes can affect FPS. Deterministic shader tests compare the results
 against exhaustive CPU calculations on identical input, including HDR,
 non-aligned crops and tied template scores.
+
+## Fresh OCR region, native 0.3.0
+
+The WoW client ran in the background at 1920×1080. Each of four SDR runs
+used a new session, 12 warm-up frames and 200 measured frames. Both paths
+return the rectangle at (1300, 400) with a size of 320×48. The full path
+downloads the client and takes a NumPy slice. The region path crops on the
+GPU before packing. Times cover capture only.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+$window = (Get-Process -Name Wow).MainWindowHandle
+& $py -m benchmarks.wgc $window --backends native native-region native-region native --region 1300 400 320 48 --frames 200 --warmup 12
+```
+
+| Capture path | CPU ms/frame by run | Mean CPU ms/frame | Median wait ms by run | Readback bytes/frame |
+| --- | --- | ---: | --- | ---: |
+| Full client then slice | 1.953, 2.344 | 2.149 | 11.334, 6.345 | 6,220,800 |
+| Client region only | 1.172, 0.547 | 0.860 | 7.002, 6.296 | 46,080 |
+
+The region used 99.26% fewer readback bytes and about 60% less process CPU
+time. The wait includes the next WGC arrival, so it varies with the game.
+Both paths allocated three CPU buffers per session including warm-up.
+Alternating different region sizes inside one session can recreate buffers.
+
+In a separate live check, the two detected labels had identical text,
+coordinates and confidence when the same region pixels went through
+`ocr(fresh_region=True)` and the explicit full-frame path. The next capture
+returned the full 1920×1080 image. The test saved no game pixels.

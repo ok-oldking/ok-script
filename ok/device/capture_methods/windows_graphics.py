@@ -291,7 +291,38 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
             boxes.append(Box(left + x, top + y, w, h, confidence))
         return fractions, boxes
 
-    def _do_get_frame(self, frame_deadline=None, recognition=None):
+    @property
+    def region_size(self):
+        """Client dimensions without triggering a full capture to measure them."""
+        target = self.hwnd_window
+        if (target is None or type(self).crop_image is not WindowsGraphicsCaptureMethod.crop_image
+                or len(getattr(target, 'hwnds', None) or []) > 1):
+            return None
+        return target.width, target.height
+
+    def get_region(self, box, client_size, timeout=WGC_FRAME_WAIT_TIMEOUT):
+        """Read a fresh client region. NotImplemented requests full capture fallback.
+
+        None means the capture timed out or was cancelled. Never retry those as a
+        second capture or report the region dimensions as the window dimensions.
+        """
+        w, h = client_size
+        if not (0 <= box.x < box.x + box.width <= w and 0 <= box.y < box.y + box.height <= h):
+            return NotImplemented
+        deadline = time.monotonic() + timeout
+        if not self.get_frame_lock.acquire(timeout=timeout):
+            return None
+        try:
+            region = (w, h, box.x, box.y, box.width, box.height)
+            frame = self._do_get_frame(deadline, region=region)
+            # The native resize sentinel is an empty list.
+            if isinstance(frame, list) or self.region_size != client_size:
+                return NotImplemented if frame is not None else None
+            return frame
+        finally:
+            self.get_frame_lock.release()
+
+    def _do_get_frame(self, frame_deadline=None, recognition=None, region=None):
         if self.exit_event.is_set():
             return None
         with self.lock:
@@ -299,7 +330,11 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 return None
             session = self.session
             generation = self._frame_cancel_generation
-            if recognition is None:
+            if region is not None:
+                if not hasattr(session, 'request_region') or self.region_size != region[:2]:
+                    return NotImplemented
+                session.request_region(*region)
+            elif recognition is None:
                 session.request()
             else:
                 if (not hasattr(session, 'request_recognition')
@@ -324,7 +359,7 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         finally:
             session.cancel()
 
-        if recognition is not None:
+        if recognition is not None or region is not None:
             return frame
         frame = self.crop_image(frame)
         frame = composite_hwnds(frame, self.hwnd_window, self.contexts, bitblt.render_full)

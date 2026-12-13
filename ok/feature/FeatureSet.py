@@ -158,6 +158,9 @@ class FeatureSet:
 
     def check_size(self, frame) -> bool:
         height, width = frame.shape[:2]
+        return self._check_dimensions(width, height)
+
+    def _check_dimensions(self, width, height) -> bool:
         if self.width == width and self.height == height:
             return self.load_success
         with self.lock:
@@ -262,7 +265,11 @@ class FeatureSet:
     def get_box_by_name(self, mat, category_name):
         if mat is None:
             return None
-        self.check_size(mat)
+        return self.get_box_for_size(mat.shape[1], mat.shape[0], category_name)
+
+    def get_box_for_size(self, width, height, category_name):
+        """Resolve a named feature without requiring a full frame of pixels."""
+        self._check_dimensions(width, height)
         self.ensure_feature(category_name)
         return self.box_dict.get(category_name)
 

@@ -516,7 +516,7 @@ class ExecutorOperation:
             self.sleep(after_sleep)
 
     def wait_until(self, condition, time_out=0, pre_action=None, post_action=None, settle_time=-1,
-                   raise_if_not_found=False):
+                   raise_if_not_found=False, *, refresh_frame=True):
         """
         Waits until condition is true.
 
@@ -528,10 +528,11 @@ class ExecutorOperation:
         :param post_action: Post action. 后动作。
         :param settle_time: Settle time. 稳定时间。
         :param raise_if_not_found: Raise if not found. 未找到抛出异常。
+        :param refresh_frame: Set to False when the condition captures its own input.
         :return: Result. 结果。
         """
         return self.executor.wait_condition(condition, time_out, pre_action, post_action, settle_time=settle_time,
-                                            raise_if_not_found=raise_if_not_found)
+                                            raise_if_not_found=raise_if_not_found, refresh_frame=refresh_frame)
 
     def wait_click_box(self, condition, time_out=0, pre_action=None, post_action=None, raise_if_not_found=False):
         target = self.wait_until(condition, time_out, pre_action, post_action)
@@ -755,9 +756,55 @@ class OCR(FindFeature):
         self.ocr_default_threshold = 0.2
         self.ocr_target_height = 0
 
+    def _ocr_input(self, frame, fresh_region, box, x, y, to_x, to_y, width, height, name):
+        """Return pixels, client-relative box and full height for the same capture."""
+        fresh = fresh_region and frame is None
+
+        def resolve(w, h):
+            if box is None:
+                return relative_box(w, h, x, y, to_x, to_y, width, height, name)
+            if not isinstance(box, str):
+                return box
+            if not fresh:
+                return self.get_box_by_name(box)
+            if box in SCREEN_REGIONS:
+                ratio = self.executor.device_manager.supported_ratio
+                if ratio and abs(w / h - ratio) > 0.01:
+                    return self.box_of_screen(*SCREEN_REGIONS[box], name=box)
+                return relative_box(w, h, *SCREEN_REGIONS[box], name=box)
+            features = self.executor.feature_set
+            named = features.get_box_for_size(w, h, box) if features else None
+            if named is None:
+                raise ValueError(f"No box found for category {box}")
+            return named.copy()
+
+        if fresh:
+            self.executor.check_enabled()
+            method = self.executor.method
+            if method is None or not self.executor.can_capture():
+                return None
+            size = getattr(method, 'region_size', None)
+            if size and min(size) > 0:
+                region = resolve(*size)
+                if (region.width, region.height) != size:
+                    pixels = method.get_region(region, size)
+                    if pixels is None:
+                        return None
+                    if pixels is not NotImplemented:
+                        return pixels, region, size[1]
+            frame = method.get_frame()
+        elif frame is None:
+            frame = self.executor.frame
+        if frame is None:
+            return None
+        h, w = frame.shape[:2]
+        region = resolve(w, h)
+        pixels = frame[region.y:region.y + region.height, region.x:region.x + region.width]
+        return pixels, region, h
+
     def ocr(self, x=0, y=0, to_x=1, to_y=1, match=None, width=0, height=0, box=None, name=None,
             threshold=0, frame=None, target_height=0, use_grayscale=False, log=False,
-            screenshot=False, frame_processor=None, lib='default'):
+            screenshot=False, frame_processor=None, lib='default', fresh_region=False):
         """
         Performs OCR on a region of an image.
 
@@ -773,6 +820,9 @@ class OCR(FindFeature):
             name (str): A name for the region.
             threshold (double): The confidence threshold for OCR results.
             frame (np.ndarray): The image frame to perform OCR on.
+            fresh_region (bool): Capture a fresh region without replacing the cached task frame.
+                Native WGC 0.3+ reads only the region. Other backends capture a full frame.
+                An explicit frame always takes precedence.
             target_height (int): The target height for resizing the image before OCR.
             use_grayscale (bool): Whether to convert the image to grayscale before OCR.
             log (bool): Whether to log the OCR results.
@@ -781,24 +831,18 @@ class OCR(FindFeature):
             list: A list of Box objects representing the detected text regions, sorted by y-coordinate.
                  Returns an empty list if no frame is available, no text is detected, or no matches are found.
         """
-        image = frame if frame is not None else self.executor.frame
-        if image is None:
+        source = self._ocr_input(frame, fresh_region, box, x, y, to_x, to_y, width, height, name)
+        if source is None:
             return []
-        if box and isinstance(box, str):
-            box = self.get_box_by_name(box)
+        image, box, frame_height = source
         if self.executor.blocked_by_pause():
             self.executor.sleep(1)
         if threshold == 0:
             threshold = self.ocr_default_threshold
         start = time.time()
         match = self.fix_match_regex(match)
-        frame_height, frame_width = image.shape[0], image.shape[1]
-        if box is None:
-            box = relative_box(frame_width, frame_height, x, y, to_x, to_y, width, height, name)
-        if box is not None:
-            image = image[box.y:box.y + box.height, box.x:box.x + box.width]
-            if not box.name and match:
-                box.name = str(match)
+        if not box.name and match:
+            box.name = str(match)
         if use_grayscale:
             image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
@@ -982,18 +1026,18 @@ class OCR(FindFeature):
 
     def wait_click_ocr(self, x=0, y=0, to_x=1, to_y=1, width=0, height=0, box=None, name=None, match=None, threshold=0,
                        frame=None, target_height=0, time_out=0, raise_if_not_found=False, recheck_time=0, after_sleep=0,
-                       post_action=None, log=False, screenshot=False, settle_time=-1, lib="default"):
+                       post_action=None, log=False, screenshot=False, settle_time=-1, lib="default", fresh_region=False):
 
         result = self.wait_ocr(x, y, width=width, height=height, to_x=to_x, to_y=to_y, box=box, name=name, match=match,
                                threshold=threshold, frame=frame, target_height=target_height, time_out=time_out,
                                raise_if_not_found=raise_if_not_found, post_action=post_action, log=log,
                                screenshot=screenshot,
-                               settle_time=settle_time, lib=lib)
+                               settle_time=settle_time, lib=lib, fresh_region=fresh_region)
         if recheck_time > 0:
             self.sleep(1)
             result = self.ocr(x, y, width=width, height=height, to_x=to_x, to_y=to_y, box=box, name=name, match=match,
                               threshold=threshold, frame=frame, target_height=target_height, log=log,
-                              screenshot=screenshot, lib=lib)
+                              screenshot=screenshot, lib=lib, fresh_region=fresh_region)
         if result is not None:
             self.click_box(result, after_sleep=after_sleep)
             return result
@@ -1002,19 +1046,19 @@ class OCR(FindFeature):
 
     def wait_ocr(self, x=0, y=0, to_x=1, to_y=1, width=0, height=0, name=None, box=None, match=None, threshold=0,
                  frame=None, target_height=0, time_out=0, post_action=None, raise_if_not_found=False, log=False,
-                 screenshot=False, settle_time=-1, lib="default"):
+                 screenshot=False, settle_time=-1, lib="default", fresh_region=False):
         boxes = self.wait_until(
             lambda: self.ocr(x, y, to_x=to_x, to_y=to_y, width=width, height=height, box=box, name=name,
                              match=match, threshold=threshold, frame=frame, target_height=target_height, log=log,
-                             screenshot=screenshot,
+                             screenshot=screenshot, fresh_region=fresh_region,
                              lib=lib),
-            time_out=time_out, post_action=post_action,
+            time_out=time_out, post_action=post_action, refresh_frame=not fresh_region,
             raise_if_not_found=raise_if_not_found, settle_time=settle_time)
         if not boxes and raise_if_not_found:
             logger.error(f'wait_ocr failed, ocr again and log')
             boxes = self.ocr(x, y, to_x=to_x, to_y=to_y, width=width, height=height, box=box, name=name,
                              threshold=threshold, frame=frame, target_height=target_height, log=True, screenshot=True,
-                             lib=lib)
+                             lib=lib, fresh_region=fresh_region)
         return boxes
 
 

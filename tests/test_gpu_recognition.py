@@ -129,8 +129,13 @@ def test_live_gpu_then_full_frame(capture_type):
             assert 0 <= matches[0].x <= 24 and 0 <= matches[0].y <= 16
             assert method.session.stats()['readback_bytes'] == 16
             assert method.session.stats()['buffer_allocations'] == 0
+            region = method.get_region(Box(1, 2, 17, 13), (w, h))
+            assert region.shape == (13, 17, 3)
+            assert method.session.stats()['readback_bytes'] == 20 * 13 * 3
+            retained = region.copy()
             assert method.get_frame().shape == (h, w, 3)
-            assert method.session.stats()['buffer_allocations'] == 1
+            assert method.session.stats()['buffer_allocations'] == 2
+            np.testing.assert_array_equal(region, retained)
         finally:
             method.close()
     finally:

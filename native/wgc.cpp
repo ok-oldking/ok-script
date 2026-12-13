@@ -60,6 +60,12 @@ struct Crop {
     bool matches(const D3D11_TEXTURE2D_DESC& desc) const {
         return source_width == desc.Width && source_height == desc.Height;
     }
+
+    void validate() const {
+        if (!width || !height || width > source_width || height > source_height ||
+            x > source_width - width || y > source_height - height)
+            throw py::value_error("Invalid crop");
+    }
 };
 
 class Converter {
@@ -140,7 +146,8 @@ public:
 
     // Exercise the same shader, staging and row packing on deterministic input.
     static py::object convert(py::array source, UINT x, UINT y, UINT w, UINT h,
-                              const std::vector<ColorTest>& colors, const std::vector<TemplateTest>& templates) {
+                              const std::vector<ColorTest>& colors, const std::vector<TemplateTest>& templates,
+                              const std::vector<UINT>& region) {
         if (source.ndim() != 3 || source.shape(2) != 4 || !(source.flags() & py::array::c_style))
             throw py::value_error("Expected contiguous H x W x 4 input");
         if (source.shape(0) <= 0 || source.shape(1) <= 0 ||
@@ -156,9 +163,8 @@ public:
         desc.Width = UINT(source.shape(1));
         desc.Height = UINT(source.shape(0));
         if (x || y || w || h) {
-            if (!w || !h || w > desc.Width || h > desc.Height || x > desc.Width - w || y > desc.Height - h)
-                throw py::value_error("Invalid crop");
             converter.crop = {desc.Width, desc.Height, x, y, w, h};
+            converter.crop.validate();
         }
         desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
         desc.Format = hdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -169,7 +175,14 @@ public:
         Queries queries{};
         if (!colors.empty() || !templates.empty())
             queries = Queries(w ? w : desc.Width, h ? h : desc.Height, colors, templates);
-        return converter.read(texture.get(), queries).array();
+        Crop roi{};
+        if (!region.empty()) {
+            if (region.size() != 4 || queries.count)
+                throw py::value_error("Expected one client region without recognition queries");
+            roi = {w ? w : desc.Width, h ? h : desc.Height, region[0], region[1], region[2], region[3]};
+            roi.validate();
+        }
+        return converter.read(texture.get(), queries, roi).array();
     }
 
     dx::Direct3D11::IDirect3DDevice initialize(bool hdr) {
@@ -190,28 +203,38 @@ public:
         return wrapped.as<dx::Direct3D11::IDirect3DDevice>();
     }
 
-    Frame read(ID3D11Texture2D* texture, const Queries& queries) {
+    Frame read(ID3D11Texture2D* texture, const Queries& queries, const Crop& region) {
         D3D11_TEXTURE2D_DESC desc{};
         texture->GetDesc(&desc);
         // Geometry can change before the window tracker refreshes the session.
         // Ignore a stale crop and let the Python wrapper handle the full frame.
         const bool cropping = crop.matches(desc);
+        UINT x = 0, y = 0;
         if (cropping) {
+            x = crop.x;
+            y = crop.y;
             desc.Width = crop.width;
             desc.Height = crop.height;
         }
-        if (queries.count && (desc.Width != queries.width || desc.Height != queries.height)) {
+        if ((queries.count && (desc.Width != queries.width || desc.Height != queries.height)) ||
+            (region.width && (!region.matches(desc) || (crop.width && !cropping)))) {
             Frame invalid{};
             invalid.size_changed = true;
             return invalid;
         }
-        const bool copy = cropping || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE);
+        // Client-relative region is scoped to one request. Never change the session crop.
+        if (region.width) {
+            x += region.x;
+            y += region.y;
+            desc.Width = region.width;
+            desc.Height = region.height;
+        }
+        const bool copy = cropping || region.width || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE);
         if (width != desc.Width || height != desc.Height || bool(input_copy) != copy)
             resize(desc, copy);
         com_ptr<ID3D11ShaderResourceView> transient;
         auto srv = input_view.get();
         if (input_copy) {
-            const UINT x = cropping ? crop.x : 0, y = cropping ? crop.y : 0;
             D3D11_BOX box{x, y, 0, x + width, y + height, 1};
             context->CopySubresourceRegion(input_copy.get(), 0, 0, 0, 0, texture, 0, &box);
         } else {
@@ -270,6 +293,7 @@ class Session : public std::enable_shared_from_this<Session> {
     bool stopped = false, requested = false;
     Frame result{};
     Queries queries{};
+    Crop region{};
     std::string failure;
 
     void stop() {
@@ -302,7 +326,7 @@ class Session : public std::enable_shared_from_this<Session> {
             auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
             com_ptr<ID3D11Texture2D> texture;
             check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
-            result = converter.read(texture.get(), queries);
+            result = converter.read(texture.get(), queries, region);
             frame.Close();
             requested = false;
         } catch (...) {
@@ -363,10 +387,10 @@ public:
 
     void set_crop(UINT x, UINT y, UINT w, UINT h) {
         std::lock_guard lock(mutex);
-        if (size.Width <= 0 || size.Height <= 0 || !w || !h || w > UINT(size.Width) ||
-            h > UINT(size.Height) || x > UINT(size.Width) - w || y > UINT(size.Height) - h)
-            throw py::value_error("Invalid crop");
-        converter.crop = {UINT(size.Width), UINT(size.Height), x, y, w, h};
+        if (size.Width <= 0 || size.Height <= 0) throw py::value_error("Invalid crop");
+        Crop next{UINT(size.Width), UINT(size.Height), x, y, w, h};
+        next.validate();
+        converter.crop = next;
     }
 
     py::dict stats() {
@@ -374,20 +398,25 @@ public:
         return converter.stats();
     }
 
-    void request() {
+    void request() { submit({}, {}); }
+
+    void request_region(UINT client_w, UINT client_h, UINT x, UINT y, UINT w, UINT h) {
+        Crop next{client_w, client_h, x, y, w, h};
+        next.validate();
+        submit({}, next);
+    }
+
+    void submit(Queries next, Crop roi) {
         std::lock_guard lock(mutex);
-        queries = {};
+        queries = std::move(next);
+        region = roi;
         result = {};
         requested = true;
     }
 
     void request_recognition(UINT w, UINT h, const std::vector<ColorTest>& colors,
                              const std::vector<TemplateTest>& templates) {
-        Queries next(w, h, colors, templates);
-        std::lock_guard lock(mutex);
-        queries = std::move(next);
-        result = {};
-        requested = true;
+        submit(Queries(w, h, colors, templates), {});
     }
 
     void cancel() {
@@ -429,7 +458,7 @@ PYBIND11_MODULE(ok_script_native, m) {
     bind_desktop(m);
     m.def("_convert", &Converter::convert, py::arg("source"), py::arg("x") = 0, py::arg("y") = 0,
           py::arg("width") = 0, py::arg("height") = 0,
-          py::arg("colors") = py::list(), py::arg("templates") = py::list());
+          py::arg("colors") = py::list(), py::arg("templates") = py::list(), py::arg("region") = py::list());
     py::register_local_exception_translator([](std::exception_ptr error) {
         try { std::rethrow_exception(error); }
         catch (const winrt::hresult_error& e) {
@@ -443,6 +472,7 @@ PYBIND11_MODULE(ok_script_native, m) {
         .def("set_crop", &Session::set_crop)
         .def("stats", &Session::stats)
         .def("request", &Session::request)
+        .def("request_region", &Session::request_region)
         .def("request_recognition", &Session::request_recognition)
         .def("wait", &Session::wait)
         .def("cancel", &Session::cancel)

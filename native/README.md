@@ -39,6 +39,31 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
+## Region capture for OCR in 0.3.0
+
+Use `fresh_region=True` to request just the pixels needed for a new OCR
+reading. The flag is available on `ocr`, `wait_ocr` and `wait_click_ocr`.
+
+```python
+from ok.feature.Box import Box
+
+area = Box(1300, 400, 320, 48)
+labels = self.ocr(box=area, fresh_region=True)
+```
+
+Native single-window WGC and WGC_HDR crop the client texture before packing
+and readback. A 320×48 region transfers 46,080 bytes. Rows are padded to a
+multiple of four pixels on the GPU. Returned boxes use full client coordinates.
+The OCR model still receives a CPU image and runs its normal detection and
+recognition steps.
+
+By default, OCR shares the task frame with other checks. Use the default
+when several checks need the same instant. A fresh call waits for a new
+capture and leaves the cached frame alone. An explicit `frame=` takes
+precedence. The polling helpers skip their preliminary full capture when
+using fresh regions. Older wheels, custom crops, composed windows and other
+backends use a full capture and slice it. A timeout yields no result.
+
 ## Additional accelerators in 0.2.0
 
 All entry points ship in the same extension. The framework detects each feature
@@ -103,6 +128,7 @@ rendering settings stable. No input is sent and no screenshots are saved.
 $window = (Get-Process -Name Wow).MainWindowHandle
 & $py -m benchmarks.wgc $window --frames 240 --warmup 20
 & $py -m benchmarks.wgc $window --frames 240 --warmup 20 --hdr
+& $py -m benchmarks.wgc $window --backends native native-region native-region native --region 1300 400 320 48 --frames 200 --warmup 12
 & $py -m benchmarks.vision $window --frames 240
 ```
 

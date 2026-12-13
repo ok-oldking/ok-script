@@ -663,7 +663,7 @@ class TaskExecutor:
         logger.info(f'end {job}, cost: {time.time() - start:.2f}s')
 
     def wait_condition(self, condition, time_out=0, pre_action=None, post_action=None, settle_time=-1,
-                       raise_if_not_found=False):
+                       raise_if_not_found=False, *, refresh_frame=True):
         self.reset_scene()
         start = time.time()
         if time_out == 0:
@@ -672,7 +672,11 @@ class TaskExecutor:
         while not self.exit_event.is_set():
             if pre_action is not None:
                 pre_action()
-            self.next_frame()
+            if refresh_frame:
+                self.next_frame()
+            else:
+                # A region-aware condition captures its own fresh pixels.
+                self.reset_scene()
             result = condition()
             if result:
                 result_str = list_or_obj_to_str(result)
@@ -697,6 +701,8 @@ class TaskExecutor:
             if time.time() - start > time_out:
                 logger.info(f"wait_until timeout {condition} {time_out} seconds")
                 break
+            if not refresh_frame and not self.can_capture():
+                self._wait_for_activity(0.05)
         if raise_if_not_found:
             raise WaitFailedException()
         return None
