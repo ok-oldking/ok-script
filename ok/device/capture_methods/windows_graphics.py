@@ -7,6 +7,7 @@ from typing import Protocol
 import numpy as np
 import win32gui
 
+from ok import _native
 from ok.capture.windows.python_wgc import PythonWGCSession, PythonHDRSession
 from ok.feature.Box import Box
 from ok.util.logger import Logger
@@ -73,8 +74,7 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         no_border = WINDOWS_BUILD_NUMBER >= WGC_NO_BORDER_MIN_BUILD
         if self.backend != 'python':
             try:
-                from ok_script_native import WGCSession
-                native = WGCSession()
+                native = _native.load_native().WGCSession()
                 try:
                     native.start(hwnd, cursor, no_border, self.hdr)
                     self._configure_native_crop(native)

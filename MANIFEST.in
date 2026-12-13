@@ -1,4 +1,5 @@
 recursive-include ok *
+prune ok/_bin
 recursive-include .agents/skills *
 include docs/mcp.md
 include docs/agent-setup.md

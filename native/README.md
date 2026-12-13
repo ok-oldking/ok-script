@@ -1,9 +1,45 @@
 # Native capture and vision
 
-Build the optional `ok-script-native` wheel separately from the Python framework.
-The extension uses C++20, C++/WinRT, D3D11 and a Shader Model 5 compute shader.
-The tested build uses MSVC 2022 x64, Windows SDK 10.0.26100.0 and Python 3.12.
-From the repository root in PowerShell, install it into the environment that runs ok-script.
+## Linked projects
+
+Projects that link their `ok` folder to this checkout automatically share a
+local build. Editable installations use the same lookup. From the framework
+root, build once for each Windows CPython minor version and architecture
+you use. The tested environment has MSVC 2022 x64, Windows SDK 10.0.26100.0
+and Python 3.12.
+
+```powershell
+.\.venv\Scripts\python.exe native\build_local.py
+```
+
+The script builds a wheel, checks its extension in a separate process and
+places only the matching binary in `ok/_bin/`. Pass `--no-build-isolation`
+to use an existing environment with setuptools and pybind11. After a C++
+change, close processes using the binary, rebuild and restart the apps.
+Changing Python source alone requires no rebuild. A new checkout needs its
+own build because Git and framework distributions exclude `ok/_bin/`.
+
+From a linked project's root, check which module the framework selected.
+
+```powershell
+.\.venv\Scripts\python.exe -c "from ok import _native; print(getattr(_native.native, '__file__', 'Python fallback'))"
+```
+
+On first load the framework looks for the interpreter's exact tagged file,
+such as `ok/_bin/ok_script_native.cp312-win_amd64.pyd`, then tries the
+installed wheel. If both are unavailable the default backend uses Python.
+The process reuses an already imported `ok_script_native` module to avoid
+loading two copies. To check the active WGC session inside a running task,
+inspect `type(self.executor.method.session)`. Native WGC reports
+`ok_script_native.WGCSession`. This selection preserves the project's
+choice of capture method.
+
+## Installed projects
+
+The optional `ok-script-native` wheel builds separately from the framework.
+To install it into an environment without a linked source tree, use that
+environment's interpreter and the path to the framework's `native` directory.
+The following commands use the framework environment for development tests.
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
@@ -11,6 +47,30 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m pytest tests/test_wgc_backends.py tests/test_windows_graphics_capture.py tests/test_windows_graphics_hdr.py
 & $py -m pytest tests/test_native_vision.py tests/test_native_desktop.py tests/test_feature_batch.py tests/test_gpu_recognition.py
 ```
+
+## Proposed Windows wheel rollout
+
+1. Add a Windows x64 build job for standard CPython 3.11, 3.12, 3.13
+   and 3.14. Build `native/` with MSVC and the Windows SDK. Keep the pure
+   Python framework build on Ubuntu. Use the version in `native/pyproject.toml`
+   and release the native package independently when its sources change.
+2. Use a clean checkout for release builds so stale files in `build/lib`
+   cannot enter the package. Install each wheel into a clean environment
+   outside the checkout. Check
+   the wheel tag and module path, import the entry points and test vision
+   parity and fallback behavior. Run the live D3D11 and WGC tests on a
+   Windows machine with an interactive desktop. Verify the framework's
+   wheel and source archive exclude local binaries.
+3. Publish the tested native wheels together and verify binary-only installs
+   for every supported interpreter. Verify that an existing native release
+   can be reused for a framework-only update.
+4. Once wheels are available, add the Windows x64 CPython dependency to both
+   `default` profiles in `pyproject.toml`. Limit it to tested Python versions
+   and architectures. Test a clean `ok-script[default]` install, an upgrade,
+   and a Python-only environment before publishing the framework. Runtime
+   fallback cannot recover from a missing required wheel during installation.
+
+## Capture selection
 
 Existing `WGC` and `WGC_HDR` configurations work unchanged. Set `OK_WGC_BACKEND`
 before starting the process to select the WGC implementation.
