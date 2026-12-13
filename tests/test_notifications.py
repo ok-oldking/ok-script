@@ -10,7 +10,7 @@ import pytest
 import win32con
 
 from ok.notification.providers import (
-    DiscordProvider, PushPlusProvider, QQBotProvider, SmtpProvider,
+    DiscordProvider, NtfyProvider, PushPlusProvider, QQBotProvider, SmtpProvider,
     TelegramBotProvider, WeComWebhookProvider)
 from ok.notification.manager import NotificationManager
 from ok.notification.pipeline import NotificationPipeline
@@ -22,7 +22,8 @@ from ok.ui.qt.debug.Screenshot import remove_old_files
 from ok.task.task import BaseTask
 from ok.util.handler import ExitEvent
 from ok.util.GlobalConfig import (
-    DISCORD_NOTIFICATION_ENABLED, PUSHPLUS_NOTIFICATION_ENABLED, PUSHPLUS_TOKEN,
+    DISCORD_NOTIFICATION_ENABLED, NTFY_NOTIFICATION_ENABLED, NTFY_TOKEN, NTFY_TOPIC_URL,
+    PUSHPLUS_NOTIFICATION_ENABLED, PUSHPLUS_TOKEN,
     PUSHPLUS_TOPIC, QQ_NICKNAME, QQ_NOTIFICATION_ENABLED,
     SMTP_NOTIFICATION_ENABLED, SMTP_PORT, SMTP_USE_TLS,
     SYSTEM_NOTIFICATION_ENABLED, WECHAT_NOTIFICATION_ENABLED,
@@ -44,6 +45,10 @@ def test_notification_options_have_safe_provider_defaults():
     assert not option.default_config[PUSHPLUS_NOTIFICATION_ENABLED]
     assert option.default_config[PUSHPLUS_TOKEN] == ''
     assert option.default_config[PUSHPLUS_TOPIC] == ''
+    assert not option.default_config[NTFY_NOTIFICATION_ENABLED]
+    assert option.default_config[NTFY_TOPIC_URL] == ''
+    assert option.config_type[NTFY_NOTIFICATION_ENABLED]['sub_configs'][True] == [
+        NTFY_TOPIC_URL, NTFY_TOKEN]
     assert option.default_config[SMTP_PORT] == 587
     assert option.default_config[SMTP_USE_TLS]
     assert option.config_type[PUSHPLUS_NOTIFICATION_ENABLED]['sub_configs'][True] == [
@@ -181,6 +186,39 @@ def test_pushplus_provider_reports_api_error():
         assert not PushPlusProvider().send('token', '', 'Title', 'Message', [])
 
 
+def test_ntfy_provider_publishes_json_to_server_root():
+    response = Mock(status_code=200)
+    frame = np.zeros((2, 2, 3), dtype=np.uint8)
+    with patch('ok.notification.providers.requests.post', return_value=response) as post:
+        assert NtfyProvider().send('https://ntfy.example.com/sub/my-topic/', 'tk_abc',
+                                   '標題', 'Message', [frame])
+
+    assert post.call_args.args[0] == 'https://ntfy.example.com/sub/'
+    assert post.call_args.kwargs['json'] == {
+        'topic': 'my-topic', 'title': '標題', 'message': 'Message\n[1 image(s) attached]'}
+    assert post.call_args.kwargs['headers'] == {'Authorization': 'Bearer tk_abc'}
+
+
+def test_ntfy_provider_public_topic_and_explicit_auth_scheme():
+    response = Mock(status_code=200)
+    with patch('ok.notification.providers.requests.post', return_value=response) as post:
+        assert NtfyProvider().send('https://ntfy.sh/topic', '', '', 'Message', [])
+        assert post.call_args.args[0] == 'https://ntfy.sh/'
+        assert post.call_args.kwargs['json'] == {'topic': 'topic', 'message': 'Message'}
+        assert post.call_args.kwargs['headers'] == {}
+        assert NtfyProvider().send('https://ntfy.sh/topic', 'Basic dXNlcjpwYXNz', 'T', 'M', [])
+        assert post.call_args.kwargs['headers'] == {'Authorization': 'Basic dXNlcjpwYXNz'}
+
+
+def test_ntfy_provider_rejects_missing_topic_and_http_errors():
+    with patch('ok.notification.providers.requests.post') as post:
+        assert not NtfyProvider().send('https://ntfy.sh/', '', 'T', 'M', [])
+        assert not NtfyProvider().send('ntfy.sh/topic', '', 'T', 'M', [])
+        post.assert_not_called()
+    with patch('ok.notification.providers.requests.post', return_value=Mock(status_code=400)):
+        assert not NtfyProvider().send('https://ntfy.sh/topic', '', 'T', 'M', [])
+
+
 def test_smtp_provider_send_success():
     server = MagicMock()
     server.__enter__.return_value = server
@@ -315,6 +353,24 @@ def test_manager_sends_pushplus_when_enabled():
 
     provider.return_value.send.assert_called_once_with(
         'token', 'topic', 'Title', 'Message', None)
+
+
+def test_manager_sends_ntfy_when_enabled():
+    manager = object.__new__(NotificationManager)
+    manager.config = {
+        NTFY_NOTIFICATION_ENABLED: True,
+        NTFY_TOPIC_URL: 'https://ntfy.sh/topic',
+        NTFY_TOKEN: 'token',
+    }
+    manager.app_name = 'Test App'
+    manager.pipeline = SimpleNamespace(
+        stop_event=SimpleNamespace(is_set=lambda: False))
+
+    with patch('ok.notification.manager.NtfyProvider') as provider:
+        manager._send('Title', 'Message', None)
+
+    provider.return_value.send.assert_called_once_with(
+        'https://ntfy.sh/topic', 'token', 'Title', 'Message', None)
 
 
 def test_manager_uses_context_menu_images_for_qq():

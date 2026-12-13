@@ -4,6 +4,7 @@ import base64
 import smtplib
 import ssl
 from email.message import EmailMessage
+from urllib.parse import urlsplit, urlunsplit
 
 import cv2
 import requests
@@ -239,6 +240,40 @@ class PushPlusProvider:
             return True
         except Exception as e:
             logger.error('PushPlus notification failed', e)
+            return False
+
+
+class NtfyProvider:
+    """ntfy (ntfy.sh or self-hosted) publish provider for text notifications."""
+
+    def send(self, topic_url, token, title, message, images=None):
+        parts = urlsplit(str(topic_url or '').strip())
+        prefix, _, topic = parts.path.rstrip('/').rpartition('/')
+        if parts.scheme not in ('http', 'https') or not parts.netloc or not topic:
+            logger.warning('ntfy notification needs a topic URL such as https://ntfy.sh/your-topic')
+            return False
+        text = str(message or '')
+        if images:
+            suffix = f'[{len(images)} image(s) attached]'
+            text = f'{text}\n{suffix}' if text else suffix
+        # JSON publishing to the server root keeps non-ASCII titles out of HTTP headers.
+        payload = {'topic': topic, 'message': text or str(title or '')}
+        if title:
+            payload['title'] = str(title)
+        token = str(token or '').strip()
+        headers = {}
+        if token:
+            headers['Authorization'] = token if ' ' in token else f'Bearer {token}'
+        try:
+            response = requests.post(urlunsplit((parts.scheme, parts.netloc, f'{prefix}/', '', '')),
+                                     json=payload, headers=headers, timeout=30)
+            if not 200 <= response.status_code < 300:
+                logger.warning(f'ntfy notification failed (HTTP {response.status_code})')
+                return False
+            return True
+        except Exception as error:
+            # HTTP exception text can contain URLs or credentials.
+            logger.warning(f'ntfy notification failed ({type(error).__name__})')
             return False
 
 

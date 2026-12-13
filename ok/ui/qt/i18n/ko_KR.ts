@@ -1790,6 +1790,30 @@
             <translation>선택적 그룹 코드이며 비워 두면 본인에게만 전송합니다</translation>
         </message>
         <message>
+            <source>ntfy Notification</source>
+            <translation>ntfy 알림</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>ntfy 토픽 URL</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>ntfy 액세스 토큰</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>ntfy(ntfy.sh 또는 자체 호스팅 서버)로 알림을 전송합니다</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>전체 토픽 URL (예: https://ntfy.sh/your-topic)</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>선택적 액세스 토큰이며 공개 토픽은 비워 둡니다</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>알림을 받을 위치를 선택하세요. 알림은 항상 앱에 표시되며, 추가로 받을 공급자를 활성화할 수 있습니다.</translation>
         </message>

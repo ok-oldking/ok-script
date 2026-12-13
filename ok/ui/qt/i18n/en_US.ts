@@ -1791,6 +1791,30 @@
             <translation>Optional group code; leave empty to send only to yourself</translation>
         </message>
         <message>
+            <source>ntfy Notification</source>
+            <translation>ntfy Notification</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>ntfy Topic URL</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>ntfy Access Token</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>Send notifications through ntfy (ntfy.sh or a self-hosted server)</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>Full topic URL, e.g. https://ntfy.sh/your-topic</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>Optional access token; leave empty for public topics</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</translation>
         </message>
