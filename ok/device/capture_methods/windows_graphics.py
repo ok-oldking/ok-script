@@ -325,6 +325,9 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
 
         color_jobs = [(*region(box), packed(bounds, 0), packed(bounds, 1)) for box, bounds in colors]
         template_jobs = [(region(box), image) for box, image in templates]
+        if not color_jobs and not template_jobs:
+            # Zero queries would make the native session return full pixels.
+            return [], []
         timeout = max(0., float(timeout))
         deadline = time.monotonic() + timeout
         if not self.get_frame_lock.acquire(timeout=timeout):

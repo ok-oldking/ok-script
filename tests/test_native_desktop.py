@@ -44,8 +44,34 @@ def test_desktop_dxgi_bgr_and_fallback(monkeypatch):
         fake.create.assert_not_called()
         np.testing.assert_array_equal(method.do_get_frame(), pixels[:, :, :3])
         native.close.assert_called_once()
+        # During the backoff d3dshot serves frames without touching the native path.
+        np.testing.assert_array_equal(method.do_get_frame(), pixels[:, :, :3])
+        assert native.capture.call_count == 4
+        # After the backoff the native path is retried and d3dshot is released.
+        method.native_retry_at = 0.0
+        native.capture.side_effect = [pixels]
+        np.testing.assert_array_equal(method.do_get_frame(), pixels[:, :, :3])
+        assert native.capture.call_count == 5
+        engine.stop.assert_called_once()
         method.close()
         engine.stop.assert_called_once()
+
+
+def test_bitblt_retries_native_after_backoff():
+    ctx = blt.BitBltCtxDummy()
+    with patch.object(_native, "BitBltSession") as create, \
+            patch.object(blt.win32gui, 'GetWindowDC', side_effect=RuntimeError('pywin32 unavailable')):
+        session = create.return_value
+        session.capture.side_effect = RuntimeError('Cannot acquire source DC')
+        assert blt.capture_by_bitblt(ctx, 123, 15, 18, 3, 4, False) is None
+        session.close.assert_called_once()
+        # The fallback is used during the backoff.
+        assert blt.capture_by_bitblt(ctx, 123, 15, 18, 3, 4, False) is None
+        assert session.capture.call_count == 1
+        ctx._native_retry_at = 0.0
+        session.capture.side_effect = None
+        assert blt.capture_by_bitblt(ctx, 123, 15, 18, 3, 4, False) is session.capture.return_value
+        assert session.capture.call_count == 2
 
 
 @pytest.fixture

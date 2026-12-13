@@ -795,7 +795,10 @@ class OCR(FindFeature):
                         return None
                     if pixels is not NotImplemented:
                         return pixels, region, size[1]
-            frame = method.get_frame()
+            # Like next_frame(), wait briefly for a one-off capture on another
+            # thread instead of reporting no text while the request is busy.
+            from ok.task.TaskExecutor import NEXT_FRAME_BUSY_WAIT
+            frame = method.get_frame(busy_wait=NEXT_FRAME_BUSY_WAIT)
         elif frame is None:
             frame = self.executor.frame
         if frame is None:

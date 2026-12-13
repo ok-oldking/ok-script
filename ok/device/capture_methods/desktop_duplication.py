@@ -1,10 +1,12 @@
 import threading
+import time
 
 import cv2
 import win32api
 import win32con
 
 from ok import _native
+from ok.device.capture_methods.bitblt_utils import NATIVE_RETRY_DELAY
 from ok.util.logger import Logger
 from ok.util.window import find_display
 
@@ -29,6 +31,7 @@ class DesktopDuplicationCaptureMethod(BaseWindowsCaptureMethod):
         self.lock = threading.Lock()
         self.native = _native.DesktopDuplication() if _native.DesktopDuplication else None
         self.desktop_duplication = None
+        self.native_retry_at = 0.0
 
     def do_get_frame(self):
         with self.lock:
@@ -47,7 +50,11 @@ class DesktopDuplicationCaptureMethod(BaseWindowsCaptureMethod):
         top = self.hwnd_window.y
         right = left + self.hwnd_window.width
         bottom = top + self.hwnd_window.height
-        if self.native is not None:
+        if self.native is not None and time.monotonic() >= self.native_retry_at:
+            if self.desktop_duplication is not None:
+                # Release the fallback duplication before the native one reopens the output.
+                self.desktop_duplication.stop()
+                self.desktop_duplication = None
             try:
                 bgra = self.native.capture(int(hmonitor), left, top, right - left, bottom - top)
                 return None if bgra is None else cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
@@ -55,9 +62,11 @@ class DesktopDuplicationCaptureMethod(BaseWindowsCaptureMethod):
                 # A window can briefly straddle outputs while being moved.
                 return None
             except (RuntimeError, OSError) as exc:
-                logger.warning(f'Native desktop duplication failed, using d3dshot: {exc}')
+                # Errors such as a UAC secure desktop are often transient.
+                logger.warning(f'Native desktop duplication failed, using d3dshot for '
+                               f'{NATIVE_RETRY_DELAY:g}s: {exc}')
                 self.native.close()
-                self.native = None
+                self.native_retry_at = time.monotonic() + NATIVE_RETRY_DELAY
         if self.desktop_duplication is None:
             import d3dshot
             self.desktop_duplication = d3dshot.create(capture_output="numpy")

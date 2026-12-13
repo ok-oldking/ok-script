@@ -94,6 +94,9 @@ def test_recognition_coordinates_cancellation_and_unsupported_backend():
         assert (matches[0].x, matches[0].y) == (5, 6)
         assert matches[0].confidence == pytest.approx(254 / 255)
         session.cancel.assert_called_once()
+        # No queries never reaches the session, which would return full pixels.
+        assert capture.recognize_gpu() == ([], [])
+        session.request_recognition.assert_called_once()
         assert capture.recognize_gpu(**queries, timeout=0) is None
         assert session.cancel.call_count == 2
         window.hwnds = [1, 2]

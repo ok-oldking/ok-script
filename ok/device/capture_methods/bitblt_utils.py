@@ -1,4 +1,5 @@
 import ctypes
+import time
 
 import cv2
 import numpy as np
@@ -19,6 +20,10 @@ PBYTE = ctypes.POINTER(ctypes.c_ubyte)
 
 BGRA_CHANNEL_COUNT = 4
 
+# A failed native capture is often transient (a window being recreated), so
+# fall back to pywin32 for a while and then try the native path again.
+NATIVE_RETRY_DELAY = 10.0
+
 
 def try_delete_dc(dc):
     if dc is not None:
@@ -38,7 +43,7 @@ def _close_native(context):
 
 
 def _native_frame(context, hwnd, width, height, x, y):
-    if _native.BitBltSession is None or getattr(context, '_native_failed', False):
+    if _native.BitBltSession is None or time.monotonic() < getattr(context, '_native_retry_at', 0.0):
         return None
     try:
         session = getattr(context, '_native_bitblt', None)
@@ -46,9 +51,9 @@ def _native_frame(context, hwnd, width, height, x, y):
             session = context._native_bitblt = _native.BitBltSession()
         return session.capture(hwnd, x, y, width, height)
     except (RuntimeError, OSError, TypeError, ValueError) as exc:
-        logger.warning(f'Native BitBlt failed, using pywin32: {exc}')
+        logger.warning(f'Native BitBlt failed, using pywin32 for {NATIVE_RETRY_DELAY:g}s: {exc}')
         _close_native(context)
-        context._native_failed = True
+        context._native_retry_at = time.monotonic() + NATIVE_RETRY_DELAY
         return None
 
 

@@ -96,6 +96,8 @@ def test_fallback_uses_actual_dimensions_and_timeout_does_not_recapture(task):
     method.get_region.return_value = None
     assert op.ocr(box=Box(4, 5, 20, 20), fresh_region=True) == []
     method.get_frame.assert_called_once()
+    # Waits briefly for another capture's request instead of failing at once.
+    assert method.get_frame.call_args.kwargs['busy_wait'] > 0
     read.assert_called_once()
 
 

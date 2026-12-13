@@ -255,12 +255,15 @@ class TaskExecutor:
         elif lib == 'onnxocr':
             from onnxocr.onnx_paddleocr import ONNXPaddleOcr
             logger.info(f'init onnxocr {config_params}')
+            # Newer OnnxOCR options are forwarded only when configured, so
+            # older installed releases keep working with their defaults.
+            options = {key: config_params[key] for key in ('npu_short_lines', 'share_inputs')
+                       if key in config_params}
             ocr_lib = ONNXPaddleOcr(use_angle_cls=False,
                                     logger=logger,
                                     use_npu=config_params.get('use_npu', True),
                                     use_openvino=config_params.get('use_openvino', False),
-                                    npu_short_lines=config_params.get('npu_short_lines', False),
-                                    share_inputs=config_params.get('share_inputs', True))
+                                    **options)
         elif lib == 'rapidocr':
             from rapidocr import RapidOCR
             params = {"Global.use_cls": False, "Global.max_side_len": 100000, "Global.min_side_len": 0,
