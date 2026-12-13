@@ -140,3 +140,50 @@ def test_fresh_region_checks_task_state_and_handles_no_capture(task):
     method.get_region.assert_not_called()
     method.get_frame.assert_not_called()
     read.assert_not_called()
+
+
+def test_recognition_only_uses_original_region_after_resizing(task):
+    op, method, read = task
+    method.get_region.return_value = np.full((40, 100, 3), 128, np.uint8)
+    read.return_value = [[(' 24 ', .97)]]
+    area = Box(20, 60, 100, 40)
+    result = op.ocr(box=area, det=False, fresh_region=True, target_height=150,
+                    use_grayscale=True, match='24')
+    assert read.call_args.kwargs == {'det': False, 'cls': False}
+    assert read.call_args.args[0][0].shape == (20, 50, 3)
+    assert len(result) == 1
+    assert (result[0].name, result[0].confidence) == ('24', .97)
+    assert (result[0].x, result[0].y, result[0].width, result[0].height) == (20, 60, 100, 40)
+    method.get_frame.assert_not_called()
+
+
+def test_batch_uses_one_frame_and_preserves_missing_slots_and_order(task):
+    op, method, read = task
+    op.executor.feature_set = Mock()
+    op.executor.feature_set.get_box_for_size.return_value = Box(3, 4, 14, 10)
+    op.executor.text_fix = {'l0': '10'}
+    regions = [Box(25, 110, 48, 18), Box(40, 25, 60, 15), 'timer', Box(0, 0, 24, 12)]
+    read.return_value = [[('l0', .95), ('other', .95), ('10', .2), ('  ', .99)]]
+    image = np.ones((160, 230, 3), np.uint8)
+    results = op.ocr_batch(regions, match='10', threshold=.5, frame=image)
+    assert results[0].name == '10' and results[0].y == 110
+    assert results[1:] == [None, None, None]
+    read.assert_called_once()
+    crops = read.call_args.args[0]
+    assert [crop.shape[1] for crop in crops] == [48, 60, 14, 24]
+    assert all(np.shares_memory(crop, image) for crop in crops)
+    op.executor.feature_set.get_box_for_size.assert_called_once_with(230, 160, 'timer')
+    method.get_frame.assert_not_called()
+
+
+def test_batch_checks_regions_frames_and_backend(task):
+    op, method, read = task
+    assert op.ocr_batch([]) == []
+    with pytest.raises(ValueError, match='outside'):
+        op.ocr_batch([Box(-5, 0, 10, 10)])
+    op.executor.config['ocr']['default']['lib'] = 'rapidocr'
+    with pytest.raises(ValueError, match='OnnxOCR'):
+        op.ocr_batch([Box(10, 10, 15, 12)])
+    op.executor.frame = None
+    assert op.ocr_batch([Box(10, 10, 15, 12)]) == [None]
+    read.assert_not_called()

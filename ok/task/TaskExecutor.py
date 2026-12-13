@@ -259,7 +259,7 @@ class TaskExecutor:
                                     logger=logger,
                                     use_npu=config_params.get('use_npu', True),
                                     use_openvino=config_params.get('use_openvino', False),
-                                    native_preprocess=config_params.get('native_preprocess', True),
+                                    npu_short_lines=config_params.get('npu_short_lines', False),
                                     share_inputs=config_params.get('share_inputs', True))
         elif lib == 'rapidocr':
             from rapidocr import RapidOCR

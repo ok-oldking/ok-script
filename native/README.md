@@ -39,31 +39,28 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
-## Fused OCR preprocessing in 0.4.0
+## Reading fixed text regions with OnnxOCR
 
-Install this wheel and the updated OnnxOCR in the same environment. The
-extension adds `ocr_preprocess` to the existing module. The detector and
-recognizer use it automatically for supported uint8 BGR images, including
-views with padded rows. One pass performs bilinear resize, normalization,
-channel separation and right padding directly into the float32 model input.
-Older wheels and unsupported layouts use the OpenCV and NumPy implementation.
-
-Both options below default to true for the updated OnnxOCR. Set
-`native_preprocess` to false to compare the Python preprocessing path, or
-`share_inputs` to false to compare the original inference API. Create a new
-engine when changing the settings. `OK_NATIVE_DISABLE=1` disables the optional
-kernel independently of inference and capture.
+Version 0.5.0 keeps capture and vision in the native wheel. OnnxOCR handles
+preprocessing in Python using OpenCV and NumPy, independently of this wheel.
+For tightly cropped, horizontal, single-line labels, pass `det=False` to
+`ocr`, `wait_ocr` or `wait_click_ocr`. Returned boxes cover the supplied
+regions. Keep detection enabled when you need to locate text within a panel.
 
 ```python
-config["ocr"]["default"] = {
-    "lib": "onnxocr",
-    "params": {"native_preprocess": True, "share_inputs": True},
-}
+from ok.feature.Box import Box
+
+timer = Box(50, 60, 90, 24)
+counter = Box(200, 60, 120, 24)
+reading = self.ocr(box=timer, det=False, fresh_region=True)
+timer_text, counter_text = self.ocr_batch([timer, counter], threshold=0.8)
 ```
 
-The shared buffers are CPU tensors. WGC still downloads pixels and an
-accelerator can transfer them to its own memory. OpenVINO copies completed
-outputs so the queue can safely reuse requests.
+`ocr_batch` reads all regions from one cached or supplied frame. It returns
+one Box or None per input, in order. Each region must contain a single line.
+The OnnxOCR option `npu_short_lines` is off by default because different
+padding can change predictions. Enable it in the library's `params` only
+after checking your labels with OpenVINO on an Intel NPU.
 
 ## Region capture for OCR in 0.3.0
 

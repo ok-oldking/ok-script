@@ -107,7 +107,7 @@ coordinates and confidence when the same region pixels went through
 `ocr(fresh_region=True)` and the explicit full-frame path. The next capture
 returned the full 1920×1080 image. The test saved no game pixels.
 
-## Fused OCR and shared inputs, native 0.4.0
+## Historical comparison of fused OCR and shared inputs, native 0.4.0
 
 The baseline commits were `2db44ea` in ok-script and `a4000f9` in OnnxOCR.
 The timing harness took one 1920×1080 SDR frame from the running WoW window
@@ -144,9 +144,41 @@ CPU, OpenVINO CPU and Intel NPU each matched the old text, boxes and scores
 on their respective WoW frames. All three read 60/60 labeled synthetic
 lines correctly after Unicode normalization and removing whitespace.
 
-Run from ok-script in an environment containing both projects and the
-new native wheel. Omit `--npu` for CPU-only benchmarking. Pick a region
-inside the target window and a scene with at least six short text lines.
+## Python OCR and native capture 0.5.0
+
+The comparison used OnnxOCR `f41ba02` and the 0.4.0 extension as the old
+path. Both engines processed the same 1920×1080 WoW frame, switching order
+each iteration. The Python path uses OpenCV lookup tables and decodes
+compatible OpenVINO outputs while the inference queue still owns them.
+Timings exclude capture, model initialization and warm-up.
+
+| Workload | Runs per path | Previous median ms | Python median ms |
+| --- | ---: | ---: | ---: |
+| CPU, prepare detector input | 50 | 3.313 | 2.900 |
+| CPU, recognize six crops | 16 | 63.559 | 63.592 |
+| CPU, 320×48 region with detection | 14 | 25.152 | 26.077 |
+| CPU, full screen, 65 labels | 5 | 858.016 | 842.925 |
+| NPU, recognize six crops | 16 | 49.258 | 23.267 |
+| NPU, 320×48 region with detection | 14 | 36.613 | 28.265 |
+| NPU, full screen, 68 labels | 5 | 784.940 | 331.024 |
+
+Both default backends matched their previous results exactly, including
+coordinates and scores. Both recognized all 60 labeled synthetic lines.
+CPU differences were small relative to the variation between runs. The main
+NPU gain came from eliminating large recognition output copies and joins.
+The separate opt-in 320-pixel NPU model changed 13 of 70 crop readings
+compared with the standard model. These crops have no ground truth.
+
+On a second frame, six known lines took 90.74 ms sequentially and 56.43 ms
+batched on CPU. On NPU the same calls took 17.22 and 16.84 ms. Batching
+preserved all six strings on each backend. For the first line, skipping
+detection reduced CPU time from 20.72 to 16.33 ms and NPU time from 22.78
+to 2.72 ms. Each backend returned the same string with and without detection.
+
+The current benchmark compares sequential and batched recognition, direct
+reading and detection on one crop, and region and full OCR on one frame.
+Omit `--npu` for CPU-only benchmarking. Pick a region inside the target
+window and a scene with at least six short text lines.
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
@@ -155,7 +187,7 @@ $window = (Get-Process -Name Wow).MainWindowHandle
 ```
 
 For the sibling checkouts used here, the OnnxOCR environment contains the
-inference runtimes and both environments have the same 0.4.0 native wheel.
+inference runtimes and only the framework environment needs the capture wheel.
 The following runs with OnnxOCR's NumPy and OpenCV and adds the framework's
 Windows dependencies for this process only.
 
