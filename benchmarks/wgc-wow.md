@@ -106,3 +106,73 @@ In a separate live check, the two detected labels had identical text,
 coordinates and confidence when the same region pixels went through
 `ocr(fresh_region=True)` and the explicit full-frame path. The next capture
 returned the full 1920×1080 image. The test saved no game pixels.
+
+## Fused OCR and shared inputs, native 0.4.0
+
+The baseline commits were `2db44ea` in ok-script and `a4000f9` in OnnxOCR.
+The timing harness took one 1920×1080 SDR frame from the running WoW window
+and reused the same pixels for every path. It alternated run order, warmed
+each case, and compared tensors or OCR outputs before timing. The baseline
+used the previous OpenCV/NumPy pipeline and original inference API with both
+optimizations disabled. Separate engines kept each queue's sharing mode
+fixed. Initialization and capture time were excluded.
+
+| Backend and workload | Repeats per mode | Baseline median ms | Fused + shared median ms |
+| --- | ---: | ---: | ---: |
+| CPU, prepare detector input | 60 | 10.395 | 2.612 |
+| CPU, prepare six text lines | 200 | 0.465 | 0.157 |
+| CPU, recognize six text lines | 24 | 46.666 | 49.138 |
+| CPU, OCR on 320×48, two labels | 32 | 43.691 | 42.502 |
+| CPU, full OCR, 84 labels | 8 | 1,567.925 | 1,545.973 |
+| NPU, prepare detector input on CPU | 60 | 12.452 | 3.206 |
+| NPU, prepare six text lines on CPU | 200 | 0.951 | 0.423 |
+| NPU, recognize six text lines | 24 | 64.605 | 65.204 |
+| NPU, OCR on 320×48, two labels | 32 | 51.126 | 51.252 |
+| NPU, full OCR, 79 labels | 8 | 1,038.831 | 1,019.640 |
+
+For six-line recognition, enabling only the fused kernel measured 46.074 ms
+on CPU and 64.897 ms on NPU. Enabling only shared inputs measured 46.718
+and 65.317 ms. The largest gain was in detector preprocessing. Inference
+dominates total time and this run showed no consistent latency win for
+shared inputs alone. Timings vary with the game and background load.
+Compare within each backend because the two backends can detect different
+lines. Agreement with the prior implementation is a regression check,
+not a measure of recognition accuracy on unlabeled WoW images.
+
+In separate checks against the actual OnnxOCR baseline source, ONNX Runtime
+CPU, OpenVINO CPU and Intel NPU each matched the old text, boxes and scores
+on their respective WoW frames. All three read 60/60 labeled synthetic
+lines correctly after Unicode normalization and removing whitespace.
+
+Run from ok-script in an environment containing both projects and the
+new native wheel. Omit `--npu` for CPU-only benchmarking. Pick a region
+inside the target window and a scene with at least six short text lines.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+$window = (Get-Process -Name Wow).MainWindowHandle
+& $py -m benchmarks.ocr $window --region 1300 400 320 48 --repeats 8 --npu
+```
+
+For the sibling checkouts used here, the OnnxOCR environment contains the
+inference runtimes and both environments have the same 0.4.0 native wheel.
+The following runs with OnnxOCR's NumPy and OpenCV and adds the framework's
+Windows dependencies for this process only.
+
+```powershell
+Push-Location ..\OnnxOCR
+try {
+    $py = ".\.venv\Scripts\python.exe"
+    $window = (Get-Process -Name Wow).MainWindowHandle
+    @'
+import pathlib, site, sys
+root = pathlib.Path("../ok-script").resolve()
+sys.path.insert(0, str(root))
+site.addsitedir(str(root / ".venv/Lib/site-packages"))
+from benchmarks.ocr import main
+main()
+'@ | & $py -u - $window --region 1300 400 320 48 --repeats 8 --npu
+} finally {
+    Pop-Location
+}
+```

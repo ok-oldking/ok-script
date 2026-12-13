@@ -39,6 +39,32 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
+## Fused OCR preprocessing in 0.4.0
+
+Install this wheel and the updated OnnxOCR in the same environment. The
+extension adds `ocr_preprocess` to the existing module. The detector and
+recognizer use it automatically for supported uint8 BGR images, including
+views with padded rows. One pass performs bilinear resize, normalization,
+channel separation and right padding directly into the float32 model input.
+Older wheels and unsupported layouts use the OpenCV and NumPy implementation.
+
+Both options below default to true for the updated OnnxOCR. Set
+`native_preprocess` to false to compare the Python preprocessing path, or
+`share_inputs` to false to compare the original inference API. Create a new
+engine when changing the settings. `OK_NATIVE_DISABLE=1` disables the optional
+kernel independently of inference and capture.
+
+```python
+config["ocr"]["default"] = {
+    "lib": "onnxocr",
+    "params": {"native_preprocess": True, "share_inputs": True},
+}
+```
+
+The shared buffers are CPU tensors. WGC still downloads pixels and an
+accelerator can transfer them to its own memory. OpenVINO copies completed
+outputs so the queue can safely reuse requests.
+
 ## Region capture for OCR in 0.3.0
 
 Use `fresh_region=True` to request just the pixels needed for a new OCR
