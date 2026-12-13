@@ -110,7 +110,7 @@ include-package-data = true
 zip-safe = false
 
 [tool.setuptools.packages.find]
-exclude = ["tests*", "docs*"]
+exclude = ["tests*", "docs*", "native*", "benchmarks*"]
 
 [tool.setuptools.package-data]
 ok = ["assets/*.png"]
