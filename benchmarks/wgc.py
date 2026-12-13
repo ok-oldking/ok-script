@@ -13,6 +13,16 @@ from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMet
 from ok.device.capture_methods.windows_graphics_hdr import WindowsGraphicsCaptureHDRMethod
 
 
+def enable_physical_pixels():
+    # DPI_AWARENESS_CONTEXT is a pointer-sized pseudo-handle. Passing -4 as
+    # a default ctypes int can silently leave 64-bit callers DPI virtualized.
+    set_context = ctypes.WinDLL('user32', use_last_error=True).SetThreadDpiAwarenessContext
+    set_context.argtypes = [ctypes.c_void_p]
+    set_context.restype = ctypes.c_void_p
+    if not set_context(-4):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 def measure(hwnd, backend, hdr, count, warmup):
     if not win32gui.IsWindow(hwnd) or win32gui.IsIconic(hwnd):
         raise RuntimeError("Window missing or minimized")
@@ -50,7 +60,9 @@ def measure(hwnd, backend, hdr, count, warmup):
         cpu_ms = (time.process_time() - cpu) * 1000 / count
         if not np.array_equal(reference, first) or last.std() < 1 or win32gui.GetClientRect(hwnd) != rect:
             raise RuntimeError("Frame overwritten, blank, or target resized")
+        stats = getattr(capture.session, 'stats', None) if backend == 'native' else None
         print(json.dumps(dict(backend=backend, hdr=hdr, size=[width, height], frames=count,
+                              contiguous=bool(last.flags.c_contiguous), native_stats=stats() if stats else None,
                               foreground=foreground, fps=round(count / elapsed, 2),
                               p50_ms=round(float(np.median(samples)), 3),
                               p95_ms=round(float(np.percentile(samples, 95)), 3),
@@ -74,6 +86,6 @@ if __name__ == '__main__':
         parser.error("frames and warmup must be positive")
     if 'baseline' in args.backends and hasattr(WindowsGraphicsCaptureMethod, '_open_session'):
         parser.error("Run baseline in a checkout of the original implementation")
-    ctypes.windll.user32.SetThreadDpiAwarenessContext(-4)
+    enable_physical_pixels()
     for name in args.backends:
         measure(args.hwnd, name, args.hdr, args.frames, args.warmup)

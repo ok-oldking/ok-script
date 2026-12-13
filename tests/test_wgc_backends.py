@@ -1,4 +1,5 @@
 """Backend selection and optional Windows GPU parity checks."""
+import os
 import sys
 import threading
 from types import SimpleNamespace
@@ -44,8 +45,8 @@ def test_auto_falls_back_on_start_error_but_native_does_not(monkeypatch):
 
 def test_native_crop_reopen_and_close(monkeypatch):
     native = Mock()
-    first = Mock(closed=False, stale=False)
-    second = Mock(closed=False, stale=False)
+    first = Mock(closed=False, stale=False, frame_size=(33, 25))
+    second = Mock(closed=False, stale=False, frame_size=None)
     native.WGCSession.side_effect = [first, second]
     monkeypatch.setitem(sys.modules, 'ok_script_native', native)
     monkeypatch.setenv('OK_WGC_BACKEND', 'native')
@@ -53,17 +54,35 @@ def test_native_crop_reopen_and_close(monkeypatch):
     with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123):
         method = WindowsGraphicsCaptureMethod(target)
         source = np.arange(25 * 33 * 3, dtype=np.uint8).reshape(25, 33, 3)
-        first.wait.return_value = source
+        first.set_crop.assert_called_once_with(2, 4, 29, 19)
+        first.wait.return_value = source[4:23, 2:31].copy()
         np.testing.assert_array_equal(method.get_frame(), source[4:23, 2:31])
         first.request.assert_called_once()
         target.capture_target_signature = (123, 2)
         assert method.start_or_stop()
         first.close.assert_called_once()
         assert method.session is second
+        second.set_crop.assert_not_called()
+        second.wait.return_value = source
+        np.testing.assert_array_equal(method.get_frame(), source[4:23, 2:31])
         method.close()
         method.close()
         second.close.assert_called_once()
         assert not method.connected()
+
+
+def test_custom_crop_and_odd_border_keep_full_frame():
+    from ok.device.capture_methods.browser import BrowserWGC
+    session = Mock(frame_size=(33, 25))
+    browser = object.__new__(BrowserWGC)
+    browser._hwnd_window = window()
+    browser._configure_native_crop(session)
+    session.set_crop.assert_not_called()
+    method = object.__new__(WindowsGraphicsCaptureMethod)
+    method._hwnd_window = window()
+    session.frame_size = (32, 25)
+    method._configure_native_crop(session)
+    session.set_crop.assert_not_called()
 
 
 def test_native_cancel_interrupts_wait():
@@ -101,3 +120,62 @@ def test_shader_matches_python_on_padded_and_aligned_rows(width, hdr):
     assert actual.flags.c_contiguous and actual.flags.writeable
     assert actual.dtype == np.uint8
     np.testing.assert_allclose(actual, expected, atol=1 if hdr else 0, rtol=0)
+
+
+@pytest.mark.parametrize('hdr', [False, True])
+@pytest.mark.parametrize('crop', [(3, 7, 27, 19), (1, 1, 32, 16), (36, 30, 1, 1)])
+def test_gpu_crop_matches_full_frame_slice(hdr, crop):
+    native = pytest.importorskip('ok_script_native')
+    rng = np.random.default_rng(19)
+    source = rng.integers(0, 256, (31, 37, 4), dtype=np.uint8)
+    if hdr:
+        source = source.astype(np.float16) / 64
+    x, y, w, h = crop
+    expected = native._convert(source)[y:y + h, x:x + w]
+    actual = native._convert(source, *crop)
+    assert actual.flags.c_contiguous
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_invalid_gpu_crop_is_rejected():
+    native = pytest.importorskip('ok_script_native')
+    source = np.zeros((10, 20, 4), dtype=np.uint8)
+    with pytest.raises(ValueError, match="Invalid crop"):
+        native._convert(source, 5, 0, 16, 10)
+
+
+@pytest.mark.skipif(not os.getenv("OK_WGC_TEST_HWND"), reason="Requires a live, updating window")
+def test_live_native_pool_respects_retained_slices():
+    native = pytest.importorskip('ok_script_native')
+    session = native.WGCSession()
+
+    def capture():
+        session.request()
+        frame = session.wait(2)
+        assert frame is not None
+        assert frame.shape == (45, 63, 3)
+        assert frame.flags.c_contiguous
+        return frame
+
+    try:
+        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, False, False)
+        session.set_crop(7, 3, 63, 45)
+        # Retain only slices and force allocations beyond the pool capacity.
+        slices = [capture()[::2, 1::2] for _ in range(5)]
+        for index, view in enumerate(slices):
+            view.fill(index + 1)
+        for index, view in enumerate(slices):
+            assert np.all(view == index + 1)
+        del view
+        assert session.stats()['buffer_allocations'] == 5
+        retained = slices[0]
+        del slices
+        for _ in range(20):
+            capture()
+        stats = session.stats()
+        assert stats['buffer_allocations'] == 5
+        assert stats['shader_views'] == 1
+        assert stats['readback_bytes'] == 64 * 45 * 3
+    finally:
+        session.close()
+    assert np.all(retained == 1)

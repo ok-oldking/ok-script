@@ -75,6 +75,7 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 native = WGCSession()
                 try:
                     native.start(hwnd, cursor, no_border, self.hdr)
+                    self._configure_native_crop(native)
                 except Exception:
                     native.close()
                     raise
@@ -93,6 +94,25 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         except Exception:
             session.close()
             raise
+
+    def _configure_native_crop(self, session):
+        # BrowserWGC and other custom crops depend on their own coordinate
+        # systems. Older native wheels only support full-frame readback.
+        if type(self).crop_image is not WindowsGraphicsCaptureMethod.crop_image:
+            return
+        size = getattr(session, 'frame_size', None)
+        if size is None:
+            return
+        width, height = size
+        target = self.hwnd_window
+        if target.width <= 0 or target.height <= 0:
+            return
+        left, top = get_crop_point(width, height, target.width, target.height)
+        # Only pre-crop when the result is exactly the requested client size.
+        # The regular crop then becomes a no-op and still handles resize races.
+        if (left >= 0 and top >= 0 and (left or top)
+                and width - 2 * left == target.width and height - top - left == target.height):
+            session.set_crop(left, top, target.width, target.height)
 
     @property
     def hwnd_window(self):

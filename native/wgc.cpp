@@ -8,8 +8,10 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <array>
 #include <chrono>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include "pack.h"
 
@@ -28,15 +30,29 @@ struct Apartment {
     ~Apartment() { CoDecrementMTAUsage(cookie); }
 };
 
+using Pixels = std::shared_ptr<uint8_t[]>;
+
 struct Frame {
-    std::unique_ptr<uint8_t[]> data;
+    Pixels data;
     int height, width;
 
     py::object array() {
         if (!data) return py::none();
-        py::capsule owner(data.get(), [](void* p) { delete[] static_cast<uint8_t*>(p); });
-        auto pixels = data.release();
+        auto pixels = data.get();
+        // A slice can outlive its frame, the session and even the D3D device.
+        auto lease = std::make_unique<Pixels>(std::move(data));
+        py::capsule owner(lease.get(), [](void* p) { delete static_cast<Pixels*>(p); });
+        lease.release();
         return py::array_t<uint8_t>({height, width, 3}, pixels, owner);
+    }
+};
+
+struct Crop {
+    UINT source_width = 0, source_height = 0;
+    UINT x = 0, y = 0, width = 0, height = 0;
+
+    bool matches(const D3D11_TEXTURE2D_DESC& desc) const {
+        return source_width == desc.Width && source_height == desc.Height;
     }
 };
 
@@ -47,14 +63,39 @@ class Converter {
     com_ptr<ID3D11Buffer> packed, staging;
     com_ptr<ID3D11UnorderedAccessView> output;
     com_ptr<ID3D11Texture2D> input_copy;
+    com_ptr<ID3D11ShaderResourceView> input_view;
+    std::array<Pixels, 3> buffers{};
     UINT width = 0, height = 0;
+    uint64_t allocations = 0, views = 0;
 
-    void resize(D3D11_TEXTURE2D_DESC desc) {
+    Pixels acquire_pixels() {
+        // Only the callback can hand a new lease to Python. A single owner
+        // means the pool holds the last reference, including all NumPy views.
+        for (auto& slot : buffers) {
+            if (slot.use_count() == 1) return slot;
+        }
+        ++allocations;
+        auto pixels = std::make_shared_for_overwrite<uint8_t[]>(size_t(width) * height * 3);
+        for (auto& slot : buffers) {
+            if (!slot) {
+                slot = pixels;
+                break;
+            }
+        }
+        // If callers retain all slots, let their extra frames expire independently.
+        return pixels;
+    }
+
+    void resize(D3D11_TEXTURE2D_DESC desc, bool copy) {
+        buffers = {};
+        input_view = nullptr;
         input_copy = nullptr;
-        if (!(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE)) {
+        if (copy) {
             desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
             desc.MiscFlags = 0;
             check_hresult(device->CreateTexture2D(&desc, nullptr, input_copy.put()));
+            check_hresult(device->CreateShaderResourceView(input_copy.get(), nullptr, input_view.put()));
+            ++views;
         }
         D3D11_BUFFER_DESC buf{};
         buf.ByteWidth = ((desc.Width + 3) / 4) * 12 * desc.Height;
@@ -79,8 +120,18 @@ class Converter {
     }
 
 public:
+    Crop crop;
+
+    py::dict stats() const {
+        py::dict info;
+        info["buffer_allocations"] = allocations;
+        info["shader_views"] = views;
+        info["readback_bytes"] = size_t((width + 3) / 4) * 12 * height;
+        return info;
+    }
+
     // Exercise the same shader, staging and row packing on deterministic input.
-    static py::object convert(py::array source) {
+    static py::object convert(py::array source, UINT x, UINT y, UINT w, UINT h) {
         if (source.ndim() != 3 || source.shape(2) != 4 || !(source.flags() & py::array::c_style))
             throw py::value_error("Expected contiguous H x W x 4 input");
         if (source.shape(0) <= 0 || source.shape(1) <= 0 ||
@@ -95,6 +146,11 @@ public:
         D3D11_TEXTURE2D_DESC desc{};
         desc.Width = UINT(source.shape(1));
         desc.Height = UINT(source.shape(0));
+        if (x || y || w || h) {
+            if (!w || !h || w > desc.Width || h > desc.Height || x > desc.Width - w || y > desc.Height - h)
+                throw py::value_error("Invalid crop");
+            converter.crop = {desc.Width, desc.Height, x, y, w, h};
+        }
         desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
         desc.Format = hdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_B8G8R8A8_UNORM;
         desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
@@ -126,14 +182,28 @@ public:
     Frame read(ID3D11Texture2D* texture) {
         D3D11_TEXTURE2D_DESC desc{};
         texture->GetDesc(&desc);
-        if (width != desc.Width || height != desc.Height) resize(desc);
-        if (input_copy) {
-            context->CopyResource(input_copy.get(), texture);
-            texture = input_copy.get();
+        // Geometry can change before the window tracker refreshes the session.
+        // Ignore a stale crop and let the Python wrapper handle the full frame.
+        const bool cropping = crop.matches(desc);
+        if (cropping) {
+            desc.Width = crop.width;
+            desc.Height = crop.height;
         }
-        com_ptr<ID3D11ShaderResourceView> view;
-        check_hresult(device->CreateShaderResourceView(texture, nullptr, view.put()));
-        auto srv = view.get();
+        const bool copy = cropping || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE);
+        if (width != desc.Width || height != desc.Height || bool(input_copy) != copy)
+            resize(desc, copy);
+        com_ptr<ID3D11ShaderResourceView> transient;
+        auto srv = input_view.get();
+        if (input_copy) {
+            const UINT x = cropping ? crop.x : 0, y = cropping ? crop.y : 0;
+            D3D11_BOX box{x, y, 0, x + width, y + height, 1};
+            context->CopySubresourceRegion(input_copy.get(), 0, 0, 0, 0, texture, 0, &box);
+        } else {
+            // Never retain a view of a borrowed WGC texture after frame.Close().
+            check_hresult(device->CreateShaderResourceView(texture, nullptr, transient.put()));
+            srv = transient.get();
+            ++views;
+        }
         auto uav = output.get();
         context->CSSetShaderResources(0, 1, &srv);
         context->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
@@ -146,7 +216,7 @@ public:
 
         // Each returned array owns its pixels independently of the staging buffer.
         const size_t row = width * 3, pitch = ((width + 3) / 4) * 12;
-        Frame frame{std::make_unique_for_overwrite<uint8_t[]>(row * height), int(height), int(width)};
+        Frame frame{acquire_pixels(), int(height), int(width)};
         D3D11_MAPPED_SUBRESOURCE map{};
         check_hresult(context->Map(staging.get(), 0, D3D11_MAP_READ, 0, &map));
         if (pitch == row) {
@@ -261,6 +331,24 @@ public:
         try { close(); } catch (...) {}
     }
 
+    py::tuple frame_size() {
+        std::lock_guard lock(mutex);
+        return py::make_tuple(size.Width, size.Height);
+    }
+
+    void set_crop(UINT x, UINT y, UINT w, UINT h) {
+        std::lock_guard lock(mutex);
+        if (size.Width <= 0 || size.Height <= 0 || !w || !h || w > UINT(size.Width) ||
+            h > UINT(size.Height) || x > UINT(size.Width) - w || y > UINT(size.Height) - h)
+            throw py::value_error("Invalid crop");
+        converter.crop = {UINT(size.Width), UINT(size.Height), x, y, w, h};
+    }
+
+    py::dict stats() {
+        std::lock_guard lock(mutex);
+        return converter.stats();
+    }
+
     void request() {
         std::lock_guard lock(mutex);
         result = {};
@@ -299,7 +387,8 @@ public:
 };
 
 PYBIND11_MODULE(ok_script_native, m) {
-    m.def("_convert", &Converter::convert);
+    m.def("_convert", &Converter::convert, py::arg("source"), py::arg("x") = 0, py::arg("y") = 0,
+          py::arg("width") = 0, py::arg("height") = 0);
     py::register_local_exception_translator([](std::exception_ptr error) {
         try { std::rethrow_exception(error); }
         catch (const winrt::hresult_error& e) {
@@ -309,6 +398,9 @@ PYBIND11_MODULE(ok_script_native, m) {
     py::class_<Session, std::shared_ptr<Session>>(m, "WGCSession")
         .def(py::init<>())
         .def("start", &Session::start)
+        .def_property_readonly("frame_size", &Session::frame_size)
+        .def("set_crop", &Session::set_crop)
+        .def("stats", &Session::stats)
         .def("request", &Session::request)
         .def("wait", &Session::wait)
         .def("cancel", &Session::cancel)

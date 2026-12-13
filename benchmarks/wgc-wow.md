@@ -1,35 +1,48 @@
 # World of Warcraft capture comparison
 
-WoW ran in the background at 1280×720 on Windows build 26300, with the background
-limit set to 160 FPS and reduced graphics quality. The benchmark measured WGC
-delivery through `get_frame()` in Python 3.12. The GPU shader ran on the default
-D3D11 hardware device. The game was not instrumented.
+The benchmark measured `get_frame()` with a 1920×1080 WoW client on Windows
+build 26300 using Python 3.12. The window stayed in the background throughout
+the timed runs. The benchmark sent no input and did not instrument the game.
 
-For each mode, the order was original, Python, native, native, Python, original.
-Each process warmed up for 20 frames and measured 240. The original code came
-from commit `4b34a3e`. The two updated implementations both request a zero
-minimum update interval. The native session also uses two WGC pool buffers
-and packs BGR on the GPU. The FP16 path includes HDR-to-SDR conversion.
+**DPI correction.** This replaces the earlier 1280×720 results. At 150% display
+scaling the original script passed an incorrectly sized DPI context handle
+and measured a crop. With per-monitor DPI awareness enabled, the WGC surface
+was 1924×1127. The 1920×1080 crop starting at (2, 45) matched the client
+origin and size measured independently with Win32 and DWM.
 
 | Mode | Implementation | FPS by run | Combined FPS | Mean of run p95s (ms) | Process CPU ms/frame |
 | --- | --- | --- | ---: | ---: | ---: |
-| SDR | Original Python | 55.40, 54.99 | 55.19 | 19.71 | 13.93 |
-| SDR | Updated Python | 94.44, 101.04 | 97.63 | 12.98 | 11.30 |
-| SDR | Native | 105.10, 99.02 | 101.97 | 12.57 | 3.42 |
-| FP16 | Original Python | 26.00, 25.51 | 25.75 | 43.13 | 34.41 |
-| FP16 | Updated Python | 26.54, 26.91 | 26.72 | 41.24 | 34.05 |
-| FP16 | Native | 108.61, 105.56 | 107.06 | 12.52 | 3.58 |
+| SDR | Original Python | 50.41, 55.09 | 52.65 | 27.28 | 9.57 |
+| SDR | Updated Python | 114.78, 112.90 | 113.83 | 14.07 | 11.52 |
+| SDR | Native 0.1.0 | 100.62, 107.86, 108.42, 110.37 | 106.69 | 14.58 | 3.06 |
+| SDR | Native 0.1.1 | 117.20, 109.77, 110.17, 111.72 | 112.14 | 14.09 | 1.89 |
+| FP16 | Original Python | 31.45, 25.55 | 28.19 | 40.35 | 30.92 |
+| FP16 | Updated Python | 28.31, 26.33 | 27.28 | 42.51 | 32.81 |
+| FP16 | Native 0.1.0 | 84.13, 81.10, 90.45, 86.51 | 85.41 | 16.91 | 3.92 |
+| FP16 | Native 0.1.1 | 95.24, 79.76, 87.29, 78.44 | 84.67 | 17.32 | 2.28 |
 
-Combined FPS divides 480 frames by total elapsed time across the two runs.
-The sampled pixels changed on all 2,880 measured frames. No foreground frames,
-blank frames, shape errors or overwritten retained frames were observed.
+The native comparison alternated 0.1.0 (A) and 0.1.1 (B) in ABBA and BAAB
+order for each capture mode. Each process warmed up for 12 frames. Native
+runs measured 240 frames each. The two Python implementations ran for 120
+frames each before and in reverse order after the native runs. The original
+Python code came from `4b34a3e`. Updated Python and both native builds request
+a zero minimum WGC update interval. Combined FPS divides total frames by total
+elapsed time per implementation and mode.
 
-The SDR runs overlap in throughput after tuning the interval. The clearest
-native advantage in SDR was 70% lower CPU time per frame. For FP16 the native
-backend delivered 4.0 times the updated Python throughput with 89% less CPU
-time per frame. Scene changes and scheduling can affect these numbers.
-The measurements omit GPU cost, startup and impact on the game's frame rate.
-The FP16 test does not establish whether Windows HDR or Auto HDR was active.
+Across 4,800 measured frames, version 0.1.1 used 38% less process CPU time
+per SDR frame and 42% less per FP16 frame than version 0.1.0. Combined SDR
+throughput increased by 5.1% and FP16 throughput decreased by 0.9%. The run
+ranges overlap in both modes. The most consistent change was the CPU saving.
+
+Version 0.1.1 used three output buffer allocations and one shader view per run
+including warm-up. Cropping before packing reduced GPU readback from 6,505,044
+to 6,220,800 bytes per frame. Client pixels were contiguous in every updated
+native run. The retained frame stayed unchanged during every run.
+
+The benchmark includes a sparse pixel-change check and excludes startup, GPU
+cost and game-process CPU time. Capture throughput can vary with the scene
+and scheduling. It does not measure the game's own rendering rate. The FP16
+path includes HDR-to-SDR conversion regardless of the display's HDR setting.
 
 See [build and benchmark instructions](../native/README.md) and the
 [benchmark script](wgc.py).
