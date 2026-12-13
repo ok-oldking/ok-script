@@ -2,6 +2,7 @@
 import os
 import sys
 import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -97,6 +98,99 @@ def test_native_cancel_interrupts_wait():
     session.close()
     session.close()
     assert session.closed
+
+
+@pytest.mark.parametrize("already_closed", [True, False])
+def test_native_failure_retires_session_and_recovers_on_next_request(already_closed):
+    failed = Mock(closed=False, stale=False, frame_size=None, failure="")
+    healthy = Mock(closed=False, stale=False, frame_size=None, failure="")
+    pixels = np.ones((19, 29, 3), np.uint8)
+    healthy.wait.return_value = pixels
+    reason = "GPU readback timed out after 250 ms (device removed 0x887a0005)"
+
+    def fail(_timeout):
+        failed.closed = True
+        failed.failure = reason
+        raise RuntimeError(reason)
+
+    failed.wait.side_effect = fail
+    with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123), \
+            patch.object(WindowsGraphicsCaptureMethod, '_open_session', side_effect=[failed, healthy]) as open_session, \
+            patch('ok.device.capture_methods.windows_graphics.logger.warning') as warn:
+        method = WindowsGraphicsCaptureMethod(window(), backend='native')
+        if already_closed:
+            failed.closed = True
+            failed.failure = reason
+            assert not method.connected()
+        else:
+            assert method.get_frame() is None
+        assert method.session is None and method._gpu_failures == 1
+        assert reason in warn.call_args.args[0]
+        failed.cancel.assert_called_once()
+        failed.close.assert_called_once()
+        assert not method.connected()
+        assert method.get_frame() is None
+        assert open_session.call_count == 1
+        method._gpu_retry_at = time.monotonic() - .1
+        assert method.connected()
+        np.testing.assert_array_equal(method.get_frame(), pixels)
+        assert method._gpu_failures == 0 and open_session.call_count == 2
+        method.close()
+        assert not method.connected()
+
+
+def test_explicit_close_cancels_scheduled_gpu_recovery():
+    failed = Mock(closed=True, stale=False, frame_size=None, failure='device reset')
+    with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123), \
+            patch.object(WindowsGraphicsCaptureMethod, '_open_session', return_value=failed) as open_session:
+        method = WindowsGraphicsCaptureMethod(window(), backend='native')
+        assert not method.connected()
+        assert method._gpu_retry_at > 0
+        method.close()
+        assert not method.connected()
+        assert method._gpu_retry_at == 0
+        open_session.assert_called_once()
+
+
+def test_native_stall_warning_is_rate_limited_and_keeps_session():
+    session = Mock(closed=False, stale=False, frame_size=None, failure="")
+    session.wait.return_value = np.ones((19, 29, 3), np.uint8)
+    session.take_slow_read.return_value = 90
+    with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123), \
+            patch.object(WindowsGraphicsCaptureMethod, '_open_session', return_value=session), \
+            patch('ok.device.capture_methods.windows_graphics.logger.warning') as warn:
+        method = WindowsGraphicsCaptureMethod(window(), backend='native')
+        for _ in range(2):
+            assert method.get_frame() is not None
+        warn.assert_called_once()
+        assert '90 ms' in warn.call_args.args[0]
+        session.close.assert_not_called()
+        session.wait.side_effect = RuntimeError("unrelated failure")
+        with pytest.raises(RuntimeError, match="unrelated failure"):
+            method.do_get_frame()
+        method.close()
+
+
+@pytest.mark.skipif(not os.getenv("OK_WGC_TEST_HWND"), reason="Requires a live, updating window")
+def test_live_cancel_never_delivers_full_frame_to_region_request():
+    native = pytest.importorskip('ok_script_native')
+    session = native.WGCSession()
+    if not hasattr(session, "take_slow_read"):
+        pytest.skip("Requires native WGC 0.5.1")
+    try:
+        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, False, False)
+        width, height = session.frame_size
+        for i in range(24):
+            session.request()
+            # Vary cancellation timing across arrival, copy and readback.
+            time.sleep((i % 8) * .002)
+            session.cancel()
+            session.request_region(width, height, 1, 1, 63, 45)
+            assert session.wait(2).shape == (45, 63, 3)
+        assert not session.failure
+        assert session.stats()['readback_timeouts'] == 0
+    finally:
+        session.close()
 
 
 @pytest.mark.parametrize('width', [1, 31, 64, 129])

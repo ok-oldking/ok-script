@@ -209,6 +209,35 @@ main()
 }
 ```
 
+## Native WGC readback and recovery in 0.5.1
+
+On a 1920×1080 background WoW window, four SDR sessions ran in 0.5.0,
+0.5.1, 0.5.1, 0.5.0 order. Each process warmed up for 10 frames and
+measured 120. The game scene changed during the runs. The FPS ranges
+overlap, so these short checks cannot establish a throughput gain.
+
+| Version | FPS by run | Combined FPS | Process CPU ms/frame by run |
+| --- | --- | ---: | --- |
+| 0.5.0 | 88.09, 68.44 | 77.03 | 1.953, 1.432 |
+| 0.5.1 | 86.27, 77.80 | 81.82 | 1.432, 1.042 |
+
+The linked project's interpreter then loaded the shared 0.5.1 build.
+In 120 iterations, each cancelled full capture was followed by a successful
+63×45 region request. Median cancellation time was 0.019 ms. Another
+240 full frames completed on the same session. The session reported zero
+slow readbacks and zero readback timeouts. Separate FP16 checks also
+completed 100 full and 100 region captures without a readback timeout.
+
+A separate temporary build simulated a busy staging buffer by returning
+`DXGI_ERROR_WAS_STILL_DRAWING` and leaving the wait event unsignalled.
+The frame call returned no frame after about 262 ms, including frame arrival.
+Simulating `DXGI_ERROR_DEVICE_REMOVED` also retired the session. In both
+cases the connection check reopened capture after the retry delay and the
+next request returned a valid frame. Repeating the busy test for GPU
+recognition and a region raised the delay from 0.5 to 1 second. Successful
+capture reset the backoff. These checks exercise capture recovery without
+inducing a real driver fault or establishing the cause of a game freeze.
+
 ## Windows ML on WoW
 
 One 1920×1080 WGC frame, PP-OCRv6 small, Intel Core Ultra 9 386H,

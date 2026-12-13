@@ -67,6 +67,9 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         self._frame_cancel_generation = 0
         self.last_start_failure_key = None
         self.last_start_failure_time = 0
+        self._gpu_retry_at = 0.0
+        self._gpu_failures = 0
+        self._next_stall_log = 0.0
         self.capture_target_signature = None
         self.start_or_stop()
 
@@ -131,9 +134,26 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
             logger.debug('WGC target refresh deferred because capture is busy')
 
     def connected(self):
+        # TaskExecutor checks connected() before requesting a frame. Without
+        # this path a failed session could permanently block its own retry.
         with self.lock:
-            return (self.hwnd_window is not None and self.hwnd_window.exists
-                    and self.session is not None and not self.session.closed)
+            if self.hwnd_window is None or not self.hwnd_window.exists:
+                return False
+            if self.session is not None:
+                if not self.session.closed:
+                    return True
+                if not self._failure_reason(self.session):
+                    return False
+            elif not self._gpu_retry_at or time.monotonic() < self._gpu_retry_at:
+                return False
+            generation = self._frame_cancel_generation
+        if not self.get_frame_lock.acquire(blocking=False):
+            return False
+        try:
+            with self.lock:
+                return generation == self._frame_cancel_generation and self._start_or_stop()
+        finally:
+            self.get_frame_lock.release()
 
     def get_capture_hwnd(self):
         hwnd = getattr(self.hwnd_window, 'hwnd', 0)
@@ -181,13 +201,18 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 if (self.capture_target_signature == target_signature and
                         not self.session.closed and not self.session.stale):
                     return True
+                if self._retire_failed_session(self.session):
+                    return False
                 self.close()
 
             if self.last_start_failure_key == capture_hwnd and time.time() - self.last_start_failure_time < 5:
                 return False
+            if time.monotonic() < self._gpu_retry_at:
+                return False
             try:
                 self.session = self._open_session(capture_hwnd, capture_cursor)
                 self.last_start_failure_key = None
+                self._gpu_retry_at = 0.0
                 self.capture_target_signature = target_signature
                 return True
             except Exception as e:
@@ -196,6 +221,28 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 logger.error(f'start_or_stop failed: {self.hwnd_window}', exception=e)
                 return False
 
+    @staticmethod
+    def _failure_reason(session):
+        reason = getattr(session, 'failure', None)
+        return reason if isinstance(reason, str) else ''
+
+    def _retire_failed_session(self, session):
+        """Retire a failed native device, without retrying a cancelled request."""
+        reason = self._failure_reason(session)
+        if not reason:
+            return False
+        with self.lock:
+            if self.session is not session:
+                return True
+            # Give the driver time to recover. Repeated failures must not
+            # create a new device on every task tick.
+            self._gpu_failures = min(self._gpu_failures + 1, 5)
+            delay = min(5., .5 * 2 ** (self._gpu_failures - 1))
+            logger.warning(f'Native WGC session failed: {reason}. Retrying in {delay:g}s')
+            self.close()
+            self._gpu_retry_at = time.monotonic() + delay
+        return True
+
     def close(self):
         # Wake a pending request before waiting for the lock protecting GDI composition.
         with self.lock:
@@ -203,9 +250,13 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
             if self.session is not None:
                 self.session.cancel()
         with self.get_frame_lock, self.lock:
+            self._gpu_retry_at = 0.0
             if self.session is not None:
-                self.session.close()
-                self.session = None
+                session, self.session = self.session, None
+                try:
+                    session.close()
+                except RuntimeError as exc:
+                    logger.warning(f'WGC shutdown failed: {exc}')
             for context in self.contexts.values():
                 clean_up_bitblt(context)
             self.contexts.clear()
@@ -349,15 +400,32 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
             # ExitEvent cannot wake a native wait. Poll it at most 50 ms apart.
             while not self.exit_event.is_set() and generation == self._frame_cancel_generation:
                 remaining = frame_deadline - time.monotonic()
-                if remaining <= 0 or session.closed:
+                if remaining <= 0:
                     return None
-                frame = session.wait(min(remaining, .05))
+                if session.closed:
+                    self._retire_failed_session(session)
+                    return None
+                try:
+                    frame = session.wait(min(remaining, .05))
+                except RuntimeError:
+                    if self._retire_failed_session(session):
+                        return None
+                    raise
                 if frame is not None:
                     break
             else:
                 return None
         finally:
-            session.cancel()
+            if self.session is session:
+                session.cancel()
+
+        self._gpu_failures = 0
+        take_slow_read = getattr(session, 'take_slow_read', None)
+        if take_slow_read is not None:
+            elapsed = take_slow_read()
+            if isinstance(elapsed, int) and elapsed and time.monotonic() >= self._next_stall_log:
+                self._next_stall_log = time.monotonic() + 5
+                logger.warning(f'Native WGC GPU readback stalled for {elapsed} ms')
 
         if recognition is not None or region is not None:
             return frame

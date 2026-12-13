@@ -99,6 +99,32 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
+## GPU stalls and recovery in 0.5.1
+
+The native session queues a copy into a private texture and returns the
+Windows capture frame before packing pixels or running recognition. Full
+frames, regions and GPU recognition results use
+[nonblocking D3D11 maps](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_map_flag).
+When the staging buffer is busy, a
+[DXGI completion event](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgidevice2-enqueuesetevent)
+lets the callback sleep and check for cancellation every 5 ms. Cancelling invalidates the
+request so that a late result cannot replace a newer one.
+
+The 250 ms deadline applies to staging readback. It excludes waiting for
+a new capture frame, shader compilation and time inside driver calls that
+Windows cannot interrupt. It cannot prevent a game or driver hang.
+
+- Readbacks taking at least 50 ms increment `slow_readbacks`. The wrapper
+  logs a warning at most once every five seconds per capture method.
+- A readback timeout increments `readback_timeouts`. The failed session
+  reports the error and the device removal HRESULT when available. The
+  framework logs the reason and returns no frame for that request.
+- A later request creates a fresh session after a 0.5 second delay.
+  Consecutive failures double the delay up to five seconds. A successful
+  frame resets the backoff. A normal cancellation leaves the session usable.
+
+Both counters are per session and available via `session.stats()`.
+
 ## Reading fixed text regions with OnnxOCR
 
 Version 0.5.0 keeps capture and vision in the native wheel. OnnxOCR handles

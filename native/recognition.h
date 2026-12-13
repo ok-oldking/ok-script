@@ -177,8 +177,8 @@ class Recognition {
     }
 
 public:
-    Answers run(ID3D11Device* device, ID3D11DeviceContext* context,
-                ID3D11UnorderedAccessView* pixels, const Queries& q) {
+    ID3D11Buffer* dispatch(ID3D11Device* device, ID3D11DeviceContext* context,
+                           ID3D11UnorderedAccessView* pixels, const Queries& q) {
         if (!scan) compile(device, false, scan);
         if (!reduce) compile(device, true, reduce);
         if (size != q.words.size()) {
@@ -212,11 +212,6 @@ public:
         context->CSSetShaderResources(0, 1, &srv);
         context->CSSetUnorderedAccessViews(0, 3, empty, nullptr);
         context->CopyResource(staging.get(), result.get());
-        Answers answers(count);
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        check_hresult(context->Map(staging.get(), 0, D3D11_MAP_READ, 0, &mapped));
-        std::memcpy(answers.data(), mapped.pData, count * 8);
-        context->Unmap(staging.get(), 0);
-        return answers;
+        return staging.get();
     }
 };
