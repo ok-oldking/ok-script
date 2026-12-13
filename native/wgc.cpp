@@ -386,7 +386,10 @@ public:
     }
 };
 
+void bind_vision(py::module_&);
+
 PYBIND11_MODULE(ok_script_native, m) {
+    bind_vision(m);
     m.def("_convert", &Converter::convert, py::arg("source"), py::arg("x") = 0, py::arg("y") = 0,
           py::arg("width") = 0, py::arg("height") = 0);
     py::register_local_exception_translator([](std::exception_ptr error) {

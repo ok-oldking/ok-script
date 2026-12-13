@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
+from ok import _native
 from ok.feature.Box import Box, sort_boxes
 from ok.feature.Feature import Feature
 from ok.core.events import communicate
@@ -584,6 +585,9 @@ def scale_by_anchor(val, image_dim, screen_dim, scale, center=False):
 
 def filter_and_sort_matches(result, threshold, w, h):
     """Greedy non-maximum suppression: keep the best matches whose w*h boxes do not overlap."""
+    if (_native.filter_matches is not None and result.dtype == np.float32
+            and result.flags.c_contiguous and w > 0 and h > 0):
+        return _native.filter_matches(result, threshold, w, h)
     ys, xs = np.nonzero(result >= threshold)
     if xs.size == 0:
         return []
