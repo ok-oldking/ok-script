@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 #if defined(_M_X64)
@@ -95,4 +96,26 @@ static std::vector<Match> filter_matches(const py::array_t<float, py::array::c_s
 void bind_vision(py::module_& m) {
     m.def("count_color", &count_color);
     m.def("filter_matches", &filter_matches);
+    // Consume OpenCV's fresh float map without allocating nan_to_num masks.
+    // A strict comparison preserves minMaxLoc's first maximum on ties.
+    m.def("best_match", [](const py::array_t<float, py::array::c_style>& scores, double threshold) {
+        if (scores.ndim() != 2 || scores.size() > INT_MAX)
+            throw py::value_error("Expected a two-dimensional score map");
+        const auto* values = scores.data();
+        int count = int(scores.size()), width = int(scores.shape(1));
+        py::gil_scoped_release release;
+        float best = -std::numeric_limits<float>::infinity();
+        int index = -1;
+        for (int i = 0; i < count; ++i) {
+            const float score = std::isfinite(values[i]) ? values[i] : 0.f;
+            if (score > best) {
+                index = i;
+                best = score;
+            }
+        }
+        std::vector<Match> result;
+        if (index >= 0 && best >= threshold)
+            result.push_back({{index % width, index / width}, best});
+        return result;
+    });
 }
