@@ -25,6 +25,9 @@ from ok.task.exceptions import CaptureBusyException
 logger = Logger.get_logger(__name__)
 
 WGC_FRAME_WAIT_TIMEOUT = 4.0
+# Direct WGC sessions (including live tests) must request this before
+# StartCapture. One session requiring a border affects every capture of the window.
+WGC_REQUEST_BORDERLESS = WINDOWS_BUILD_NUMBER >= WGC_NO_BORDER_MIN_BUILD
 
 
 class _Session(Protocol):
@@ -74,12 +77,11 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         self.start_or_stop()
 
     def _open_session(self, hwnd, cursor) -> _Session:
-        no_border = WINDOWS_BUILD_NUMBER >= WGC_NO_BORDER_MIN_BUILD
         if self.backend != 'python':
             try:
                 native = _native.load_native().WGCSession()
                 try:
-                    native.start(hwnd, cursor, no_border, self.hdr)
+                    native.start(hwnd, cursor, WGC_REQUEST_BORDERLESS, self.hdr)
                     self._configure_native_crop(native)
                 except Exception:
                     native.close()
@@ -94,7 +96,7 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 logger.warning(f'Native WGC startup failed, using Python: {exc}')
         session = PythonHDRSession() if self.hdr else PythonWGCSession()
         try:
-            session.start(hwnd, cursor, no_border)
+            session.start(hwnd, cursor, WGC_REQUEST_BORDERLESS)
             return session
         except Exception:
             session.close()

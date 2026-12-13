@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from ok.capture.windows.python_wgc import PythonHDRSession, PythonWGCSession
-from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
+from ok.device.capture_methods.windows_graphics import WGC_REQUEST_BORDERLESS, WindowsGraphicsCaptureMethod
 from ok.device.capture_methods.windows_graphics_hdr import WindowsGraphicsCaptureHDRMethod
 
 
@@ -25,7 +25,7 @@ def test_auto_without_native_uses_python(monkeypatch):
             patch.object(PythonWGCSession, 'start') as start:
         method = WindowsGraphicsCaptureMethod(window(), backend='auto')
         assert type(method.session) is PythonWGCSession
-        start.assert_called_once()
+        start.assert_called_once_with(123, False, WGC_REQUEST_BORDERLESS)
         method.close()
 
 
@@ -37,7 +37,7 @@ def test_auto_falls_back_on_start_error_but_native_does_not(monkeypatch):
             patch.object(PythonHDRSession, 'start') as start:
         method = WindowsGraphicsCaptureHDRMethod(window(), backend='auto')
         assert type(method.session) is PythonHDRSession
-        assert native.WGCSession.return_value.start.call_args.args[-1] is True
+        native.WGCSession.return_value.start.assert_called_once_with(123, False, WGC_REQUEST_BORDERLESS, True)
         method.close()
         forced = WindowsGraphicsCaptureHDRMethod(window(), backend='native')
         assert not forced.connected()
@@ -178,7 +178,7 @@ def test_live_cancel_never_delivers_full_frame_to_region_request():
     if not hasattr(session, "take_slow_read"):
         pytest.skip("Requires native WGC 0.5.1")
     try:
-        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, False, False)
+        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, WGC_REQUEST_BORDERLESS, False)
         width, height = session.frame_size
         for i in range(24):
             session.request()
@@ -252,7 +252,7 @@ def test_live_native_pool_respects_retained_slices():
         return frame
 
     try:
-        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, False, False)
+        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, WGC_REQUEST_BORDERLESS, False)
         session.set_crop(7, 3, 63, 45)
         # Retain only slices and force allocations beyond the pool capacity.
         slices = [capture()[::2, 1::2] for _ in range(5)]
