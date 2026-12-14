@@ -7,7 +7,7 @@ import winreg
 from ctypes import wintypes
 
 NO_SESSION = 0xFFFFFFFF
-_WTS_CONNECT_STATE = 14
+_WTS_CONNECT_STATE = 8
 _WTS_CLIENT_NAME = 10
 _WTS_IS_REMOTE_SESSION = 29
 _STATES = ('Active', 'Connected', 'ConnectQuery', 'Shadow', 'Disconnected', 'Idle', 'Listen', 'Reset', 'Down',
