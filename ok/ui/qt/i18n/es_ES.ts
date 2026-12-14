@@ -2166,6 +2166,18 @@ Crítica: sonar incluso en modo silencio</translation>
             <source>Child session is not ready. Open the Child Session tab and connect.</source>
             <translation>La sesión secundaria no está lista. Abre la pestaña Sesión secundaria y conecta.</translation>
         </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>Redimensionar la ventana del juego a</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>Solo si no es compatible</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>Tamaño al que se ajusta y se mantiene la ventana del juego tras iniciarlo. El argumento de línea de comandos --resize tiene prioridad</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>

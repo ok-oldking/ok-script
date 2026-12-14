@@ -2167,6 +2167,18 @@ Critical: sound even in silent mode</source>
             <source>Child session is not ready. Open the Child Session tab and connect.</source>
             <translation>자식 세션이 준비되지 않았습니다. "자식 세션" 페이지를 열고 연결하세요.</translation>
         </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>게임 창 크기 조정</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>지원되지 않는 해상도일 때만</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>게임 시작 후 게임 창을 이 크기로 조정하고 유지합니다. 명령줄 인수 --resize가 우선합니다</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>

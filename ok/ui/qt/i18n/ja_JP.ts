@@ -2162,6 +2162,18 @@ Critical: sound even in silent mode</source>
             <source>Child session is not ready. Open the Child Session tab and connect.</source>
             <translation>子セッションの準備ができていません。「子セッション」ページを開いて接続してください。</translation>
         </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>ゲームウィンドウのサイズ</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>非対応の解像度のときのみ</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>ゲーム起動後、ゲームウィンドウをこのサイズに変更して維持します。コマンドライン引数 --resize が優先されます</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>

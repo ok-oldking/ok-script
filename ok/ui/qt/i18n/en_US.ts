@@ -2168,6 +2168,18 @@ Critical: sound even in silent mode</translation>
             <source>Child session is not ready. Open the Child Session tab and connect.</source>
             <translation>Child session is not ready. Open the Child Session tab and connect.</translation>
         </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>Resize Game Window To</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>Only When Unsupported</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>

@@ -45,6 +45,37 @@ class TestBasicOptions(unittest.TestCase):
         self.assertEqual(['Blur', 'Inpaint'], options.config_type['Blur Algorithm']['options'])
         self.assertEqual(0, options.config_type['Blur Interval']['min'])
 
+    def test_resize_option_only_exists_when_the_app_offers_sizes(self):
+        self.assertNotIn('Resize Game Window To', create_basic_options().default_config)
+        options = create_basic_options(resize_to=[(1920, 1080), [1600, 900], (1920, 1080)])
+
+        self.assertEqual('Only When Unsupported', options.default_config['Resize Game Window To'])
+        self.assertEqual(['Only When Unsupported', '1920x1080', '1600x900'],
+                         options.config_type['Resize Game Window To']['options'])
+        self.assertEqual({True: ['Resize Game Window To']},
+                         options.config_type['Auto Resize Game Window']['sub_configs'])
+        self.assertEqual('Game', options.config_type['Auto Resize Game Window']['group'])
+
+    def test_resize_choice_survives_reload_and_resets_when_no_longer_offered(self):
+        original_folder = Config.config_folder
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                Config.config_folder = folder
+                config = register_basic_options(GlobalConfig([]), resize_to=[(1920, 1080), (1600, 900)])
+                config['Resize Game Window To'] = '1600x900'
+
+                config = register_basic_options(GlobalConfig([]), resize_to=[(1920, 1080), (1600, 900)])
+                self.assertEqual('1600x900', config['Resize Game Window To'])
+
+                custom = ConfigOption('Basic Options', {'Auto Resize Game Window': True,
+                                                        'Resize Game Window To': '1600x900'})
+                config = register_basic_options(GlobalConfig([custom]), resize_to=[(1920, 1080)])
+                self.assertEqual('Only When Unsupported', config['Resize Game Window To'])
+                self.assertEqual({True: ['Resize Game Window To']},
+                                 custom.config_type['Auto Resize Game Window']['sub_configs'])
+        finally:
+            Config.config_folder = original_folder
+
     def test_config_option_show_at_tab_defaults_to_false(self):
         option = ConfigOption('Custom Options')
 

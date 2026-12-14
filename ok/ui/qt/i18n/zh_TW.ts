@@ -2162,6 +2162,18 @@ Critical: sound even in silent mode</source>
             <source>Child session is not ready. Open the Child Session tab and connect.</source>
             <translation>子工作階段未就緒。請開啟「子工作階段」頁面並連線。</translation>
         </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>遊戲視窗調整為</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>僅在解析度不支援時</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>遊戲啟動後將遊戲視窗調整並保持為此尺寸。命令列參數 --resize 優先於此設定</translation>
+        </message>
     </context>
     <context>
         <name>ScheduleTaskTable</name>

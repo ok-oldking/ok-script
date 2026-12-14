@@ -382,6 +382,47 @@ class TestStartController(unittest.TestCase):
         self.assertFalse(alert_info.call_args.kwargs.get('tray', False))
         alert_error.assert_not_called()
 
+    def resize_requested(self, args, setting, auto_resize=True, resize_to=((1920, 1080), (1600, 900))):
+        controller = self.make_controller()
+        controller.config = {'supported_resolution': {'resize_to': list(resize_to)}}
+        options = {'Auto Resize Game Window': auto_resize, 'Resize Game Window To': setting}
+        fake_og = SimpleNamespace(
+            ok=SimpleNamespace(args=args),
+            global_config=SimpleNamespace(get_config=Mock(return_value=options)),
+        )
+        with patch.object(start_controller_module, 'og', fake_og):
+            return controller.requested_resize_size()
+
+    def test_resize_setting_is_used_without_command_line_argument(self):
+        self.assertEqual((1600, 900), self.resize_requested({}, '1600x900'))
+
+    def test_resize_command_line_argument_overrides_setting(self):
+        self.assertEqual((1280, 720), self.resize_requested({'resize': (1280, 720)}, '1600x900'))
+
+    def test_resize_setting_needs_auto_resize_and_an_offered_size(self):
+        self.assertIsNone(self.resize_requested({}, 'Only When Unsupported'))
+        self.assertIsNone(self.resize_requested({}, '1600x900', auto_resize=False))
+        self.assertIsNone(self.resize_requested({}, '1280x720'))
+        self.assertIsNone(self.resize_requested({}, '1600x900', resize_to=()))
+
+    def test_resize_setting_is_enforced_with_force(self):
+        controller = self.make_controller()
+        controller.tr = str
+        controller.config = {'supported_resolution': {'resize_to': [(1920, 1080), (1600, 900)]}}
+        window = SimpleNamespace(width=1280, height=720, enforce_size=Mock(), try_resize_to=Mock(return_value=True))
+        capture = SimpleNamespace(hwnd_window=window)
+        fake_og = SimpleNamespace(
+            ok=SimpleNamespace(args={}),
+            device_manager=SimpleNamespace(capture_method=capture),
+            global_config=SimpleNamespace(get_config=Mock(return_value={
+                'Auto Resize Game Window': True, 'Resize Game Window To': '1600x900'})),
+        )
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module, 'BaseWindowsCaptureMethod', SimpleNamespace):
+            self.assertTrue(controller.resize_to_requested_size())
+        window.enforce_size.assert_called_once_with((1600, 900))
+        window.try_resize_to.assert_called_once_with([(1600, 900)], force=True)
+
     def test_device_readiness_reuses_successful_capture_for_resolution(self):
         controller = self.make_controller()
         controller.tr = str
