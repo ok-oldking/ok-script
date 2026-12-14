@@ -35,9 +35,9 @@ class TestShortcutNotification(unittest.TestCase):
     def test_message_is_translated_with_its_placeholder(self):
         from PySide6.QtCore import QCoreApplication, QTranslator
         app = QCoreApplication.instance() or QCoreApplication([])
+        import ok.ui.qt.resources  # noqa: F401  registers :/i18n, as the app does
         translator = QTranslator()
-        qm = os.path.join(os.path.dirname(shortcut.__file__), "..", "ui", "qt", "i18n", "zh_CN.qm")
-        self.assertTrue(translator.load(os.path.abspath(qm)))
+        self.assertTrue(translator.load("zh_CN", ":/i18n"))
         app.installTranslator(translator)
         try:
             text = QCoreApplication.translate("app", shortcut.SHORTCUTS_CHANGED_MESSAGE)

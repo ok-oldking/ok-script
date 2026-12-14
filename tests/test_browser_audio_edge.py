@@ -1,7 +1,7 @@
 import unittest
 
 from ok.device.browser_audio import SET_MEDIA_MUTED
-from tests.browser_edge_helpers import EdgeTestCase, skip_without_edge
+from browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 
 @skip_without_edge

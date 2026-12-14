@@ -4,6 +4,7 @@ requires = [
     "wheel",
     "requests>=2.32.3",
     "packaging>=24.0",
+    "pybind11>=3.0.1; sys_platform == 'win32'",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -110,12 +111,16 @@ include-package-data = true
 zip-safe = false
 
 [tool.setuptools.packages.find]
-exclude = ["tests*", "docs*"]
+exclude = [
+    "tests*", "docs*", "native*", "benchmarks*", "ok._bin*",
+    "build", "build.*", "logs", "logs.*",
+]
 
 [tool.setuptools.package-data]
 ok = ["assets/*.png"]
 
 # Translations load from ok/ui/qt/resources.py (:/i18n); the sources it is built from stay out of the wheel.
 [tool.setuptools.exclude-package-data]
+"ok" = ["_bin/*"]
 "ok.ui.qt" = ["qt.qrc"]
 "ok.ui.qt.i18n" = ["*.ts", "*.qm"]

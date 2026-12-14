@@ -6,12 +6,12 @@ import numpy as np
 from ok import WindowsGraphicsCaptureHDRMethod
 from ok.device.capture_methods import update
 from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
-from ok.device.capture_methods.windows_graphics_hdr import _half_float_tables
+from ok.capture.windows.python_wgc import PythonHDRSession, PythonWGCSession, _half_float_tables
 from ok.rotypes.Windows.Graphics.DirectX import DirectXPixelFormat
 
 
 def test_hdr_padded_rows_convert_rgba_to_owned_bgra():
-    method = object.__new__(WindowsGraphicsCaptureHDRMethod)
+    method = PythonHDRSession()
     method.last_size = SimpleNamespace(Height=2, Width=2)
     # A third pixel represents row padding, which must not enter the image.
     source = np.array([
@@ -47,7 +47,7 @@ def test_color_table_matches_shader_math_and_clamps_invalid_values():
 
 
 def test_hdr_resize_and_device_reset_keep_float_pixel_format():
-    method = object.__new__(WindowsGraphicsCaptureHDRMethod)
+    method = PythonHDRSession()
     method.cputex = Mock()
     old_texture = method.cputex
     method.frame_pool = Mock()
@@ -60,7 +60,7 @@ def test_hdr_resize_and_device_reset_keep_float_pixel_format():
     method.frame_pool.Recreate.assert_called_once_with(
         method.rtdevice, DirectXPixelFormat.R16G16B16A16Float, 2, size)
     assert method.cputex is None
-    assert object.__new__(WindowsGraphicsCaptureMethod).pixel_format == DirectXPixelFormat.B8G8R8A8UIntNormalized
+    assert PythonWGCSession().pixel_format == DirectXPixelFormat.B8G8R8A8UIntNormalized
 
 
 def test_config_selects_hdr_and_failed_hdr_uses_configured_fallback():

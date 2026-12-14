@@ -1,7 +1,7 @@
 import unittest
 
 from ok.device.interaction_methods.browser import BrowserInteraction
-from tests.browser_edge_helpers import EdgeTestCase, skip_without_edge
+from browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 # Records the DOM events a cloud game SDK reads.
 RECORDER = '''<body style="margin:0"><input id="t" style="position:absolute;left:300px;top:300px">
