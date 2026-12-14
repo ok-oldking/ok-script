@@ -502,8 +502,8 @@ class TestDeviceManagerChildSession(unittest.TestCase):
         self.assertEqual(['WGC', 'BitBlt'], manager.available_capture_methods({'device': 'windows'}))
         self.assertEqual(['PostMessage', 'Pynput'], manager.available_interaction_methods({'device': 'windows'}))
         self.assertEqual('WGC', manager.get_preferred_capture())
-        self.assertEqual('Pynput', manager.get_preferred_interaction())
-        self.assertIs(PynputInteraction, manager.win_interaction_class)
+        self.assertEqual('PostMessage', manager.get_preferred_interaction())
+        self.assertIs(PostMessageInteraction, manager.win_interaction_class)
         # Saved config is untouched (temporary change only).
         self.assertEqual('ChildSession', cfg['capture'])
         self.assertEqual('ChildSession', cfg['interaction'])
@@ -515,40 +515,40 @@ class TestDeviceManagerChildSession(unittest.TestCase):
         self.assertEqual(['WGC', 'BitBlt'], cap_names)
         self.assertEqual(0, cap_index)
         self.assertEqual(['PostMessage', 'Pynput'], int_names)
-        self.assertEqual(1, int_index)
+        self.assertEqual(0, int_index)
 
         # Attempting to select ChildSession is ignored.
         manager.set_capture('ChildSession')
         manager.set_interaction('ChildSession')
         manager.start.assert_not_called()
         self.assertEqual('WGC', manager.get_preferred_capture())
-        self.assertEqual('Pynput', manager.get_preferred_interaction())
+        self.assertEqual('PostMessage', manager.get_preferred_interaction())
 
         # Picking another available option stays temporary without mutating saved config.
         manager.set_capture('BitBlt')
-        manager.set_interaction('PostMessage')
+        manager.set_interaction('Pynput')
         self.assertEqual('BitBlt', manager.get_preferred_capture())
-        self.assertEqual('PostMessage', manager.get_preferred_interaction())
-        self.assertIs(PostMessageInteraction, manager.win_interaction_class)
+        self.assertEqual('Pynput', manager.get_preferred_interaction())
+        self.assertIs(PynputInteraction, manager.win_interaction_class)
         self.assertEqual('ChildSession', cfg['capture'])
         self.assertEqual('ChildSession', cfg['interaction'])
         self.assertEqual([], writes)
 
     def test_app_in_child_session_resets_non_default_saved_selection_temporarily(self):
-        from ok.device.interaction import PynputInteraction
+        from ok.device.interaction import PostMessageInteraction
 
-        saved = {'preferred': 'pc', 'capture': 'BitBlt', 'interaction': 'PostMessage'}
+        saved = {'preferred': 'pc', 'capture': 'BitBlt', 'interaction': 'Pynput'}
         manager, cfg, writes = self._init_manager(saved, in_child=True)
         manager.device_dict = {'pc': {'device': 'windows'}}
 
         self.assertEqual('WGC', manager.get_preferred_capture())
-        self.assertEqual('Pynput', manager.get_preferred_interaction())
-        self.assertIs(PynputInteraction, manager.win_interaction_class)
+        self.assertEqual('PostMessage', manager.get_preferred_interaction())
+        self.assertIs(PostMessageInteraction, manager.win_interaction_class)
         self.assertEqual('BitBlt', cfg['capture'])
-        self.assertEqual('PostMessage', cfg['interaction'])
+        self.assertEqual('Pynput', cfg['interaction'])
         self.assertEqual([], writes)
 
-    def test_app_in_child_session_keeps_configured_interaction_when_pynput_not_configured(self):
+    def test_app_in_child_session_keeps_custom_default_when_pynput_is_available(self):
         from ok.device.interaction import PostMessageInteraction
 
         class CustomInteraction(PostMessageInteraction):
@@ -558,18 +558,32 @@ class TestDeviceManagerChildSession(unittest.TestCase):
             'windows': {
                 'exe': ['Game.exe'],
                 'capture_method': ['WGC', 'BitBlt'],
-                'interaction': [CustomInteraction],
+                'interaction': [CustomInteraction, 'Pynput'],
             },
         }
         saved = {'preferred': 'pc', 'capture': 'WGC', 'interaction': 'CustomInteraction'}
         manager, cfg, writes = self._init_manager(saved, in_child=True, app_config=app_cfg)
         manager.device_dict = {'pc': {'device': 'windows'}}
 
-        self.assertEqual(['CustomInteraction'], manager.available_interaction_methods({'device': 'windows'}))
+        self.assertEqual(['CustomInteraction', 'Pynput'], manager.available_interaction_methods({'device': 'windows'}))
         self.assertEqual('CustomInteraction', manager.get_preferred_interaction())
         self.assertIs(CustomInteraction, manager.win_interaction_class)
         self.assertEqual('CustomInteraction', cfg['interaction'])
         self.assertEqual([], writes)
+
+    def test_app_in_child_session_allows_pynput_as_default_or_fallback(self):
+        from ok.device.interaction import PynputInteraction
+
+        for interaction in (['Pynput', 'PostMessage'], 'Pynput', []):
+            with self.subTest(interaction=interaction):
+                app_config = {'windows': {'exe': ['Game.exe'], 'interaction': interaction}}
+                saved = {'preferred': 'pc', 'interaction': 'PostMessage'}
+                manager, cfg, writes = self._init_manager(saved, in_child=True, app_config=app_config)
+                manager.device_dict = {'pc': {'device': 'windows'}}
+                self.assertEqual('Pynput', manager.get_preferred_interaction())
+                self.assertIs(PynputInteraction, manager.win_interaction_class)
+                self.assertEqual('PostMessage', cfg['interaction'])
+                self.assertEqual([], writes)
 
     def test_pynput_interaction_keeps_game_on_top_in_child_session(self):
         from ok.device.interaction_methods.pynput import PynputInteraction
