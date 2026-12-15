@@ -236,6 +236,32 @@ class TestRunCodeTab(unittest.TestCase):
         communicate.task_list_updated.emit()
         self.assertIs(tab.task_selector.currentData(), replacement)
 
+    def test_dispose_during_screenshot_preparation_ignores_result(self):
+        image_path = os.path.join(self.temp_dir.name, "frame.png")
+        cv2.imwrite(image_path, np.zeros((16, 24, 3), np.uint8))
+
+        for path in (image_path, os.path.join(self.temp_dir.name, "missing.png")):
+            with self.subTest(path=path):
+                tab = self._make_tab()
+                tab.selected_images = [path]
+                # Hold the worker until disposal, then deliver its result through Qt.
+                with patch.object(threading.Thread, "start", autospec=True) as start:
+                    tab.run_code()
+                worker = start.call_args.args[0]
+                tab.dispose()
+                status = tab.output_status.text()
+                with (
+                    patch.object(tab.session, "submit") as submit,
+                    patch("ok.ui.qt.debug.RunCodeTab.show_toast") as toast,
+                ):
+                    worker.start()
+                    worker.join(2)
+                    self.assertFalse(worker.is_alive())
+                    QApplication.processEvents()
+                    submit.assert_not_called()
+                    toast.assert_not_called()
+                    self.assertEqual(status, tab.output_status.text())
+
     def test_screenshot_replay_and_cancel_run(self):
         image_path = os.path.join(self.temp_dir.name, "frame.png")
         cv2.imwrite(image_path, np.full((16, 24, 3), 128, dtype=np.uint8))

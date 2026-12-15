@@ -191,6 +191,7 @@ class RunCodeTab(QWidget):
         return separator
 
     def dispose(self):
+        self._preparing = False
         communicate.task_list_updated.disconnect(self._refresh_task_selector)
 
     def select_screenshots(self):
@@ -306,6 +307,8 @@ class RunCodeTab(QWidget):
         _emit_safe(self.capture_prepared, result)
 
     def _on_capture_prepared(self, result):
+        if not self._preparing:
+            return
         self._preparing = False
         code, task, capture, interaction, error = result
         if error is not None:
