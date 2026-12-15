@@ -8,7 +8,7 @@ from ok.device.capture import BaseWindowsCaptureMethod, BrowserCaptureMethod
 from ok.core.events import communicate
 from ok.core.notifications import alert_error, alert_info
 from ok.util.os_support import IS_WINDOWS
-from ok.util.process import is_admin, execute, WINDOWS_START_METHOD_START
+from ok.util.process import is_admin, execute, parse_resize_size, WINDOWS_START_METHOD_START
 
 logger = Logger.get_logger(__name__)
 
@@ -484,24 +484,52 @@ class StartController:
                 None,
             )
 
-    def resize_to_requested_size(self):
-        """Apply the ``--resize WIDTHxHEIGHT`` command line argument once the game is ready."""
+    def configured_resize_size(self):
+        """The size chosen in "Resize Game Window To", or None for "Only When Unsupported".
+
+        The choice applies only while "Auto Resize Game Window" is on, and only when it is
+        one of the app's ``supported_resolution['resize_to']`` sizes.
+        """
+        from ok.util.GlobalConfig import RESIZE_GAME_WINDOW_TO, resize_size_options
+        supported_resolution = (getattr(self, 'config', None) or {}).get('supported_resolution') or {}
+        choices = resize_size_options(supported_resolution.get('resize_to'))
+        global_config = getattr(og, 'global_config', None)
+        if not choices or global_config is None:
+            return None
+        try:
+            basic_options = global_config.get_config('Basic Options') or {}
+        except Exception as e:
+            logger.warning(f'read Basic Options failed: {e}')
+            return None
+        if not basic_options.get('Auto Resize Game Window', True):
+            return None
+        value = basic_options.get(RESIZE_GAME_WINDOW_TO)
+        if value not in choices:
+            return None
+        return parse_resize_size(value)
+
+    def requested_resize_size(self):
+        """``--resize WIDTHxHEIGHT`` if given; it overrides the "Resize Game Window To" setting."""
         args = getattr(getattr(og, 'ok', None), 'args', None) or {}
-        size = args.get('resize')
+        return args.get('resize') or self.configured_resize_size()
+
+    def resize_to_requested_size(self):
+        """Resize to :meth:`requested_resize_size` once the game is ready."""
+        size = self.requested_resize_size()
         if not size:
             return None
         capture_method = og.device_manager.capture_method
         if not isinstance(capture_method, BaseWindowsCaptureMethod) or capture_method.hwnd_window is None:
-            logger.warning(f'--resize {size[0]}x{size[1]} ignored, the capture method is not a Windows window')
+            logger.warning(f'resize to {size[0]}x{size[1]} ignored, the capture method is not a Windows window')
             return False
         hwnd_window = capture_method.hwnd_window
         # A game resets its own resolution at times (a few seconds after launch, after login),
         # so keep the requested size in force for the whole run, not only now.
         hwnd_window.enforce_size(size)
         if hwnd_window.width == size[0] and hwnd_window.height == size[1]:
-            logger.info(f'--resize: window is already {size[0]}x{size[1]}')
+            logger.info(f'resize: window is already {size[0]}x{size[1]}')
             return True
-        logger.info(f'--resize: resizing game window from {hwnd_window.width}x{hwnd_window.height} '
+        logger.info(f'resize: resizing game window from {hwnd_window.width}x{hwnd_window.height} '
                     f'to {size[0]}x{size[1]}')
         success = bool(hwnd_window.try_resize_to([size], force=True))
         if not success:
@@ -527,6 +555,9 @@ class StartController:
         if not supported:
             resize_success = False
             if resize_to and is_windows_capture and auto_resize_enabled:
+                if chosen := self.configured_resize_size():
+                    # Try the size chosen in settings first.
+                    resize_to = [chosen] + [size for size in resize_to if tuple(size) != chosen]
                 resize_success = capture_method.hwnd_window.try_resize_to(resize_to)
             if not resize_success:
                 error = self.tr(

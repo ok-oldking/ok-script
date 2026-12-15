@@ -9,7 +9,7 @@ from ok.device.capture_methods.browser_webrtc import (
     parse_message,
     place_in_viewport,
 )
-from tests.browser_edge_helpers import EdgeTestCase, skip_without_edge
+from browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 # Mimics a cloud game SDK in canvas player mode: the remote WebRTC track is never attached to a
 # <video>; the page draws it on a canvas. Headless browsers may gather no ICE candidates (no usable

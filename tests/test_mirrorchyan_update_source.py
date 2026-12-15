@@ -1,20 +1,14 @@
 import os
-import sys
 import time
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
 from PySide6.QtWidgets import QApplication, QWidget
 
 from ok.ui.qt.about import MirrorChyan
-from tests.qt_helpers import wait
+from qt_helpers import wait
 
 app = QApplication.instance() or QApplication([])
 

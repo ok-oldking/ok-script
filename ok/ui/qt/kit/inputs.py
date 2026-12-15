@@ -5,6 +5,8 @@ styled by the kit stylesheet and are used directly. This module adds the
 inputs that need structure beyond a stylesheet.
 """
 
+import sys
+
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QPainter, QPalette
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QListView, QSpinBox,
@@ -17,6 +19,29 @@ from ok.ui.qt.kit.theme import theme
 POPUP_ANIMATION_DURATION = 160
 POPUP_GAP = 2
 POPUP_SCREEN_WIDTH_INSET = 100
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
+    _user32.GetWindow.restype = wintypes.HWND
+    _user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+    _user32.GetWindowLongW.restype = wintypes.LONG
+    _user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                     ctypes.c_int, wintypes.UINT)
+    _user32.SetWindowPos.restype = wintypes.BOOL
+
+GW_HWNDPREV = 3
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
+HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
+SWP_NOOWNERZORDER = 0x0200
 
 
 class _FocusedWheelFilter(QObject):
@@ -80,6 +105,7 @@ class ComboBox(QComboBox):
         require_focus_for_wheel(self)
         self._reveal_pending = False
         self._popup_rest_position = None
+        self._popup_lowered = False
         self._popup_animation = QVariantAnimation(self)
         self._popup_animation.setDuration(POPUP_ANIMATION_DURATION)
         self._popup_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -134,6 +160,7 @@ class ComboBox(QComboBox):
             view.doItemsLayout()
             super().showPopup()
             if popup.isVisible():
+                self._place_popup_in_z_order(popup)
                 self._adjust_popup_geometry(view, popup)
                 if animate and view.height() > 0:
                     self._animate_popup(view, popup)
@@ -143,6 +170,36 @@ class ComboBox(QComboBox):
             if animate and self._popup_rest_position is None:
                 # No slide running (not shown, overlapping, or an exception): never leave it transparent.
                 popup.setWindowOpacity(1.0)
+
+    def _place_popup_in_z_order(self, popup) -> None:
+        """Keep a popup opened while the app is inactive behind the windows that cover the app.
+
+        Qt creates the popup as an unowned topmost window. Opened through accessibility (ok-use,
+        screen readers) while another app is in front, it appeared above that app. It goes just
+        above this combo's own window instead, and is topmost again when opened from the active app.
+        """
+        if sys.platform != "win32":
+            return
+        background = QApplication.applicationState() != Qt.ApplicationState.ApplicationActive
+        if not background and not self._popup_lowered:
+            return
+        popup_hwnd = int(popup.winId())
+        if background:
+            owner_hwnd = int(self.window().winId())
+            above_owner = _user32.GetWindow(owner_hwnd, GW_HWNDPREV)
+            if above_owner == popup_hwnd:
+                return
+            # Placed after a non-topmost window, a topmost window loses its topmost status.
+            if not above_owner or _user32.GetWindowLongW(above_owner, GWL_EXSTYLE) & WS_EX_TOPMOST:
+                insert_after = HWND_NOTOPMOST  # the owner is the highest non-topmost window
+            else:
+                insert_after = above_owner
+            self._popup_lowered = True
+        else:
+            insert_after = HWND_TOPMOST
+            self._popup_lowered = False
+        _user32.SetWindowPos(popup_hwnd, insert_after, 0, 0, 0, 0,
+                             SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
 
     def _adjust_popup_geometry(self, view, popup) -> None:
         screen = self.screen().availableGeometry()

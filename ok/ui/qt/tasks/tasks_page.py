@@ -780,7 +780,7 @@ class TasksPage(QWidget):
     """
 
     state_name = "tasks_page"
-    """Config file remembering the last selected filter tab."""
+    """Config file remembering the last selected filter tab and the last run one-time task."""
 
     def __init__(self, parent=None, title: str = None):
         super().__init__(parent)
@@ -791,7 +791,7 @@ class TasksPage(QWidget):
         self.groups = {}
         self.selected_task = None
 
-        self.state = Config(self.state_name, {"filter": KIND_ALL})
+        self.state = Config(self.state_name, {"filter": KIND_ALL, "last_task": ""})
         self.title_label = Label(title or _t("MainWindow", "Tasks"), "display")
         self.filter_tabs = TabStrip()
         self.filter_tabs.current_changed.connect(self._on_filter_changed)
@@ -858,6 +858,8 @@ class TasksPage(QWidget):
         self.trigger_section.set_rows(trigger_rows)
         self._build_filters()
         selected = self.selected_task if self.selected_task in self.rows else None
+        if selected is None:
+            selected = self._last_run_task()
         if selected is None and (self.onetime_tasks or self.trigger_tasks):
             selected = (self.onetime_tasks or self.trigger_tasks)[0]
         self.select_task(selected)
@@ -1022,7 +1024,25 @@ class TasksPage(QWidget):
                 QTimer.singleShot(0, row, ensure_selected_visible)
         self.detail.show_task(task, row.is_trigger if row is not None else False)
 
+    @staticmethod
+    def _task_key(task) -> str:
+        cls = type(task)
+        return f"{cls.__module__}.{cls.__qualname__}:{getattr(task, 'name', '')}"
+
+    def _last_run_task(self):
+        """The one-time task that last started a run, if this page still lists it."""
+        key = self.state.get("last_task")
+        if not key:
+            return None
+        return next((task for task in self.onetime_tasks if self._task_key(task) == key), None)
+
+    def _remember_run(self, task) -> None:
+        if task in self.onetime_tasks and getattr(task, 'running', False):
+            self.state["last_task"] = self._task_key(task)
+
     def _on_task_event(self, task=None) -> None:
+        if task is not None:
+            self._remember_run(task)
         if task is not None and task in self.rows:
             self.rows[task].refresh()
         else:

@@ -2,7 +2,7 @@ import asyncio
 import unittest
 
 from ok.device.capture_methods.browser import FAKE_POINTER_LOCK_JS
-from tests.browser_edge_helpers import EdgeTestCase, skip_without_edge
+from browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 # Mimics the cloud game SDK: caches requestPointerLock on the element, locks on mouse down and
 # sends Esc (records 'esc') when the lock is lost or refused.

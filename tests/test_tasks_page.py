@@ -337,6 +337,25 @@ class TestTasksPage(QtTestCase):
         self.assertEqual("Daily", page.detail.title_label.text())
         self.assertIn("Flag", page.detail.form.config_widget_by_key)
 
+    def test_last_run_onetime_task_is_selected_on_open(self):
+        daily, nest = FakeTask("Daily"), FakeTask("Nest")
+        combat = FakeTask("Combat")
+        page = self.make_page([daily, nest], [combat])
+        combat.running = True
+        page._on_task_event(combat)
+        nest.running = True
+        page._on_task_event(nest)
+
+        reopened = self.make_page([FakeTask("Daily"), FakeTask("Nest")], [FakeTask("Combat")])
+        self.assertEqual("Nest", reopened.selected_task.name)
+
+    def test_trigger_run_is_not_remembered(self):
+        daily, combat = FakeTask("Daily"), FakeTask("Combat")
+        page = self.make_page([daily], [combat])
+        combat.running = True
+        page._on_task_event(combat)
+        self.assertEqual("", page.state.get("last_task"))
+
     def test_clicking_a_row_opens_it(self):
         daily, nest = FakeTask("Daily"), FakeTask("Nest")
         page = self.make_page([daily, nest])

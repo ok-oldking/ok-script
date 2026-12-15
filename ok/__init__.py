@@ -803,7 +803,8 @@ class OK:
             windows_config.setdefault('start_method', default_start_method)
             _filter_windows_capture_methods(windows_config, wgc_available)
 
-        register_basic(self.global_config, enable_blur=callable(config.get('blur_area')))
+        register_basic(self.global_config, enable_blur=callable(config.get('blur_area')),
+                       resize_to=(config.get('supported_resolution') or {}).get('resize_to'))
         register_launcher(self.global_config, pyappify)
         register_notifications(self.global_config)
         og.global_config = self.global_config

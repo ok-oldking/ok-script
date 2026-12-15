@@ -42,6 +42,12 @@ class TestMainWindowStartupTab(unittest.TestCase):
         window.about_tab.check_for_updates.assert_not_called()
 
     @patch("ok.ui.qt.MainWindow.pyappify.kill_pyappify")
+    @patch("ok.ui.qt.MainWindow.pyappify.is_package_install", return_value=True, create=True)
+    def test_portable_shutdown_leaves_the_launcher_alone(self, _portable, kill_pyappify):
+        self.assertIsNone(request_pyappify_shutdown())
+        kill_pyappify.assert_not_called()
+
+    @patch("ok.ui.qt.MainWindow.pyappify.kill_pyappify")
     def test_pyappify_shutdown_does_not_block_gui_thread(self, kill_pyappify):
         thread = request_pyappify_shutdown()
 

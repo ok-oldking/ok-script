@@ -2,7 +2,6 @@ import importlib
 import importlib.util
 import json
 import os
-import sys
 import unittest
 from types import SimpleNamespace
 from contextlib import contextmanager
@@ -10,11 +9,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-HELPER_PATH = PROJECT_ROOT / "ok" / "gui" / "util" / "pyappify_startup.py"
+# Load the helper from the ok package being tested (the checkout or an installed wheel)
+# without running ok/__init__.py.
+HELPER_PATH = Path(importlib.util.find_spec("ok").origin).parent / "gui" / "util" / "pyappify_startup.py"
 PYAPPIFY_ENV_KEYS = [
     "PYAPPIFY_APP_VERSION",
     "PYAPPIFY_APP_STARTING_VERSION",

@@ -262,6 +262,48 @@ def show_title_bar(hwnd):
         return False
 
 
+# Frame styles hide_title_bar removes to make the client area the whole window.
+_FRAME_STYLE = (win32con.WS_CAPTION | win32con.WS_THICKFRAME | win32con.WS_SYSMENU
+                | win32con.WS_MINIMIZEBOX | win32con.WS_MAXIMIZEBOX)
+_FRAME_EX_STYLE = (win32con.WS_EX_DLGMODALFRAME | win32con.WS_EX_CLIENTEDGE | win32con.WS_EX_STATICEDGE
+                   | win32con.WS_EX_WINDOWEDGE)
+
+
+def set_window_style(hwnd, style, ex_style):
+    """Set the window's style and extended style and redraw its frame."""
+    try:
+        win32gui.SetWindowLong(hwnd, win32con.GWL_STYLE, style)
+        win32gui.SetWindowLong(hwnd, win32con.GWL_EXSTYLE, ex_style)
+        win32gui.SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                              win32con.SWP_FRAMECHANGED | win32con.SWP_NOMOVE | win32con.SWP_NOSIZE
+                              | win32con.SWP_NOZORDER | win32con.SWP_SHOWWINDOW)
+        time.sleep(0.01)
+        return True
+    except Exception as e:
+        logger.error(f"set_window_style failed for window '{hwnd}'", e)
+        return False
+
+
+def hide_title_bar(hwnd):
+    """Make the window borderless: no title bar and no resize frame.
+
+    Returns the ``(style, ex_style)`` it had before, for :func:`set_window_style`, or None on failure.
+    """
+    try:
+        style = win32gui.GetWindowLong(hwnd, win32con.GWL_STYLE)
+        ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+        if not set_window_style(hwnd, style & ~_FRAME_STYLE, ex_style & ~_FRAME_EX_STYLE):
+            return None
+        if win32gui.GetWindowLong(hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
+            logger.warning(f"Failed to hide the title bar of window '{hwnd}'.")
+            return None
+        logger.info(f"Title bar hidden for window '{hwnd}'.")
+        return style, ex_style
+    except Exception as e:
+        logger.error(f"hide_title_bar failed for window '{hwnd}'", e)
+        return None
+
+
 def resize_window(hwnd, width, height):
     if not hwnd:
         logger.info("Invalid window handle provided.")
