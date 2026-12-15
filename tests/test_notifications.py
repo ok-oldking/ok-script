@@ -195,7 +195,7 @@ def test_ntfy_provider_publishes_json_to_server_root():
 
     assert post.call_args.args[0] == 'https://ntfy.example.com/sub/'
     assert post.call_args.kwargs['json'] == {
-        'topic': 'my-topic', 'title': '標題', 'message': 'Message\n[1 image(s) attached]'}
+        'topic': 'my-topic', 'title': '標題', 'message': 'Message\n[1 image(s) not sent: ntfy notifications are text only]'}
     assert post.call_args.kwargs['headers'] == {'Authorization': 'Bearer tk_abc'}
 
 

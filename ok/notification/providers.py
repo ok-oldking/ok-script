@@ -254,7 +254,8 @@ class NtfyProvider:
             return False
         text = str(message or '')
         if images:
-            suffix = f'[{len(images)} image(s) attached]'
+            # This provider publishes text only, so say plainly that screenshots were dropped.
+            suffix = f'[{len(images)} image(s) not sent: ntfy notifications are text only]'
             text = f'{text}\n{suffix}' if text else suffix
         # JSON publishing to the server root keeps non-ASCII titles out of HTTP headers.
         payload = {'topic': topic, 'message': text or str(title or '')}
