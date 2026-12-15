@@ -12,6 +12,14 @@ from ok.util.GlobalConfig import CREATE_DESKTOP_SHORTCUT, CREATE_START_MENU_SHOR
 
 
 class TestShortcutNotification(unittest.TestCase):
+    def test_manager_disables_shortcuts_for_headless_tasks(self):
+        with patch.dict(os.environ, {'OK_DISABLE_PYAPPIFY': '1'}), \
+                patch.object(shortcut, 'sys', SimpleNamespace(modules={})), \
+                patch.object(pyappify, 'create_shortcut', create=True) as create:
+            self.assertIsNone(shortcut.create_app_shortcut({CREATE_DESKTOP_SHORTCUT: True,
+                                                            CREATE_START_MENU_SHORTCUT: True}))
+            create.assert_not_called()
+
     def test_startup_respects_setup_and_preserves_legacy_shortcut_preferences(self):
         for version, exe, portable, start_menu, desktop, expected in (
             ('2.0.0-beta.2', 'app.exe', False, True, True, (True, False)),

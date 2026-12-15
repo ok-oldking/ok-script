@@ -47,7 +47,7 @@ def create_app_shortcut(basic_config=None):
         # Never write real Start Menu/Desktop shortcuts pointing at a test run.
         return None
     if not shortcut_supported():
-        logger.info('skip creating shortcut because pyappify has no create_shortcut')
+        logger.info('skip creating shortcuts because PyAppify shortcuts are disabled or unavailable')
         return None
     import pyappify
     basic_config = basic_config if basic_config is not None else {}

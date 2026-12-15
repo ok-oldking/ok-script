@@ -129,8 +129,8 @@ _basic_options_description = {ENABLE_MCP_SERVER: 'Allow local coding agents to c
 
 
 def shortcut_supported():
-    """Whether the installed pyappify can create shortcuts on this system."""
-    if os.name != 'nt':
+    """Whether this launch allows PyAppify to create shortcuts."""
+    if os.name != 'nt' or os.environ.get('OK_DISABLE_PYAPPIFY') == '1':
         return False
     try:
         import pyappify
