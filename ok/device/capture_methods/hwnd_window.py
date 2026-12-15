@@ -24,6 +24,13 @@ ENFORCE_MIN_INTERVAL = 2  # first interval between resizes, doubled after each o
 ENFORCE_MAX_INTERVAL = 60
 ENFORCE_STABLE_TIME = 30  # size held this long after a resize: back to the first interval
 
+# Back off repeated background mute polls only. Unmute can be a one-off
+# request when the user changes settings or closes the app.
+AUDIO_UNAVAILABLE_RETRY_SECONDS = 60.0
+_E_NOTFOUND = -2147023728  # HRESULT_FROM_WIN32(ERROR_NOT_FOUND)
+_audio_retry_after = {}
+_audio_retry_lock = threading.Lock()
+
 
 class HwndWindow:
 
@@ -573,17 +580,60 @@ def get_mute_state(hwnd):
         return 0
 
 
+def _audio_not_found(error):
+    return (getattr(error, 'hresult', None) == _E_NOTFOUND
+            or getattr(error, 'winerror', None) == _E_NOTFOUND
+            or isinstance(error, OSError) and error.errno == _E_NOTFOUND)
+
+
+def _missing_audio_endpoint(audio, error):
+    # GetAllSessions can also fail while enumerating individual sessions.
+    # Confirm the default render endpoint itself is missing.
+    if not _audio_not_found(error):
+        return False
+    try:
+        return audio.GetSpeakers() is None
+    except Exception as probe_error:
+        if _audio_not_found(probe_error):
+            return True
+        raise
+
+
+def _mute_sessions(audio, target, mute):
+    now = time.monotonic()
+    with _audio_retry_lock:
+        for key, deadline in list(_audio_retry_after.items()):
+            if deadline <= now:
+                del _audio_retry_after[key]
+        if mute and target in _audio_retry_after:
+            return ()
+
+    try:
+        sessions = audio.GetAllSessions()
+    except Exception as error:
+        if not _missing_audio_endpoint(audio, error):
+            raise
+        with _audio_retry_lock:
+            if target in _audio_retry_after:
+                return ()
+            _audio_retry_after[target] = now + AUDIO_UNAVAILABLE_RETRY_SECONDS
+        logger.warning(f"No default audio endpoint, skip mute for {target}. Exception: {error}")
+        return ()
+
+    with _audio_retry_lock:
+        _audio_retry_after.pop(target, None)
+    return sessions
+
 
 def set_mute_state(hwnd, mute):
     try:
         from pycaw.api.audioclient import ISimpleAudioVolume
         from pycaw.utils import AudioUtilities
         _, pid = win32process.GetWindowThreadProcessId(hwnd)
-        sessions = AudioUtilities.GetAllSessions()
-        for session in sessions:
+        for session in _mute_sessions(AudioUtilities, (hwnd, pid), mute):
             if session.Process and session.Process.pid == pid:
                 volume = session._ctl.QueryInterface(ISimpleAudioVolume)
                 volume.SetMute(mute, None)
                 break
     except Exception as e:
-        logger.warning(f"No default audio endpoint, skip mute. Exception: {e}")
+        logger.warning(f"set_mute_state failed for hwnd={hwnd}, mute={mute}: {e}")
