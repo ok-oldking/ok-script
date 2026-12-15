@@ -94,6 +94,7 @@ class AspectView(QWidget):
 class ChildSessionTab(QWidget):
     status_ready = Signal(dict)
     agent_launch_failed = Signal(str)
+    _launch_failure_ready = Signal(int, str)
 
     def __init__(self, config, device_manager, parent=None):
         super().__init__(parent)
@@ -119,6 +120,8 @@ class ChildSessionTab(QWidget):
         self._disposed = False
         self._status = {}
         self._startup_guard = None
+        self._autostart_pending = False
+        self._agent_responded = False
         self._launch_generation = 0
         self._launching_agent = False
         self._stopping = False
@@ -199,7 +202,7 @@ class ChildSessionTab(QWidget):
 
         theme.install(self)
         self.status_ready.connect(self._apply_status)
-        self.agent_launch_failed.connect(self._on_agent_launch_failed)
+        self._launch_failure_ready.connect(self._on_agent_launch_failed)
         communicate.child_session_connect.connect(self._on_start_requested)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -297,10 +300,11 @@ class ChildSessionTab(QWidget):
         if self._refreshing:
             return
         self._refreshing = True
-        threading.Thread(target=self._collect_status, daemon=True, name='ChildSessionStatus').start()
+        threading.Thread(target=self._collect_status, args=(self._launch_generation,),
+                         daemon=True, name='ChildSessionStatus').start()
 
-    def _collect_status(self):
-        status = {}
+    def _collect_status(self, generation: int):
+        status = {'generation': generation}
         try:
             status['enabled'] = win_api.is_enabled()
             session = win_api.child_session_id()
@@ -316,6 +320,8 @@ class ChildSessionTab(QWidget):
 
     def _apply_status(self, status):
         self._refreshing = False
+        if not self._agent_launch_is_current(status.get('generation', self._launch_generation)):
+            return
         self._status = status
         info = status.get('agent')
         session = status.get('session')
@@ -330,10 +336,10 @@ class ChildSessionTab(QWidget):
             self.state_pill.setText(_tr('Starting'))
             self.state_pill.set_tone('accent')
         elif self.view.is_connected and info:
-            self._agent_launch_error = None
+            self._on_agent_response()
             self.state_pill.setText(_tr('Running'))
             self.state_pill.set_tone('success')
-        elif self.view.is_connected and not self._agent_launch_error:
+        elif self.view.is_connected and self._agent_launch_error is None:
             self.state_pill.setText(_tr('Starting'))
             self.state_pill.set_tone('accent')
         else:
@@ -351,7 +357,7 @@ class ChildSessionTab(QWidget):
                     title=(info.get('title') or '').strip(), width=info.get('width'), height=info.get('height')))
             else:
                 parts.append(_tr('game: not started'))
-        elif session is not None:
+        elif session is not None and self._agent_launch_error is None:
             parts.append(_tr('agent: starting...'))
         if not status.get('enabled', True):
             parts.append(_tr('Child sessions are off in Windows. Enable them in Settings.'))
@@ -426,7 +432,36 @@ class ChildSessionTab(QWidget):
                       'your Windows account, then start again.'),
             tone='danger', duration=0)
 
+    def _on_agent_response(self):
+        if self._agent_responded:
+            return
+        self._agent_responded = True
+        self._remove_pending_autostart()
+        if self._agent_launch_error is not None:
+            self._clear_error_toast()
+            self._agent_launch_error = None
+
+    def _prepare_autostart(self):
+        # The shortcut is only needed from sign-in until the agent responds.
+        try:
+            host.install_autostart(self.project)
+            self._autostart_pending = True
+        except Exception as e:
+            logger.warning(f'could not install child-session agent autostart fallback: {e}')
+
+    def _remove_pending_autostart(self):
+        if not self._autostart_pending:
+            return
+        try:
+            if host.remove_autostart(self.project):
+                self._autostart_pending = False
+            else:
+                logger.warning('could not remove child-session autostart shortcut')
+        except Exception as e:
+            logger.warning(f'could not remove child-session autostart shortcut: {e}')
+
     def _release_startup_guard(self):
+        self._remove_pending_autostart()
         guard = self._startup_guard
         self._startup_guard = None
         if guard is not None:
@@ -461,7 +496,7 @@ class ChildSessionTab(QWidget):
 
     def _report_agent_launch_failure(self, generation: int, message: str):
         if self._agent_launch_is_current(generation):
-            self.agent_launch_failed.emit(message)
+            self._launch_failure_ready.emit(generation, message)
 
     def _launch_agent_worker(self, generation: int, elevate: bool):
         try:
@@ -486,10 +521,11 @@ class ChildSessionTab(QWidget):
         finally:
             self._launching_agent = False
 
-    def _on_agent_launch_failed(self, message: str):
-        if self._disposed:
+    def _on_agent_launch_failed(self, generation: int, message: str):
+        if not self._agent_launch_is_current(generation) or self._agent_responded:
             return
         self._agent_launch_error = message
+        self.agent_launch_failed.emit(message)
         self.refresh()
         self._clear_error_toast()
         self._error_toast = show_toast(
@@ -515,12 +551,8 @@ class ChildSessionTab(QWidget):
             return
         self._clear_error_toast()
         self._agent_launch_error = None
+        self._agent_responded = False
         host.sync_agent_config(self.windows_config)
-        # Keep a sign-in fallback for Windows configurations where direct token launch is denied.
-        try:
-            host.install_autostart(self.project)
-        except Exception as e:
-            logger.warning(f'could not install child-session agent autostart fallback: {e}')
         self._cancel_reconnect()
         self._stopping = False
         saved = credentials.load_for_connect()
@@ -549,6 +581,7 @@ class ChildSessionTab(QWidget):
         logger.info(f'child session start requested (saved_credentials={saved is not None})')
         try:
             user_name, password = saved if saved is not None else (None, None)
+            self._prepare_autostart()
             self.view.connect_session(*self.resolution, user_name, password)
         except Exception as e:
             self._starting = False

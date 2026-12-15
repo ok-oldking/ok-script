@@ -1303,8 +1303,8 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
 
         with patch('ok.child_session.host.settings', return_value={}), \
                 patch('ok.child_session.host.sync_agent_config'), \
-                patch('ok.child_session.host.install_autostart'), \
-                patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.install_autostart') as install, \
+                patch('ok.child_session.host.remove_autostart') as remove, \
                 patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.child_session_id', return_value=None), \
@@ -1384,6 +1384,8 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
                 with patch.object(tab, '_ask_password', side_effect=fake_ask):
                     tab.start_session(ask_password=True)
                 self.assertEqual([True], calls)
+                install.assert_not_called()
+                remove.assert_not_called()
             finally:
                 tab.dispose()
                 window.close()
@@ -1404,8 +1406,8 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
         with rdp_stack, \
                 patch('ok.child_session.host.settings', return_value={'auto_connect': True}), \
                 patch('ok.child_session.host.sync_agent_config'), \
-                patch('ok.child_session.host.install_autostart'), \
-                patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.install_autostart') as install, \
+                patch('ok.child_session.host.remove_autostart') as remove, \
                 patch('ok.child_session.host.StartupAppsLogonGuard'), \
                 patch('ok.child_session.win_api.is_enabled', return_value=True), \
                 patch('ok.child_session.win_api.child_session_id', return_value=None), \
@@ -1439,11 +1441,14 @@ class TestRdpViewOverlayClipping(unittest.TestCase):
                 self.assertFalse(pages.testAttribute(Qt.WidgetAttribute.WA_NativeWindow))
                 self.assertFalse(tab.view._native_visible)
                 self.assertFalse(tab.view._filter_installed)
+                install.assert_called_once_with(tab.project)
+                remove.assert_not_called()
             finally:
                 tab.dispose()
                 window.close()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            remove.assert_called_once_with(tab.project)
 
     def test_passwordless_connect_skips_credentials_and_pretrusts_cert(self):
         window, _container, view = self._make_host()
@@ -1704,6 +1709,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         dm.child_session_client.return_value.try_call.return_value = None
         patches = [patch('ok.child_session.host.settings', return_value={}),
                    patch('ok.child_session.host.sync_agent_config'),
+                   patch('ok.child_session.host.remove_autostart', return_value=True),
                    patch('ok.child_session.win_api.is_enabled', return_value=True),
                    patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'),
                    patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab.refresh'),
@@ -1738,17 +1744,61 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             start.assert_called_once_with()
         self.assertFalse(tab.reconnect_timer.isActive())
 
-    def test_agent_launch_failure_is_reported_and_does_not_stay_starting(self):
-        from ok.ui.qt.child_session import child_session_tab
+    def start_pending_session(self):
+        from ok.child_session import host
         tab = self.make_tab()
-        tab.view.is_connected = True
-        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
-                patch('ok.child_session.launcher.launch_agent_in_session', return_value=(False, 'launch denied')):
-            tab._launch_agent_worker(tab._launch_generation, True)
+        tab.window = lambda: object()
+        with patch('ok.child_session.credentials.load_for_connect', return_value=None), \
+                patch('ok.child_session.host.install_autostart') as install, \
+                patch('ok.child_session.host.StartupAppsLogonGuard'), \
+                patch.object(tab.view, 'connect_session') as connect:
+            tab.start_session()
+            install.assert_called_once_with(tab.project)
+            connect.assert_called_once()
+            host.remove_autostart.assert_not_called()
+        return tab
 
-        self.assertEqual('launch denied', tab._agent_launch_error)
-        tab._apply_status({'enabled': True, 'session': 42, 'agent': None})
-        self.assertEqual(child_session_tab._tr('Not started'), tab.state_pill.text())
+    def test_agent_response_cleans_up_shortcut_after_direct_launch_or_fallback(self):
+        from ok.ui.qt.child_session import child_session_tab
+        for success in (True, False):
+            with self.subTest(direct_launch=success):
+                tab = self.start_pending_session()
+                tab.view.is_connected = True
+                result = (success, 'started' if success else 'launch denied')
+                with patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                        patch('ok.child_session.launcher.launch_agent_in_session', return_value=result) as launch:
+                    tab._launch_agent_worker(tab._launch_generation, True)
+                launch.assert_called_once()
+                tab._apply_status({'generation': tab._launch_generation - 1, 'agent': {'elevated': True}})
+                tab._apply_status({'enabled': True, 'session': 42, 'agent': None})
+                if not success:
+                    self.assertEqual('launch denied', tab._agent_launch_error)
+                    self.assertEqual(child_session_tab._tr('Not started'), tab.state_pill.text())
+                child_session_tab.host.remove_autostart.assert_not_called()
+                tab._apply_status({'enabled': True, 'session': 42, 'agent': {'elevated': True}})
+                self.assertEqual(child_session_tab._tr('Running'), tab.state_pill.text())
+                self.assertIsNone(tab._agent_launch_error)
+                child_session_tab.host.remove_autostart.assert_called_once_with(tab.project)
+                tab._on_disconnected(1)
+                child_session_tab.host.remove_autostart.assert_called_once_with(tab.project)
+
+    def test_stop_cleans_up_pending_shortcut_before_disconnect_callback(self):
+        from ok.child_session import host
+        tab = self.start_pending_session()
+        with patch.object(tab.view, 'disconnect_session'), patch.object(host, 'sign_out_child_session'):
+            tab.stop_session()
+        host.remove_autostart.assert_called_once_with(tab.project)
+        tab._on_disconnected(1)
+        host.remove_autostart.assert_called_once_with(tab.project)
+
+    def test_disconnect_during_sign_in_cleans_up_pending_shortcut(self):
+        from ok.child_session import host
+        tab = self.start_pending_session()
+        generation = tab._launch_generation
+        tab._on_disconnected(1)
+        host.remove_autostart.assert_called_once_with(tab.project)
+        tab._on_agent_launch_failed(generation, 'late failure')
+        self.assertIsNone(tab._agent_launch_error)
 
     def test_stopped_service_is_started_after_a_while(self):
         tab = self.make_tab()
