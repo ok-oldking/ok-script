@@ -1,5 +1,6 @@
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -7,9 +8,36 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pyappify
 
 from ok.util import shortcut
+from ok.util.GlobalConfig import CREATE_DESKTOP_SHORTCUT, CREATE_START_MENU_SHORTCUT
 
 
 class TestShortcutNotification(unittest.TestCase):
+    def test_startup_respects_setup_and_preserves_legacy_shortcut_preferences(self):
+        for version, exe, portable, start_menu, desktop, expected in (
+            ('2.0.0-beta.2', 'app.exe', False, True, True, (True, False)),
+            ('2.0.0', 'app.exe', False, False, True, None),
+            ('1.2.9', 'app.exe', False, True, True, (True, True)),
+            (None, None, False, False, True, (False, True)),
+            (None, None, True, True, False, (True, False)),
+            ('2.0.0', 'app.exe', True, True, True, (True, True)),
+        ):
+            config = {CREATE_START_MENU_SHORTCUT: start_menu, CREATE_DESKTOP_SHORTCUT: desktop}
+            with self.subTest(version=version, portable=portable, config=config), \
+                    patch.object(shortcut, 'sys', SimpleNamespace(modules={})), \
+                    patch('ok.util.GlobalConfig.shortcut_supported', return_value=True), \
+                    patch.object(pyappify, 'pyappify_version', version, create=True), \
+                    patch.object(pyappify, 'pyappify_executable', exe, create=True), \
+                    patch.object(pyappify, 'is_package_install', return_value=portable, create=True), \
+                    patch.object(shortcut, 'create_and_notify') as create:
+                worker = shortcut.create_app_shortcut(config)
+                if expected is None:
+                    self.assertIsNone(worker)
+                    create.assert_not_called()
+                else:
+                    worker.join(1)
+                    create.assert_called_once_with(*expected)
+                self.assertEqual(config[CREATE_DESKTOP_SHORTCUT], desktop)
+
     def test_notifies_with_the_changed_paths(self):
         paths = [r"C:\Start Menu\Demo.lnk", r"C:\Desktop\Demo.lnk"]
         with patch.object(pyappify, "create_shortcut", return_value=paths) as create, \

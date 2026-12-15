@@ -139,6 +139,38 @@ def shortcut_supported():
     return callable(getattr(pyappify, 'create_shortcut', None))
 
 
+def is_portable_install(pyappify_module):
+    """Package and standalone archives can have app.json without a managed launcher."""
+    check = getattr(pyappify_module, 'is_package_install', None)
+    if callable(check):
+        try:
+            if check():
+                return True
+        except Exception as error:
+            logger.warning(f'Cannot check PyAppify package state: {error}')
+
+    get_path = getattr(pyappify_module, 'get_app_json_path', None)
+    if not callable(get_path):
+        return False
+    try:
+        path = get_path()
+        return bool(path) and any(
+            os.path.isfile(os.path.join(os.path.dirname(path), marker))
+            for marker in ('pyappify-package.json', 'pyappify-portable.json')
+        )
+    except Exception as error:
+        logger.warning(f'Cannot check PyAppify archive markers: {error}')
+        return False
+
+
+def setup_manages_desktop_shortcut(pyappify_module):
+    """Respect the 2.x installer's desktop choice without changing saved app preferences."""
+    version = getattr(pyappify_module, 'pyappify_version', None)
+    return (isinstance(version, str) and version.startswith(('2.', 'v2.'))
+            and bool(getattr(pyappify_module, 'pyappify_executable', None))
+            and not is_portable_install(pyappify_module))
+
+
 def _apply_basic_option_groups(config_type, keys):
     """Tag known Basic Options keys with their settings group, copying each type dict."""
     for key in keys:
@@ -542,6 +574,8 @@ class AppLauncherConfig(dict):
 
 def create_app_launcher_options(pyappify_module, basic_config=None):
     """Return the launcher option and config only when the new API is usable."""
+    if is_portable_install(pyappify_module):
+        return None
     get_path = getattr(pyappify_module, 'get_app_json_path', None)
     get_config = getattr(pyappify_module, 'get_app_config', None)
     update_config = getattr(pyappify_module, 'update_app_config', None)
@@ -598,13 +632,15 @@ def register_app_launcher_options(global_config, pyappify_module):
         return None
     basic_config = global_config.configs.get('Basic Options')
     launcher_options = create_app_launcher_options(pyappify_module, basic_config)
+    basic_option = global_config.config_options.get('Basic Options')
+    if basic_option is not None:
+        if basic_option.config_type is None:
+            basic_option.config_type = {}
+        if launcher_options is not None or is_portable_install(pyappify_module):
+            basic_option.config_type[KILL_LAUNCHER_AFTER_START] = {'hidden': True}
+        if setup_manages_desktop_shortcut(pyappify_module):
+            basic_option.config_type[CREATE_DESKTOP_SHORTCUT] = {'hidden': True}
     if launcher_options is None:
         return None
-    if basic_config is not None:
-        basic_option = global_config.config_options.get('Basic Options')
-        if basic_option is not None:
-            if basic_option.config_type is None:
-                basic_option.config_type = {}
-            basic_option.config_type[KILL_LAUNCHER_AFTER_START] = {'hidden': True}
     option, config = launcher_options
     return global_config.register_config(option, config)
