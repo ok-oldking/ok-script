@@ -1586,6 +1586,17 @@ class TestChildSessionLauncher(unittest.TestCase):
         run_sys.assert_called_once_with(9, os.path.abspath(r'E:\proj'), elevate=False)
 
 
+class TestSessionState(unittest.TestCase):
+    def test_session_state_queries_wts_connect_state(self):
+        import win32ts
+        from ok.child_session import win_api
+
+        state = win32ts.WTSDisconnected.to_bytes(4, 'little')
+        with patch.object(win_api, '_session_info', return_value=state) as query:
+            self.assertEqual('Disconnected', win_api.session_state(16))
+        query.assert_called_once_with(16, win32ts.WTSConnectState)
+
+
 class TestBlankPasswordPolicy(unittest.TestCase):
     def check(self, value=None, value_type=None, missing=False):
         import winreg
