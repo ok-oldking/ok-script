@@ -46,6 +46,9 @@ QQ_BOT_CHANNEL_ID = 'QQ Bot API Channel ID'
 PUSHPLUS_NOTIFICATION_ENABLED = 'PushPlus Notification'
 PUSHPLUS_TOKEN = 'PushPlus Token'
 PUSHPLUS_TOPIC = 'PushPlus Topic'
+NTFY_NOTIFICATION_ENABLED = 'ntfy Notification'
+NTFY_TOPIC_URL = 'ntfy Topic URL'
+NTFY_TOKEN = 'ntfy Access Token'
 SMTP_NOTIFICATION_ENABLED = 'SMTP Notification'
 SMTP_HOST = 'SMTP Host'
 SMTP_PORT = 'SMTP Port'
@@ -264,6 +267,9 @@ def create_notification_options():
         PUSHPLUS_NOTIFICATION_ENABLED: False,
         PUSHPLUS_TOKEN: '',
         PUSHPLUS_TOPIC: '',
+        NTFY_NOTIFICATION_ENABLED: False,
+        NTFY_TOPIC_URL: '',
+        NTFY_TOKEN: '',
         SMTP_NOTIFICATION_ENABLED: False,
         SMTP_HOST: '',
         SMTP_PORT: 587,
@@ -304,6 +310,9 @@ def create_notification_options():
             'sub_configs': {True: [PUSHPLUS_TOKEN, PUSHPLUS_TOPIC]}},
         PUSHPLUS_TOKEN: {'type': 'line_edit'},
         PUSHPLUS_TOPIC: {'type': 'line_edit'},
+        NTFY_NOTIFICATION_ENABLED: {'sub_configs': {True: [NTFY_TOPIC_URL, NTFY_TOKEN]}},
+        NTFY_TOPIC_URL: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
+        NTFY_TOKEN: {'type': 'line_edit'},
         TELEGRAM_BOT_TOKEN: {'type': 'line_edit'},
         TELEGRAM_CHAT_ID: {'type': 'line_edit'},
         WECOM_WEBHOOK: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
@@ -354,6 +363,9 @@ def create_notification_options():
         PUSHPLUS_NOTIFICATION_ENABLED: 'Send notifications through PushPlus (pushplus.plus)',
         PUSHPLUS_TOKEN: 'User or message token from pushplus.plus',
         PUSHPLUS_TOPIC: 'Optional group code; leave empty to send only to yourself',
+        NTFY_NOTIFICATION_ENABLED: 'Send notifications through ntfy (ntfy.sh or a self-hosted server)',
+        NTFY_TOPIC_URL: 'Full topic URL, e.g. https://ntfy.sh/your-topic',
+        NTFY_TOKEN: 'Optional access token; leave empty for public topics',
         SMTP_NOTIFICATION_ENABLED: 'Send notifications through an SMTP email server',
         SMTP_HOST: 'SMTP server address (e.g. smtp.qq.com)',
         SMTP_PORT: 'SMTP server port (587 or 465)',

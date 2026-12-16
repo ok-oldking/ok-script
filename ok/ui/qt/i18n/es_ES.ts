@@ -1789,6 +1789,30 @@
             <translation>Código de grupo opcional; déjalo vacío para enviarte solo a ti</translation>
         </message>
         <message>
+            <source>ntfy Notification</source>
+            <translation>Notificación de ntfy</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>URL del tema de ntfy</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>Token de acceso de ntfy</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>Enviar notificaciones mediante ntfy (ntfy.sh o un servidor propio)</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>URL completa del tema, p. ej. https://ntfy.sh/your-topic</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>Token de acceso opcional; déjalo vacío para temas públicos</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>Elige dónde se entregan las notificaciones. Siempre aparecen en la aplicación; activa los proveedores adicionales en los que quieras recibirlas.</translation>
         </message>

@@ -4,6 +4,7 @@ import base64
 import smtplib
 import ssl
 from email.message import EmailMessage
+from urllib.parse import urlsplit, urlunsplit
 
 import cv2
 import requests
@@ -239,6 +240,59 @@ class PushPlusProvider:
             return True
         except Exception as e:
             logger.error('PushPlus notification failed', e)
+            return False
+
+
+class NtfyProvider:
+    """ntfy (ntfy.sh or self-hosted) publish provider for text notifications."""
+
+    @staticmethod
+    def _destination(topic_url):
+        url = str(topic_url or '').strip()
+        if '\\' in url or not url.isprintable() or any(c.isspace() for c in url):
+            return None
+        try:
+            parts = urlsplit(url)
+            # Accessing port also validates its syntax and range.
+            if not parts.hostname or parts.port == 0 or parts.username is not None:
+                return None
+        except ValueError:
+            return None
+        prefix, _, topic = parts.path.rstrip('/').rpartition('/')
+        if parts.scheme not in ('http', 'https') or not topic:
+            return None
+        if any(segment in ('.', '..') for segment in parts.path.split('/')):
+            return None
+        return urlunsplit((parts.scheme, parts.netloc, f'{prefix}/', '', '')), topic
+
+    def send(self, topic_url, token, title, message, images=None):
+        destination = self._destination(topic_url)
+        if destination is None:
+            logger.warning('ntfy notification needs a topic URL such as https://ntfy.sh/your-topic')
+            return False
+        server, topic = destination
+        text = str(message or '')
+        if images:
+            # This provider publishes text only, so say plainly that screenshots were dropped.
+            suffix = f'[{len(images)} image(s) not sent: ntfy notifications are text only]'
+            text = f'{text}\n{suffix}' if text else suffix
+        # JSON publishing to the server root keeps non-ASCII titles out of HTTP headers.
+        payload = {'topic': topic, 'message': text or str(title or '')}
+        if title:
+            payload['title'] = str(title)
+        token = str(token or '').strip()
+        headers = {}
+        if token:
+            headers['Authorization'] = token if ' ' in token else f'Bearer {token}'
+        try:
+            response = requests.post(server, json=payload, headers=headers, timeout=30, allow_redirects=False)
+            if not 200 <= response.status_code < 300:
+                logger.warning(f'ntfy notification failed (HTTP {response.status_code})')
+                return False
+            return True
+        except Exception as error:
+            # HTTP exception text can contain URLs or credentials.
+            logger.warning(f'ntfy notification failed ({type(error).__name__})')
             return False
 
 
