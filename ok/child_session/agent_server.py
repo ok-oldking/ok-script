@@ -475,8 +475,13 @@ def _relaunch_elevated(project_dir, log) -> bool:
 def _single_instance(project_dir):
     """A per-session mutex so only one agent of a project runs in a session."""
     name = f'Local\\ok-script-child-session-agent-{protocol.project_key(project_dir)}'
-    handle = ctypes.windll.kernel32.CreateMutexW(None, False, name)
-    if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+    import win32api
+    import win32event
+    import winerror
+    handle = win32event.CreateMutex(None, False, name)
+    if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
+        # Keeping this handle open would keep the old mutex alive across our retry.
+        handle.Close()
         return None
     return handle
 
@@ -510,5 +515,5 @@ def run(project_dir, elevated_relaunch=False, any_session=False):
         log('agent failed:\n' + traceback.format_exc())
         return 1
     finally:
-        ctypes.windll.kernel32.CloseHandle(mutex)
+        mutex.Close()
     return 0

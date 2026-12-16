@@ -141,6 +141,8 @@ def remove_autostart(project: str) -> bool:
         os.remove(shortcut_path(project))
         logger.info('child session agent autostart removed')
         return True
+    except FileNotFoundError:
+        return True
     except OSError:
         return False
 

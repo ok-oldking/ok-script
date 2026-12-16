@@ -247,9 +247,10 @@ class RdpView(QWidget):
             raise
 
     def disconnect_session(self):
+        active = self._session_active or self.is_connected
         self._session_active = False
         self._sync_native_window()
-        if self._rdp is not None and self.is_connected:
+        if self._rdp is not None and active:
             try:
                 self._rdp.Disconnect()
             except Exception as e:
