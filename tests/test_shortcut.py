@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,6 +13,20 @@ from ok.util.GlobalConfig import CREATE_DESKTOP_SHORTCUT, CREATE_START_MENU_SHOR
 
 
 class TestShortcutNotification(unittest.TestCase):
+    def test_http_setup_keeps_nsis_shortcuts_while_zip_can_create_its_own(self):
+        from ok.util.GlobalConfig import shortcut_supported
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict(os.environ, {'OK_DISABLE_PYAPPIFY': '0'}), \
+                patch.object(pyappify, 'app_json_path', os.path.join(folder, 'app.json'), create=True), \
+                patch.object(shortcut, 'sys', SimpleNamespace(modules={})), \
+                patch.object(shortcut, 'create_and_notify') as create:
+            open(os.path.join(folder, 'pyappify-package.json'), 'w').close()
+            self.assertEqual(os.name == 'nt', shortcut_supported())
+            open(os.path.join(folder, 'pyappify-http-setup.json'), 'w').close()
+            self.assertFalse(shortcut_supported())
+            self.assertIsNone(shortcut.create_app_shortcut())
+            create.assert_not_called()
+
     def test_manager_disables_shortcuts_for_headless_tasks(self):
         with patch.dict(os.environ, {'OK_DISABLE_PYAPPIFY': '1'}), \
                 patch.object(shortcut, 'sys', SimpleNamespace(modules={})), \

@@ -139,7 +139,13 @@ def shortcut_supported():
         import pyappify
     except ImportError:
         return False
-    return callable(getattr(pyappify, 'create_shortcut', None))
+    return callable(getattr(pyappify, 'create_shortcut', None)) and not is_http_setup(pyappify)
+
+
+def is_http_setup(pyappify_module):
+    """NSIS owns both shortcuts for HTTP installs, even though they update like ZIPs."""
+    path = getattr(pyappify_module, 'app_json_path', None)
+    return bool(path) and os.path.isfile(os.path.join(os.path.dirname(path), 'pyappify-http-setup.json'))
 
 
 def is_portable_install(pyappify_module):
