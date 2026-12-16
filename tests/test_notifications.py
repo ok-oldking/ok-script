@@ -194,6 +194,7 @@ def test_ntfy_provider_publishes_json_to_server_root():
                                    '標題', 'Message', [frame])
 
     assert post.call_args.args[0] == 'https://ntfy.example.com/sub/'
+    assert post.call_args.kwargs['allow_redirects'] is False
     assert post.call_args.kwargs['json'] == {
         'topic': 'my-topic', 'title': '標題', 'message': 'Message\n[1 image(s) not sent: ntfy notifications are text only]'}
     assert post.call_args.kwargs['headers'] == {'Authorization': 'Bearer tk_abc'}
@@ -217,6 +218,32 @@ def test_ntfy_provider_rejects_missing_topic_and_http_errors():
         post.assert_not_called()
     with patch('ok.notification.providers.requests.post', return_value=Mock(status_code=400)):
         assert not NtfyProvider().send('https://ntfy.sh/topic', '', 'T', 'M', [])
+
+
+@pytest.mark.parametrize('url', [
+    'https://[broken/private', 'https://example.org:invalid/private',
+    'https://example.org:65536/private', 'https://:80/private',
+    'https://bad host/private', 'https://user:secret@example.org/private',
+    'https://example.org\\@other.org/private', 'https://example.org/a\nb/private',
+    'https://example.org/../private', 'ftp://example.org/private',
+])
+def test_ntfy_malformed_url_is_rejected_without_disclosing_it(url):
+    with patch('ok.notification.providers.requests.post') as post, \
+            patch('ok.notification.providers.logger') as log:
+        assert not NtfyProvider().send(url, 'secret', 'Title', 'Text')
+        post.assert_not_called()
+        log.warning.assert_called_once()
+        assert 'private' not in str(log.mock_calls)
+        assert 'secret' not in str(log.mock_calls)
+
+
+def test_ntfy_request_failure_does_not_log_url_or_credentials():
+    with patch('ok.notification.providers.requests.post', side_effect=OSError('secret private')) as post, \
+            patch('ok.notification.providers.logger') as log:
+        assert not NtfyProvider().send('http://[::1]:8080/api/ntfy/private/', 'secret', 'Title', '')
+        assert post.call_args.args == ('http://[::1]:8080/api/ntfy/',)
+        assert post.call_args.kwargs['json'] == {'topic': 'private', 'title': 'Title', 'message': 'Title'}
+        log.warning.assert_called_once_with('ntfy notification failed (OSError)')
 
 
 def test_smtp_provider_send_success():

@@ -246,12 +246,31 @@ class PushPlusProvider:
 class NtfyProvider:
     """ntfy (ntfy.sh or self-hosted) publish provider for text notifications."""
 
-    def send(self, topic_url, token, title, message, images=None):
-        parts = urlsplit(str(topic_url or '').strip())
+    @staticmethod
+    def _destination(topic_url):
+        url = str(topic_url or '').strip()
+        if '\\' in url or not url.isprintable() or any(c.isspace() for c in url):
+            return None
+        try:
+            parts = urlsplit(url)
+            # Accessing port also validates its syntax and range.
+            if not parts.hostname or parts.port == 0 or parts.username is not None:
+                return None
+        except ValueError:
+            return None
         prefix, _, topic = parts.path.rstrip('/').rpartition('/')
-        if parts.scheme not in ('http', 'https') or not parts.netloc or not topic:
+        if parts.scheme not in ('http', 'https') or not topic:
+            return None
+        if any(segment in ('.', '..') for segment in parts.path.split('/')):
+            return None
+        return urlunsplit((parts.scheme, parts.netloc, f'{prefix}/', '', '')), topic
+
+    def send(self, topic_url, token, title, message, images=None):
+        destination = self._destination(topic_url)
+        if destination is None:
             logger.warning('ntfy notification needs a topic URL such as https://ntfy.sh/your-topic')
             return False
+        server, topic = destination
         text = str(message or '')
         if images:
             # This provider publishes text only, so say plainly that screenshots were dropped.
@@ -266,8 +285,7 @@ class NtfyProvider:
         if token:
             headers['Authorization'] = token if ' ' in token else f'Bearer {token}'
         try:
-            response = requests.post(urlunsplit((parts.scheme, parts.netloc, f'{prefix}/', '', '')),
-                                     json=payload, headers=headers, timeout=30)
+            response = requests.post(server, json=payload, headers=headers, timeout=30, allow_redirects=False)
             if not 200 <= response.status_code < 300:
                 logger.warning(f'ntfy notification failed (HTTP {response.status_code})')
                 return False
