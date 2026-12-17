@@ -1,7 +1,10 @@
+import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
 from ok.device.DeviceManager import DeviceManager, resolve_emulator_window_exe
+from ok.util.config import Config
 
 
 class TestEmulatorWindowExe(unittest.TestCase):
@@ -80,6 +83,146 @@ class TestPreferredCapture(unittest.TestCase):
         self.assertEqual(['WGC', 'BitBlt_RenderFull'], available)
         self.assertEqual(['WGC', 'BitBlt_RenderFull'], windows_config['capture_method'])
         warning.assert_not_called()
+
+
+class TestPreferredDevice(unittest.TestCase):
+    missing_window = (None, 0, None, 0, 0, 0, 0, [])
+
+    def setUp(self):
+        class FakeBrowserCapture:
+            start_browser = Mock()
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def connected(self):
+                return False
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(Config, 'config_folder', folder))
+        self.enterContext(patch('ok.device.DeviceManager.IS_WINDOWS', True))
+        self.enterContext(patch('ok.device.DeviceManager._running_in_child_session', return_value=False))
+        self.enterContext(patch('ok.device.DeviceManager.HwndWindow'))
+        self.enterContext(patch('ok.device.DeviceManager.Handler'))
+        self.enterContext(patch('ok.device.DeviceManager.BrowserCaptureMethod', FakeBrowserCapture))
+        self.start_browser = FakeBrowserCapture.start_browser
+        self.update_capture = self.enterContext(patch('ok.device.DeviceManager.update_capture_method'))
+        self.update_capture.return_value.connected.return_value = False
+        self.enterContext(patch('ok.device.DeviceManager.windows_graphics_available', return_value=True))
+        self.find_hwnd = self.enterContext(patch('ok.device.DeviceManager.find_hwnd'))
+        self.find_hwnd.return_value = self.missing_window
+
+    def make_manager(self):
+        manager = DeviceManager({'windows': {'exe': 'game.exe'}, 'browser': {'nick': 'Cloud'}},
+                                exit_event=threading.Event())
+        manager.interaction = Mock(spec=manager.win_interaction_class)
+        return manager
+
+    def show_window(self, hwnd):
+        self.find_hwnd.return_value = ('Game', hwnd, r'C:\Game\game.exe', 0, 0, 1920, 1080, [])
+
+    def test_window_loss_with_browser_first_persists_pc_across_restart(self):
+        manager = self.make_manager()
+        self.show_window(101)
+        manager.do_refresh()
+        self.assertEqual('pc_101', manager.config['preferred'])
+
+        self.find_hwnd.return_value = self.missing_window
+        manager.do_refresh(current=True)
+        self.assertEqual(['browser', 'pc'], list(manager.device_dict))
+        self.assertFalse(any(d['connected'] for d in manager.get_devices()))
+        self.assertEqual('pc', manager.config['preferred'])
+        manager.do_start()  # Run the follow-up normally queued on the handler.
+        self.update_capture.assert_called_once()
+        self.start_browser.assert_not_called()
+
+        restarted = self.make_manager()
+        self.assertEqual('pc', restarted.config['preferred'])
+        restarted.do_refresh()
+        self.assertIs(self.update_capture.return_value, restarted.capture_method)
+        self.start_browser.assert_not_called()
+
+        self.show_window(202)
+        restarted.do_refresh()
+        self.assertEqual('pc_202', restarted.config['preferred'])
+        self.assertEqual(202, restarted.config['selected_hwnd'])
+
+    def test_restart_with_missing_window_and_pc_first(self):
+        self.show_window(101)
+        self.make_manager().do_refresh()
+        self.find_hwnd.return_value = self.missing_window
+        manager = self.make_manager()
+        self.assertEqual('pc_101', manager.config['preferred'])
+        self.assertEqual(101, manager.config['selected_hwnd'])
+        manager.do_refresh()
+        self.assertEqual(['pc', 'browser'], list(manager.device_dict))
+        self.assertFalse(any(d['connected'] for d in manager.get_devices()))
+        self.assertEqual('pc', manager.config['preferred'])
+
+    def test_refresh_replaces_stale_hwnd_without_an_intermediate_disconnect(self):
+        manager = self.make_manager()
+        self.show_window(101)
+        manager.do_refresh()
+        self.show_window(202)
+        manager.do_refresh()
+        self.assertEqual(101, self.find_hwnd.call_args.kwargs['selected_hwnd'])
+        self.assertNotIn('pc_101', manager.device_dict)
+        self.assertEqual('pc_202', manager.get_preferred_device()['imei'])
+        restarted = self.make_manager()
+        self.assertEqual('pc_202', restarted.config['preferred'])
+        self.assertEqual(202, restarted.config['selected_hwnd'])
+
+    def test_explicit_browser_selection_survives_restart(self):
+        manager = self.make_manager()
+        self.show_window(101)
+        manager.do_refresh()
+        manager.set_preferred_device(index=1)
+        self.assertEqual('browser', manager.config['preferred'])
+
+        restarted = self.make_manager()
+        self.show_window(202)
+        restarted.do_refresh()
+        self.assertEqual('browser', restarted.config['preferred'])
+        self.start_browser.assert_called_once_with()
+
+    def test_connected_device_beats_disconnected_pc_fallback(self):
+        manager = self.make_manager()
+        manager.config['preferred'] = 'pc_101'
+        manager.update_browser_device()
+        manager.device_dict['browser']['connected'] = True
+        manager.update_pc_device()
+        manager.set_preferred_device()
+        self.assertEqual('browser', manager.config['preferred'])
+
+    def test_missing_phone_keeps_first_disconnected_device(self):
+        manager = self.make_manager()
+        manager.config['preferred'] = 'old_phone'
+        manager.update_browser_device()
+        manager.update_pc_device()
+        manager.set_preferred_device()
+        self.assertEqual('browser', manager.config['preferred'])
+
+    def test_missing_handle_without_pc_placeholder_uses_available_device(self):
+        manager = self.make_manager()
+        manager.config['preferred'] = 'pc_101'
+        manager.update_browser_device()
+        manager.set_preferred_device()
+        self.assertEqual('browser', manager.config['preferred'])
+
+    def test_multiple_windows_keep_selected_handle(self):
+        manager = self.make_manager()
+        for hwnd in (101, 202):
+            imei = f'pc_{hwnd}'
+            manager.device_dict[imei] = {'imei': imei, 'device': 'windows', 'connected': True,
+                                         'real_hwnd': hwnd, 'exe': 'game.exe'}
+        manager.config['preferred'] = 'pc_999'
+        manager.set_preferred_device()
+        self.assertEqual('pc_202', manager.config['preferred'])
+
+        manager.set_preferred_device(index=0)
+        manager.set_preferred_device()
+        self.assertEqual('pc_101', manager.config['preferred'])
+        self.assertEqual(101, manager.config['selected_hwnd'])
 
 
 class TestDeviceManagerPcWindows(unittest.TestCase):
