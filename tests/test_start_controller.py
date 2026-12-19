@@ -1,5 +1,6 @@
 import threading
 import unittest
+from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -37,8 +38,8 @@ class FakeWindow:
 
 class TestStartController(unittest.TestCase):
     def make_controller(self):
-        controller = StartController.__new__(StartController)
-        controller.exit_event = threading.Event()
+        with patch.object(start_controller_module, 'Handler'):
+            controller = StartController({}, threading.Event())
         controller.start_timeout = 20
         controller.config = {}
         controller.start_method = 'start'
@@ -115,6 +116,7 @@ class TestStartController(unittest.TestCase):
     def test_started_windows_wait_for_stability_before_capture_readiness(self):
         controller = self.make_controller()
         device_manager = Mock()
+        device_manager.hwnd_window = None
         device_manager.uses_child_session.return_value = False
         device_manager.get_preferred_device.return_value = {
             'connected': False,
@@ -148,6 +150,7 @@ class TestStartController(unittest.TestCase):
         controller._wait_until_started_window_stable = Mock(return_value=True)
         controller._wait_until_device_ready = Mock(return_value=True)
         device_manager = Mock()
+        device_manager.hwnd_window = None
         device_manager.uses_child_session.return_value = False
         device_manager.get_preferred_device.return_value = {
             'connected': connected,
@@ -157,6 +160,144 @@ class TestStartController(unittest.TestCase):
         fake_og = SimpleNamespace(device_manager=device_manager, global_config=Mock())
         fake_og.global_config.get_config.return_value = {'Launch with DX11': dx11}
         return controller, fake_og
+
+    def test_concurrent_start_waits_for_slow_launch(self):
+        controller, fake_og = self.make_launch_context()
+        launched, joined = threading.Event(), threading.Event()
+        launch = Future()
+        original_result = launch.result
+        launch.result = lambda timeout: joined.set() or original_result(timeout=min(timeout, 5))
+
+        def wait_for_second_start():
+            launched.set()
+            return joined.wait(5)
+
+        controller._wait_until_started_window_stable.side_effect = wait_for_second_start
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module, 'Future', return_value=launch), \
+                patch.object(start_controller_module, 'execute', return_value=True) as execute, \
+                ThreadPoolExecutor(max_workers=2) as workers:
+            first = workers.submit(controller.start_device)
+            self.assertTrue(launched.wait(5))
+            second = workers.submit(controller.start_device)
+            self.assertTrue(first.result(timeout=6))
+            self.assertTrue(second.result(timeout=6))
+        execute.assert_called_once()
+
+    def test_waiting_caller_times_out_without_replacing_the_active_launch(self):
+        controller, fake_og = self.make_launch_context()
+        controller.start_timeout = 0
+        pending = Future()
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module, 'execute') as execute:
+            fake_og.device_manager.get_exe_path.return_value = 'game.exe'
+            controller._windows_launches['game.exe'] = pending
+            self.assertFalse(controller.start_device())
+            self.assertIs(pending, controller._windows_launches['game.exe'])
+            self.assertFalse(pending.done())
+        execute.assert_not_called()
+
+    def test_update_replaces_window_after_disconnect_then_real_exit_allows_relaunch(self):
+        controller, fake_og = self.make_launch_context()
+        controller.start_timeout = 120
+        clock = FakeClock()
+        window = Mock(hwnd=0)
+        fake_og.device_manager.hwnd_window = window
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module.time, 'monotonic', clock.monotonic), \
+                patch.object(start_controller_module.time, 'sleep', clock.sleep), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module, 'execute', return_value=True) as execute:
+            self.assertTrue(controller.start_device())
+            clock.sleep(72)
+            window.do_update_window_size.side_effect = lambda: setattr(window, 'hwnd', int(clock.value >= 78))
+            self.assertTrue(controller.start_device())
+            execute.assert_called_once()
+            window.do_update_window_size.side_effect = None
+            window.hwnd = 0
+            self.assertTrue(controller.start_device())
+            self.assertEqual(2, execute.call_count)
+
+    def test_disconnected_capture_waits_for_existing_window(self):
+        controller, fake_og = self.make_launch_context()
+        fake_og.device_manager.hwnd_window = Mock(hwnd=123)
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module, 'execute') as execute:
+            self.assertTrue(controller.start_device())
+        execute.assert_not_called()
+        controller._wait_until_device_ready.assert_called_once()
+
+    def test_disconnected_client_without_window_times_out_then_can_restart_after_exit(self):
+        controller, fake_og = self.make_launch_context()
+        del controller._wait_until_started_window_stable
+        device = fake_og.device_manager.get_preferred_device.return_value
+        device.update(real_hwnd=123, full_path=r'C:\client.exe')
+        clock = FakeClock()
+        window = Mock(hwnd=0, width=1920, height=1080, is_child_session=False)
+        fake_og.device_manager.hwnd_window = window
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module.time, 'monotonic', clock.monotonic), \
+                patch.object(start_controller_module.time, 'sleep', clock.sleep), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(controller, '_game_running', return_value=True) as running, \
+                patch.object(start_controller_module, 'execute', return_value=True) as execute:
+            self.assertFalse(controller.start_device())
+            self.assertEqual(controller.start_timeout, clock.value)
+            execute.assert_not_called()
+            running.return_value = False
+            execute.side_effect = lambda *args, **kwargs: setattr(window, 'hwnd', 456) or True
+            self.assertTrue(controller.start_device())
+            self.assertEqual(controller.start_timeout + controller.RESTART_GRACE_SECONDS
+                             + controller.window_stable_seconds, clock.value)
+            execute.assert_called_once()
+
+    def test_cancel_during_restart_gap_prevents_dispatch(self):
+        controller, fake_og = self.make_launch_context()
+        fake_og.device_manager.get_preferred_device.return_value['real_hwnd'] = 123
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module.time, 'sleep',
+                             side_effect=lambda seconds: controller._cancel_requested.set()), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module, 'execute') as execute:
+            self.assertFalse(controller.start_device())
+        execute.assert_not_called()
+        self.assertFalse(controller._windows_launches)
+
+    @unittest.skipUnless(start_controller_module.IS_WINDOWS, 'Windows sessions')
+    def test_window_loss_checks_game_path_and_session_independently_of_launcher(self):
+        controller, fake_og = self.make_launch_context()
+        device = fake_og.device_manager.get_preferred_device.return_value
+        device['full_path'] = r'C:\client.exe'
+        processes = [SimpleNamespace(pid=1, info={'exe': r'C:\game.exe'}),
+                     SimpleNamespace(pid=2, info={'exe': r'C:\CLIENT.exe'})]
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module.psutil, 'process_iter', return_value=processes), \
+                patch('ok.child_session.win_api.current_session_id', return_value=3), \
+                patch('ok.child_session.win_api.process_session_id', return_value=4) as session, \
+                patch.object(start_controller_module, 'execute') as execute:
+            self.assertFalse(controller._game_running(device['full_path']))
+            session.return_value = 3
+            self.assertTrue(controller.start_device())
+        execute.assert_not_called()
+        session.assert_called_with(2)
+
+    def test_failed_dispatch_and_window_timeout_can_retry(self):
+        controller, fake_og = self.make_launch_context()
+        controller._wait_until_started_window_stable.side_effect = [False, True]
+        clock = FakeClock()
+        with patch.object(start_controller_module, 'og', fake_og), \
+                patch.object(start_controller_module.time, 'monotonic', clock.monotonic), \
+                patch.object(start_controller_module.time, 'sleep', clock.sleep), \
+                patch.object(start_controller_module, 'is_admin', return_value=True), \
+                patch.object(start_controller_module, 'execute', side_effect=[False, True, True]) as execute:
+            self.assertFalse(controller.start_device())
+            self.assertFalse(controller.start_device())
+            self.assertTrue(controller.start_device())
+        self.assertEqual(3, execute.call_count)
 
     def test_launch_arguments_preserve_dx11_and_launch_method(self):
         for start_method in ('start', 'os.startfile'):
@@ -181,6 +322,7 @@ class TestStartController(unittest.TestCase):
 
     def test_launch_arguments_callback_reads_current_settings_on_each_launch(self):
         controller, fake_og = self.make_launch_context()
+        controller.RESTART_GRACE_SECONDS = 0
         settings = {'package': 'hd'}
         callback = Mock(side_effect=lambda: f'-krqlv={settings["package"]}')
         controller.config = {'windows': {'launch_arguments': callback}}

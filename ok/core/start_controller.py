@@ -1,6 +1,9 @@
 import os
 import threading
 import time
+from concurrent.futures import Future
+
+import psutil
 
 from ok import Handler, og
 from ok import Logger
@@ -17,6 +20,7 @@ class StartController:
     STARTED_WINDOW_MIN_SIZE = (100, 100)
     STARTED_WINDOW_STABLE_SECONDS = 5
     STARTED_WINDOW_POLL_INTERVAL = 0.2
+    RESTART_GRACE_SECONDS = 10
 
     def __init__(self, app_config, exit_event):
         self.config = app_config
@@ -28,6 +32,9 @@ class StartController:
             'window_stable_seconds', self.STARTED_WINDOW_STABLE_SECONDS)
         self.start_exe = windows_config.get('start_exe', True)
         self.start_method = windows_config.get('start_method', WINDOWS_START_METHOD_START)
+        self._launch_lock = threading.Lock()
+        self._windows_launches = {}
+        self._last_windows_launch = (None, 0)
         self.starting = False
 
     @property
@@ -370,6 +377,89 @@ class StartController:
         communicate.starting_emulator.emit(True, None, 0)
         return True
 
+    @staticmethod
+    def _game_running(full_path):
+        # full_path belongs to the captured game. The launch command may instead
+        # point at a persistent storefront or a URL.
+        if not IS_WINDOWS or not full_path or not os.path.isabs(full_path):
+            return False
+        from ok.child_session.win_api import current_session_id, process_session_id
+
+        session = current_session_id()
+        target = os.path.normcase(full_path)
+        return any(os.path.normcase(proc.info['exe']) == target and process_session_id(proc.pid) == session
+                   for proc in psutil.process_iter(['exe']) if proc.info['exe'])
+
+    def _windows_target_present(self, device, path):
+        full_path = device.get('full_path')
+        # Updates can briefly leave neither a window nor a process between
+        # clients. Give the replacement a chance to appear before dispatching.
+        last_path, last_time = self._last_windows_launch
+        restarting = device.get('real_hwnd') or (
+            last_path == path and time.monotonic() - last_time <= self.start_timeout)
+        grace = min(self.RESTART_GRACE_SECONDS, self.start_timeout) if restarting else 0
+        deadline = time.monotonic() + grace
+        while True:
+            window = getattr(og.device_manager, 'hwnd_window', None)
+            if window is not None:
+                window.do_update_window_size()
+                if window.hwnd:
+                    return True
+            if self._game_running(full_path):
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self.exit_event.is_set() or self._cancel_requested.is_set():
+                return False
+            time.sleep(min(1, remaining))
+
+    def _start_windows(self, device, path):
+        # The task executor and the UI can both request a start while the
+        # launcher is still updating. Share the outcome, including failures.
+        key = os.path.normcase(path) if os.path.isabs(path) else path
+        with self._launch_lock:
+            pending = self._windows_launches.get(key)
+            if pending is None:
+                launch = self._windows_launches[key] = Future()
+        if pending is not None:
+            # The owner can wait for a restart, a stable window, then a usable frame.
+            timeout = min(self.RESTART_GRACE_SECONDS, self.start_timeout) + 2 * self.start_timeout
+            try:
+                return pending.result(timeout=timeout)
+            except TimeoutError:
+                if pending.done():
+                    return pending.result()
+                communicate.starting_emulator.emit(True, self.tr('Start game timeout!'), 0)
+                return False
+        try:
+            result = self._ensure_windows_ready(device, path, key)
+            launch.set_result(result)
+            return result
+        except BaseException as error:
+            launch.set_exception(error)
+            raise
+        finally:
+            with self._launch_lock:
+                del self._windows_launches[key]
+
+    def _ensure_windows_ready(self, device, path, key):
+        present = self._windows_target_present(device, key)
+        if self.exit_event.is_set() or self._cancelled():
+            return False
+        if present:
+            logger.info('game already running, waiting for the window and capture')
+        elif not self._launch_device(device, path):
+            return False
+        ready = self._wait_until_started_window_stable() and self._wait_until_device_ready()
+        self._last_windows_launch = (key, time.monotonic())
+        return ready
+
+    def _launch_device(self, device, path):
+        logger.info(f"starting game {path}")
+        if execute(path, arguments=self._launch_arguments(device), start_method=self.start_method):
+            return True
+        communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
+        return False
+
     def start_device(self, initial_refresh_done=False):
         device = og.device_manager.get_preferred_device()
         logger.info(f'start_device: {device}')
@@ -385,19 +475,14 @@ class StartController:
                 communicate.restart_admin.emit()
                 return False
             path = og.device_manager.get_exe_path(device)
-            if path:
-                logger.info(f"starting game {path}")
-                args = self._launch_arguments(device)
-                if not execute(path, arguments=args, start_method=self.start_method):
-                    communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
-                    return False
-                if device['device'] == "windows" and not self._wait_until_started_window_stable():
-                    return False
-                if not self._wait_until_device_ready():
-                    return False
-            else:
+            if not path:
                 communicate.starting_emulator.emit(True,
                                                    self.tr('Game path does not exist, Please open game manually!'), 0)
+                return False
+            if device['device'] == 'windows':
+                if not self._start_windows(device, path):
+                    return False
+            elif not self._launch_device(device, path) or not self._wait_until_device_ready():
                 return False
         elif not self._wait_until_device_ready(refresh_first=not initial_refresh_done):
             return False
