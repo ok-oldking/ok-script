@@ -548,10 +548,12 @@ class DeviceManager:
             if not self.device_dict:
                 logger.warning('no devices')
                 return
-            # Window refresh can reinsert the PC placeholder after the browser.
-            # Keep it as the fallback for a lost HWND unless a device is connected.
-            if isinstance(imei, str) and imei.startswith('pc_'):
-                preferred = self.device_dict.get('pc')
+            # Refresh can move Windows behind the browser as its ID changes
+            # between "pc" and "pc_<hwnd>". Connected devices still take priority.
+            if not imei:
+                preferred = self.get_devices()[0]
+            elif isinstance(imei, str) and (imei == 'pc' or imei.startswith('pc_')):
+                preferred = next((d for d in self.device_dict.values() if d.get('device') == 'windows'), None)
             for device in self.device_dict.values():
                 if device.get('connected') or preferred is None:
                     preferred = device

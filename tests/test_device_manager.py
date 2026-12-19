@@ -121,6 +121,39 @@ class TestPreferredDevice(unittest.TestCase):
     def show_window(self, hwnd):
         self.find_hwnd.return_value = ('Game', hwnd, r'C:\Game\game.exe', 0, 0, 1920, 1080, [])
 
+    def test_no_preference_defaults_to_pc_even_if_browser_was_found_first(self):
+        manager = self.make_manager()
+        manager.update_browser_device()
+        manager.do_refresh(current=True)
+        manager.do_start()
+
+        self.assertEqual('pc', manager.config['preferred'])
+        self.start_browser.assert_not_called()
+
+    def test_pc_relaunch_keeps_new_window_while_capture_is_disconnected(self):
+        from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
+
+        manager = self.make_manager()
+        self.show_window(101)
+        manager.do_refresh()
+        self.find_hwnd.return_value = self.missing_window
+        manager.do_refresh(current=True)
+        self.assertEqual('pc', manager.config['preferred'])
+
+        self.show_window(202)
+        # The desktop HWND can change while the child session still has no window.
+        capture = Mock(spec=ChildSessionCaptureMethod)
+        capture.hwnd_window = Mock(exists=False)
+        with patch.object(manager, 'capture_method', capture), \
+                patch.object(manager, '_active_capture', return_value='ChildSession'):
+            manager.do_refresh(current=True)
+        self.assertFalse(manager.device_dict['pc_202']['connected'])
+        manager.do_start()
+
+        self.assertEqual('pc_202', manager.config['preferred'])
+        self.assertEqual(202, manager.config['selected_hwnd'])
+        self.start_browser.assert_not_called()
+
     def test_window_loss_with_browser_first_persists_pc_across_restart(self):
         manager = self.make_manager()
         self.show_window(101)
