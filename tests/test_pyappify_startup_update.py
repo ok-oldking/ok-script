@@ -602,7 +602,7 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
         card.deleteLater()
         app.processEvents()
 
-    def test_update_to_version_receives_exit_event(self):
+    def test_update_to_version_receives_exit_event_and_ignores_duplicate_clicks(self):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         import threading
         import time
@@ -620,6 +620,8 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
         card = UpdateCard("v1.0.0", module, exit_event=exit_event)
         card._apply_versions((True, [{"version": "v1.1.0", "update_note": ["one"]}]))
 
+        card.update_to_selected_version()
+        # A second click before the UI receives the result must not spend another MirrorChyan download.
         card.update_to_selected_version()
         for _ in range(100):
             app.processEvents()
