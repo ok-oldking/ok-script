@@ -256,40 +256,46 @@ class BrowserCaptureMethod(BaseCaptureMethod):
 
         logger.info(f'BrowserCaptureMethod start browser {width, height} {url}')
 
-        found = False
+        await self._wait_for_browser_window()
+        if self.capture_mode != 'webrtc':
+            self.wgc_capture = BrowserWGC(self)
+        if getattr(self, 'global_config', None) is not None:
+            from ok.device.browser_audio import BrowserAudioMute
+            self._audio_mute = BrowserAudioMute(
+                self.page,
+                lambda: win32gui.GetForegroundWindow() == self.hwnd,
+                lambda: self.global_config.get_config('Basic Options').get(
+                    'Mute Game while in Background'), self.exit_event)
+            self._audio_mute.start()
+
+    async def _wait_for_browser_window(self):
+        width, height = self._size
+        geometry_error = None
         for _ in range(20):
             target_title = await self.page.title()
             if target_title:
                 title_pattern = re.compile(re.escape(target_title))
-                res = find_hwnd(title_pattern, ['chrome.exe', 'msedge.exe', 'chromium.exe'], width, height)
+                # Locate the top-level window independently of renderer dimensions.
+                res = find_hwnd(title_pattern, ['chrome.exe', 'msedge.exe', 'chromium.exe'], 0, 0)
                 if res[1] > 0:
                     self.hwnd = res[1]
                     self.exe_full_path = res[2]
-                    self.x_offset = res[3]
-                    self.y_offset = res[4]
-
-                    if not self.update_window_geometry():
-                        await asyncio.sleep(0.1)
-                        continue
-
-                    logger.info(
-                        f"Browser window '{target_title}' found: {self.hwnd} offsets: {self.x_offset},{self.y_offset} size: {self._size}")
-                    if self.capture_mode != 'webrtc':
-                        self.wgc_capture = BrowserWGC(self)
-                    if getattr(self, 'global_config', None) is not None:
-                        from ok.device.browser_audio import BrowserAudioMute
-                        self._audio_mute = BrowserAudioMute(
-                            self.page,
-                            lambda: win32gui.GetForegroundWindow() == self.hwnd,
-                            lambda: self.global_config.get_config('Basic Options').get(
-                                'Mute Game while in Background'), self.exit_event)
-                        self._audio_mute.start()
-                    found = True
-                    break
+                    bounds = f'hwnd={self.hwnd} window={res[5]}x{res[6]} requested={width}x{height}'
+                    if self.capture_mode == 'webrtc':
+                        # Video, screenshot fallback and input all use CDP page coordinates.
+                        # The native window need not fit the emulated viewport.
+                        viewport = await self.page.evaluate('[window.innerWidth, window.innerHeight]')
+                        ready = viewport == [width, height]
+                        bounds += f' page={viewport}'
+                    else:
+                        ready = self.update_window_geometry()
+                    if ready:
+                        logger.info(f'Browser window ready: {bounds}')
+                        return
+                    geometry_error = f'Browser viewport not ready for {self.capture_mode}: {bounds}'
             await asyncio.sleep(0.5)
 
-        if not found:
-            raise CaptureException(f'Browser window not found for page {self.page.url}')
+        raise CaptureException(geometry_error or f'Browser window not found for page {self.page.url}')
 
     def get_viewport_rect(self):
         """Return the visible page renderer's bounds in screen coordinates."""
