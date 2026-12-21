@@ -372,7 +372,12 @@ class DeviceManager:
             pc_device['resolution'] = f'{window.width}x{window.height}'
 
     def update_browser_device(self):
-        if self.browser_config and windows_graphics_available():
+        # A cloud game is captured over WebRTC (browser.capture='webrtc'): frames
+        # come from the page's decoded <video>, so Windows Graphics Capture is
+        # not involved. Requiring windows_graphics_available() here hides the
+        # cloud device entirely on Windows 10, where WGC is unavailable.
+        # BrowserCaptureMethod itself still checks WGC on its WGC fallback path.
+        if self.browser_config:
             width, height = self.browser_config.get('resolution', (1280, 720))
             nick = self.browser_config.get('nick', 'Browser')
             connected = False

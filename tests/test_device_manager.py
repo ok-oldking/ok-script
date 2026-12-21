@@ -218,6 +218,15 @@ class TestPreferredDevice(unittest.TestCase):
         self.assertEqual('browser', restarted.config['preferred'])
         self.start_browser.assert_called_once_with()
 
+    def test_browser_device_is_listed_even_when_wgc_is_unavailable(self):
+        # WebRTC capture reads the page's decoded <video> and never uses Windows
+        # Graphics Capture, so the cloud device must appear on Windows 10 too.
+        with patch('ok.device.DeviceManager.windows_graphics_available', return_value=False):
+            manager = self.make_manager()
+            manager.update_browser_device()
+        self.assertIn('browser', manager.device_dict)
+        self.assertEqual('Cloud', manager.device_dict['browser']['nick'])
+
     def test_connected_device_beats_disconnected_pc_fallback(self):
         manager = self.make_manager()
         manager.config['preferred'] = 'pc_101'

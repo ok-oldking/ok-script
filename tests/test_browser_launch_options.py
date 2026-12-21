@@ -144,5 +144,38 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         self.page.evaluate.assert_not_awaited()
 
 
+class TestBrowserStartWgcGuard(unittest.TestCase):
+    def make_capture(self, capture_mode):
+        capture = BrowserCaptureMethod.__new__(BrowserCaptureMethod)
+        capture.config = {'capture': capture_mode}
+        capture.capture_mode = capture_mode
+        capture.page = None
+        # run_in_loop schedules the coroutine on the browser loop; close it here so
+        # the guard-only tests do not leak an unawaited coroutine.
+        capture.run_in_loop = Mock(side_effect=lambda coro: coro.close())
+        return capture
+
+    def test_webrtc_device_starts_without_wgc(self):
+        # WebRTC frames never touch Windows Graphics Capture; the browser launch
+        # must proceed on a system where WGC is unavailable.
+        capture = self.make_capture('webrtc')
+        with patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=False):
+            capture.start_browser()
+        capture.run_in_loop.assert_called_once()
+
+    def test_wgc_only_device_stays_unavailable_without_wgc(self):
+        capture = self.make_capture('wgc')
+        with patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=False):
+            with self.assertRaises(CaptureException):
+                capture.start_browser()
+        capture.run_in_loop.assert_not_called()
+
+    def test_wgc_device_starts_when_wgc_is_available(self):
+        capture = self.make_capture('wgc')
+        with patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=True):
+            capture.start_browser()
+        capture.run_in_loop.assert_called_once()
+
+
 if __name__ == '__main__':
     unittest.main()
