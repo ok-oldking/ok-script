@@ -372,27 +372,31 @@ class DeviceManager:
             pc_device['resolution'] = f'{window.width}x{window.height}'
 
     def update_browser_device(self):
-        # A cloud game is captured over WebRTC (browser.capture='webrtc'): frames
-        # come from the page's decoded <video>, so Windows Graphics Capture is
-        # not involved. Requiring windows_graphics_available() here hides the
-        # cloud device entirely on Windows 10, where WGC is unavailable.
-        # BrowserCaptureMethod itself still checks WGC on its WGC fallback path.
-        if self.browser_config:
-            width, height = self.browser_config.get('resolution', (1280, 720))
-            nick = self.browser_config.get('nick', 'Browser')
-            connected = False
-            if isinstance(self.capture_method, BrowserCaptureMethod):
-                connected = self.capture_method.connected()
-            self.device_dict['browser'] = {
-                "address": self.browser_config.get('url'),
-                "imei": 'browser',
-                "device": "browser",
-                "nick": nick,
-                "width": width,
-                "height": height,
-                "connected": connected,
-                "resolution": f"{width}x{height}"
-            }
+        if not self.browser_config:
+            return
+        # Mirror BrowserCaptureMethod.start_browser's WGC guard: the WebRTC path
+        # reads the page's decoded <video> and never touches Windows Graphics
+        # Capture, so it works on a system where WGC is unavailable. The default
+        # WGC path (and an explicit WGC selection) must stay hidden here as well,
+        # otherwise discovery lists a device that start_browser will reject.
+        capture_mode = self.browser_config.get('capture', 'wgc')
+        if capture_mode != 'webrtc' and not windows_graphics_available():
+            return
+        width, height = self.browser_config.get('resolution', (1280, 720))
+        nick = self.browser_config.get('nick', 'Browser')
+        connected = False
+        if isinstance(self.capture_method, BrowserCaptureMethod):
+            connected = self.capture_method.connected()
+        self.device_dict['browser'] = {
+            "address": self.browser_config.get('url'),
+            "imei": 'browser',
+            "device": "browser",
+            "nick": nick,
+            "width": width,
+            "height": height,
+            "connected": connected,
+            "resolution": f"{width}x{height}"
+        }
 
     def child_session_client(self):
         """The agent client for the child-session capture and interaction (created on first use)."""
