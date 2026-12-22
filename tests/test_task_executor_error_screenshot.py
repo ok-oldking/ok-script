@@ -65,6 +65,29 @@ class TestErrorScreenshot(unittest.TestCase):
             executor.execute()
         return screenshot
 
+    def test_exit_after_task_only_treats_explicit_false_as_failure(self):
+        for result in (True, None, False, 0):
+            for cli_exit, config_exit in ((True, False), (False, True), (False, False)):
+                with self.subTest(result=result, cli_exit=cli_exit, config_exit=config_exit):
+                    executor = self.make_executor()
+                    executor.task_exit_code = 0
+                    executor.next_frame = Mock(return_value=None)
+                    executor.device_manager.stop_hwnd = Mock()
+                    executor.device_manager.interaction.on_destroy = Mock()
+                    task = DailyTask(Mock(return_value=result))
+                    task.exit_after_task = cli_exit
+                    task.config = {'Exit After Task': config_exit}
+                    exiting = cli_exit or config_exit
+                    with patch.object(task_executor_module, 'communicate') as events, \
+                            patch.object(task_executor_module, 'alert_info') as alert, \
+                            patch.object(task_executor_module.time, 'sleep'):
+                        self.run_task(executor, task)
+                    events.task_done.emit.assert_called_once_with(task)
+                    self.assertEqual(executor.task_exit_code, int(exiting and result is False))
+                    self.assertEqual(events.quit.emit.call_count, int(exiting))
+                    self.assertEqual(executor.device_manager.stop_hwnd.call_count, int(exiting))
+                    self.assertEqual(alert.call_count, int(exiting and result is not False))
+
     def test_error_after_sleep_saves_last_frame_in_error_folder(self):
         executor = self.make_executor()
         frame = np.ones((20, 20, 3), np.uint8)

@@ -381,6 +381,7 @@ class App(_OverlayConfigMixin):
         og.handler = Handler(exit_event, 'global')
         self.config = config
         self.auth_config = None
+        self.task_executor = task_executor
         self.global_config = task_executor.global_config if task_executor else None
         from ok.ui.qt.util.app import init_app_config
         self.app, self.locale = init_app_config()
@@ -584,6 +585,8 @@ class App(_OverlayConfigMixin):
         self.timer.timeout.connect(lambda: None)
 
         exit_code = self.app.exec()
+        if not exit_code and self.task_executor is not None:
+            exit_code = self.task_executor.task_exit_code
         # QApplication has stopped, but a forgotten non-daemon worker can
         # still keep the packaged process alive indefinitely. Normal cleanup
         # gets a grace period; the daemon watchdog disappears by itself when
@@ -868,8 +871,7 @@ class OK:
                 create_app_shortcut(self.global_config.get_config(basic_options))
             if not use_gui and has_task:
                 self.run_task(task_arg, exit_after=self.args.get('exit', False))
-                return
-            if use_gui:
+            elif use_gui:
                 if not self.init_error:
                     self.app.show_main_window()
                 logger.debug('start app.exec()')
@@ -887,6 +889,8 @@ class OK:
                     logger.info("Keyboard interrupt received, exiting script.")
                 finally:
                     logger.info("Script has terminated.")
+            if not use_gui and self.task_executor.task_exit_code:
+                raise SystemExit(self.task_executor.task_exit_code)
         except SystemExit:
             self.quit()
             raise
@@ -1002,7 +1006,7 @@ class OK:
         if not started:
             raise RuntimeError(f'Start task failed: {task.name}')
         self.wait_task(task)
-        return True
+        return self.task_executor.task_exit_code == 0
 
     def run_trigger_task(self, task):
         logger.info(f'run trigger task without ui: {task.name}')

@@ -48,8 +48,8 @@ def run_task_command(args):
     from ok import run_task
 
     config = load_config(args.config)
-    run_task(config, task=task, debug=args.debug, exit_after=args.exit_after)
-    return 0
+    result = run_task(config, task=task, debug=args.debug, exit_after=args.exit_after)
+    return 1 if result is False else 0
 
 
 def run_gui_command(args):

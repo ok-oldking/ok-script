@@ -35,6 +35,10 @@ class TestCli(unittest.TestCase):
 
         run_task.assert_called_once_with(config, task="DailyTask", debug=False, exit_after=True)
 
+    def test_run_task_reports_explicit_failure(self):
+        with patch.object(cli, "load_config", return_value={}), patch("ok.run_task", return_value=False):
+            self.assertEqual(1, cli.main(["run_task", "DailyTask", "-e"]))
+
     def test_run_task_defaults_exit_after_to_false(self):
         config = {"use_gui": False}
 

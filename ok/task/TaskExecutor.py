@@ -125,6 +125,7 @@ class TaskExecutor:
         self.wait_until_settle_time = wait_until_settle_time
         self.wait_scene_timeout = wait_until_timeout
         self.exit_event = exit_event
+        self.task_exit_code = 0
         self.debug_mode = False
         self.debug = debug
         self.global_config = global_config
@@ -855,15 +856,19 @@ class TaskExecutor:
                     prevent_sleeping(True)
                     try:
                         logger.debug(f'start running onetime_task {task.name}')
-                        task.run()
+                        result = task.run()
                         logger.debug(f'end running onetime_task {task.name}')
                     finally:
                         prevent_sleeping(False)
                     task.disable()
                     communicate.task_done.emit(task)
                     if task.exit_after_task or task.config.get('Exit After Task'):
-                        logger.info('Successfully Executed Task, Exiting Game and App!')
-                        alert_info('Successfully Executed Task, Exiting Game and App!')
+                        # Legacy one-time tasks commonly return None. Only an explicit
+                        # False changes the process status for a task-driven exit.
+                        self.task_exit_code = 1 if result is False else 0
+                        if not self.task_exit_code:
+                            logger.info('Successfully Executed Task, Exiting Game and App!')
+                            alert_info('Successfully Executed Task, Exiting Game and App!')
                         time.sleep(5)
                         self.device_manager.stop_hwnd()
                         time.sleep(5)

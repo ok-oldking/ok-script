@@ -2,7 +2,9 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ok import OK, _OverlayController, og
+import pytest
+
+from ok import App, OK, _OverlayController, og
 from ok.core.events import communicate
 from ok.device.DeviceManager import DeviceManager
 from ok.util.GlobalConfig import basic_options
@@ -116,7 +118,7 @@ def test_headless_mcp_waits_for_agent_without_starting_regular_tasks():
     runtime.config['mcp'] = {'enabled': True}
     runtime._mcp_server = None
     runtime.exit_event = threading.Event()
-    runtime.task_executor = Mock()
+    runtime.task_executor = Mock(task_exit_code=0)
     runtime.wait_task = runtime.exit_event.set
     with patch('ok.core.mcp_server.LocalMcpServer') as server_class:
         runtime.start()
@@ -131,11 +133,47 @@ def test_headless_idle_start_initializes_overlay_and_runs_executor():
     runtime._mcp_server = None
     runtime.init_error = None
     runtime.exit_event = threading.Event()
-    runtime.task_executor = Mock()
+    runtime.task_executor = Mock(task_exit_code=0)
     runtime.wait_task = runtime.exit_event.set
     runtime.start()
     assert runtime.overlay_source_synced is True
     runtime.task_executor.start.assert_called_once_with()
+
+
+@pytest.mark.parametrize("qt_code, task_code, expected", [(0, 1, 1), (0, 0, 0), (7, 1, 7)])
+def test_task_exit_code_reaches_qt_exit_and_watchdog(qt_code, task_code, expected):
+    app = App.__new__(App)
+    app.app = Mock()
+    app.app.exec.return_value = qt_code
+    app.task_executor = SimpleNamespace(task_exit_code=task_code)
+    with patch("signal.signal"), patch("PySide6.QtCore.QTimer"), \
+            patch("ok.util.process.start_exit_watchdog") as watchdog, pytest.raises(SystemExit) as error:
+        app.exec()
+    assert error.value.code == expected
+    watchdog.assert_called_once_with(exit_code=expected)
+
+
+def test_headless_run_task_returns_failure_to_cli():
+    runtime, controller = make_runtime()
+    runtime.task_executor = SimpleNamespace(task_exit_code=1)
+    controller.do_start = Mock(return_value=True)
+    runtime.wait_task = Mock()
+    task = SimpleNamespace(name="DailyTask")
+    assert runtime.run_onetime_task(task, exit_after=True) is False
+    runtime.wait_task.assert_called_once_with(task)
+
+
+def test_headless_task_failure_exits_from_main_thread():
+    runtime, _ = make_runtime(task=1, exit_after=True)
+    runtime.task_executor = SimpleNamespace(task_exit_code=1)
+    runtime.start_mcp_server = Mock()
+    runtime.run_task = Mock()
+    runtime.quit = Mock()
+    with patch("ok.util.shortcut.create_app_shortcut"), pytest.raises(SystemExit) as error:
+        runtime.start()
+    runtime.run_task.assert_called_once_with(1, exit_after=True)
+    runtime.quit.assert_called_once_with()
+    assert error.value.code == 1
 
 
 def test_headless_task_completion_stops_overlay_and_disconnects_events(monkeypatch):
