@@ -372,22 +372,26 @@ class DeviceManager:
             pc_device['resolution'] = f'{window.width}x{window.height}'
 
     def update_browser_device(self):
-        if self.browser_config and windows_graphics_available():
-            width, height = self.browser_config.get('resolution', (1280, 720))
-            nick = self.browser_config.get('nick', 'Browser')
-            connected = False
-            if isinstance(self.capture_method, BrowserCaptureMethod):
-                connected = self.capture_method.connected()
-            self.device_dict['browser'] = {
-                "address": self.browser_config.get('url'),
-                "imei": 'browser',
-                "device": "browser",
-                "nick": nick,
-                "width": width,
-                "height": height,
-                "connected": connected,
-                "resolution": f"{width}x{height}"
-            }
+        # Both modes locate a Win32 window. Only WebRTC can capture without WGC.
+        if (not IS_WINDOWS or not self.browser_config or
+                (self.browser_config.get('capture', 'wgc') != 'webrtc' and not windows_graphics_available())):
+            self.device_dict.pop('browser', None)
+            return
+        width, height = self.browser_config.get('resolution', (1280, 720))
+        nick = self.browser_config.get('nick', 'Browser')
+        connected = False
+        if isinstance(self.capture_method, BrowserCaptureMethod):
+            connected = self.capture_method.connected()
+        self.device_dict['browser'] = {
+            "address": self.browser_config.get('url'),
+            "imei": 'browser',
+            "device": "browser",
+            "nick": nick,
+            "width": width,
+            "height": height,
+            "connected": connected,
+            "resolution": f"{width}x{height}"
+        }
 
     def child_session_client(self):
         """The agent client for the child-session capture and interaction (created on first use)."""

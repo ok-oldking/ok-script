@@ -108,12 +108,16 @@ class TestPreferredDevice(unittest.TestCase):
         self.start_browser = FakeBrowserCapture.start_browser
         self.update_capture = self.enterContext(patch('ok.device.DeviceManager.update_capture_method'))
         self.update_capture.return_value.connected.return_value = False
-        self.enterContext(patch('ok.device.DeviceManager.windows_graphics_available', return_value=True))
+        self.wgc_available = self.enterContext(
+            patch('ok.device.DeviceManager.windows_graphics_available', return_value=True))
         self.find_hwnd = self.enterContext(patch('ok.device.DeviceManager.find_hwnd'))
         self.find_hwnd.return_value = self.missing_window
 
-    def make_manager(self):
-        manager = DeviceManager({'windows': {'exe': 'game.exe'}, 'browser': {'nick': 'Cloud'}},
+    def make_manager(self, capture_mode=None):
+        browser = {'nick': 'Cloud'}
+        if capture_mode is not None:
+            browser['capture'] = capture_mode
+        manager = DeviceManager({'windows': {'exe': 'game.exe'}, 'browser': browser},
                                 exit_event=threading.Event())
         manager.interaction = Mock(spec=manager.win_interaction_class)
         return manager
@@ -217,6 +221,27 @@ class TestPreferredDevice(unittest.TestCase):
         restarted.do_refresh()
         self.assertEqual('browser', restarted.config['preferred'])
         self.start_browser.assert_called_once_with()
+
+    def test_webrtc_browser_device_is_listed_without_wgc(self):
+        self.wgc_available.return_value = False
+        manager = self.make_manager('webrtc')
+        manager.update_browser_device()
+        self.assertEqual('Cloud', manager.device_dict['browser']['nick'])
+
+    def test_webrtc_still_requires_windows_for_browser_window_discovery(self):
+        manager = self.make_manager('webrtc')
+        with patch('ok.device.DeviceManager.IS_WINDOWS', False):
+            manager.update_browser_device()
+        self.assertNotIn('browser', manager.device_dict)
+
+    def test_browser_discovery_tracks_wgc_availability(self):
+        for mode in (None, 'wgc'):
+            with self.subTest(mode=mode):
+                manager = self.make_manager(mode)
+                for available in (False, True, False):
+                    self.wgc_available.return_value = available
+                    manager.update_browser_device()
+                    self.assertEqual(available, 'browser' in manager.device_dict)
 
     def test_connected_device_beats_disconnected_pc_fallback(self):
         manager = self.make_manager()
