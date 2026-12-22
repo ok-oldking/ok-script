@@ -25,11 +25,17 @@ class TestLaunchArguments(unittest.TestCase):
         self.assertIn('--edge-skip-compat-layer-relaunch', args)
         self.assertNotIn('--no-sandbox', args)
 
-    def test_custom_blink_features_preserve_the_default(self):
-        args = browser_cdp.build_args(['--disable-blink-features=FeatureA',
-                                       '--disable-blink-features=FeatureA,FeatureB'], False)
+    def test_repeated_disabled_blink_features_are_merged(self):
+        args = browser_cdp.build_args(['--disable-blink-features=FeatureA,FeatureB',
+                                       '--disable-blink-features=FeatureB,FeatureC'], False)
         disabled = [a for a in args if a.startswith('--disable-blink-features=')]
-        self.assertEqual(['--disable-blink-features=AutomationControlled,FeatureA,FeatureB'], disabled)
+        self.assertEqual(['--disable-blink-features=FeatureA,FeatureB,FeatureC'], disabled)
+
+    def test_no_disabled_blink_features_by_default(self):
+        for headless in (False, True):
+            with self.subTest(headless=headless):
+                args = browser_cdp.build_args([], headless)
+                self.assertFalse(any(arg.startswith('--disable-blink-features') for arg in args))
 
     def test_headless_switches_only_when_headless(self):
         self.assertNotIn('--headless', browser_cdp.build_args([], False))
@@ -118,13 +124,6 @@ class TestBrowserCdpInEdge(unittest.IsolatedAsyncioTestCase):
                 return frames
             await asyncio.sleep(0.05)
         self.fail(f'expected {count} child frames, got {[f.url for f in self.page.frames]}')
-
-    async def test_webdriver_is_false_by_default(self):
-        self.assertIs(await self.page.evaluate('navigator.webdriver'), False)
-        await self.page.goto(self.server.url)
-        await self.child_frames(2)
-        for frame in self.page.frames:
-            self.assertIs(await frame.evaluate('navigator.webdriver'), False, frame.url)
 
     async def test_init_scripts_and_evaluate_reach_every_cross_site_frame(self):
         await self.context.add_init_script(script=f'({PEER_CONNECTION_REGISTRY_JS})()')

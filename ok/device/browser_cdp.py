@@ -6,8 +6,8 @@ in every frame (including cross-site iframes, which Chromium runs in their own p
 scripts, permissions, viewport and screenshots. It needs no Node.js runtime and no browser
 download, only the ``websockets`` package.
 
-The launch switches follow Playwright's defaults for disabling sync, sign-in prompts,
-first-run pages, extensions and background updates.
+The browser is started with Playwright's default command-line switches, so it behaves the same:
+no sync, sign-in prompts, first-run pages, extensions or background updates.
 """
 
 import asyncio
@@ -120,12 +120,11 @@ def find_executable(channel):
 
 
 def build_args(user_args, headless):
-    """Merge feature lists with the defaults since Chromium keeps only the last occurrence of a switch."""
+    """Merge repeated feature lists since Chromium keeps only the last occurrence of a switch."""
     merged = {
         '--disable-features': list(DISABLED_FEATURES),
         '--enable-features': list(ENABLED_FEATURES),
-        # Both --remote-debugging-port=0 and --headless otherwise set navigator.webdriver to true.
-        '--disable-blink-features': ['AutomationControlled'],
+        '--disable-blink-features': [],
     }
     args = []
     for arg in [*DEFAULT_SWITCHES, *(HEADLESS_SWITCHES if headless else []), *user_args]:
