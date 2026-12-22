@@ -351,9 +351,7 @@ class BrowserCaptureMethod(BaseCaptureMethod):
                 pass
 
     def start_browser(self):
-        # WebRTC frames come from the page's decoded <video> and never touch Windows
-        # Graphics Capture, so a WGC-only system must not block the WebRTC device.
-        # The WGC capture path still requires WGC to be available.
+        # WebRTC reads decoded video from the page, independent of WGC.
         if self.capture_mode != 'webrtc' and not windows_graphics_available():
             raise CaptureException("Windows Graphics Capture is not supported on this system.")
         if self.page is not None and not self.page.is_closed():

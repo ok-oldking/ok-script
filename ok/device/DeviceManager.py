@@ -372,15 +372,10 @@ class DeviceManager:
             pc_device['resolution'] = f'{window.width}x{window.height}'
 
     def update_browser_device(self):
-        if not self.browser_config:
-            return
-        # Mirror BrowserCaptureMethod.start_browser's WGC guard: the WebRTC path
-        # reads the page's decoded <video> and never touches Windows Graphics
-        # Capture, so it works on a system where WGC is unavailable. The default
-        # WGC path (and an explicit WGC selection) must stay hidden here as well,
-        # otherwise discovery lists a device that start_browser will reject.
-        capture_mode = self.browser_config.get('capture', 'wgc')
-        if capture_mode != 'webrtc' and not windows_graphics_available():
+        # Both modes locate a Win32 window. Only WebRTC can capture without WGC.
+        if (not IS_WINDOWS or not self.browser_config or
+                (self.browser_config.get('capture', 'wgc') != 'webrtc' and not windows_graphics_available())):
+            self.device_dict.pop('browser', None)
             return
         width, height = self.browser_config.get('resolution', (1280, 720))
         nick = self.browser_config.get('nick', 'Browser')

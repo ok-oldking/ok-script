@@ -108,17 +108,12 @@ class TestPreferredDevice(unittest.TestCase):
         self.start_browser = FakeBrowserCapture.start_browser
         self.update_capture = self.enterContext(patch('ok.device.DeviceManager.update_capture_method'))
         self.update_capture.return_value.connected.return_value = False
-        self.enterContext(patch('ok.device.DeviceManager.windows_graphics_available', return_value=True))
+        self.wgc_available = self.enterContext(
+            patch('ok.device.DeviceManager.windows_graphics_available', return_value=True))
         self.find_hwnd = self.enterContext(patch('ok.device.DeviceManager.find_hwnd'))
         self.find_hwnd.return_value = self.missing_window
 
-    def make_manager(self):
-        manager = DeviceManager({'windows': {'exe': 'game.exe'}, 'browser': {'nick': 'Cloud'}},
-                                exit_event=threading.Event())
-        manager.interaction = Mock(spec=manager.win_interaction_class)
-        return manager
-
-    def _browser_manager(self, capture_mode):
+    def make_manager(self, capture_mode=None):
         browser = {'nick': 'Cloud'}
         if capture_mode is not None:
             browser['capture'] = capture_mode
@@ -228,28 +223,25 @@ class TestPreferredDevice(unittest.TestCase):
         self.start_browser.assert_called_once_with()
 
     def test_webrtc_browser_device_is_listed_without_wgc(self):
-        # WebRTC frames come from the page's decoded <video> and never use Windows
-        # Graphics Capture, so the cloud device appears on a WGC-unavailable system.
-        with patch('ok.device.DeviceManager.windows_graphics_available', return_value=False):
-            manager = self._browser_manager('webrtc')
-            manager.update_browser_device()
-        self.assertIn('browser', manager.device_dict)
+        self.wgc_available.return_value = False
+        manager = self.make_manager('webrtc')
+        manager.update_browser_device()
         self.assertEqual('Cloud', manager.device_dict['browser']['nick'])
 
-    def test_default_wgc_browser_device_hidden_without_wgc(self):
-        # Omitting the capture mode defaults to the WGC path, which start_browser
-        # rejects on a WGC-unavailable system; discovery must not list it.
-        with patch('ok.device.DeviceManager.windows_graphics_available', return_value=False):
-            manager = self._browser_manager(None)
+    def test_webrtc_still_requires_windows_for_browser_window_discovery(self):
+        manager = self.make_manager('webrtc')
+        with patch('ok.device.DeviceManager.IS_WINDOWS', False):
             manager.update_browser_device()
         self.assertNotIn('browser', manager.device_dict)
 
-    def test_explicit_wgc_browser_device_hidden_without_wgc(self):
-        # An explicit WGC selection has the same WGC requirement as the default.
-        with patch('ok.device.DeviceManager.windows_graphics_available', return_value=False):
-            manager = self._browser_manager('wgc')
-            manager.update_browser_device()
-        self.assertNotIn('browser', manager.device_dict)
+    def test_browser_discovery_tracks_wgc_availability(self):
+        for mode in (None, 'wgc'):
+            with self.subTest(mode=mode):
+                manager = self.make_manager(mode)
+                for available in (False, True, False):
+                    self.wgc_available.return_value = available
+                    manager.update_browser_device()
+                    self.assertEqual(available, 'browser' in manager.device_dict)
 
     def test_connected_device_beats_disconnected_pc_fallback(self):
         manager = self.make_manager()

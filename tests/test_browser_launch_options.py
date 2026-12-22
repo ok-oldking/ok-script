@@ -7,7 +7,13 @@ from ok.task.exceptions import CaptureException
 
 class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
     async def launch(self, config, fail_first=False, goto_error=None, hwnd=123, delay=0,
-                     geometry=True, viewport=None, window_size=(1920, 1080)):
+                     geometry=True, viewport=None, window_size=(1920, 1080), wgc_available=True):
+        # Run the coroutine scheduled by start_browser on the test loop.
+        with patch('threading.Thread.start'):
+            capture = BrowserCaptureMethod(config, exit_event=None)
+        self.addCleanup(capture.loop.close)
+        capture.run_in_loop = Mock()
+
         page = Mock()
         page.url = 'about:blank'
         page.goto = AsyncMock(side_effect=goto_error)
@@ -16,37 +22,31 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         page.bring_to_front = AsyncMock()
         page.set_viewport_size = AsyncMock()
         page.title = AsyncMock(return_value='Cloud Game')
-        page.evaluate = AsyncMock(return_value=viewport or list(config.get('resolution', (1920, 1080))))
+        page.evaluate = AsyncMock(return_value=viewport or list(capture._size))
         context = Mock(pages=[page])
         context.add_init_script = AsyncMock()
         context.close = AsyncMock()
-        launch_context = AsyncMock(return_value=context)
+        self.launch_context = AsyncMock(return_value=context)
         if fail_first:
-            launch_context.side_effect = [RuntimeError('Browser not installed'), context]
+            self.launch_context.side_effect = [RuntimeError('Browser not installed'), context]
 
-        capture = BrowserCaptureMethod.__new__(BrowserCaptureMethod)
-        capture.config = config
-        capture._size = config.get('resolution', (1920, 1080))
-        capture.browser = None
-        capture.page = None
-        capture.wgc_capture = None
-        capture.capture_mode = config.get('capture', 'wgc')
-        capture._audio_mute = None
-        capture.hwnd = 0
         capture.update_window_geometry = Mock(return_value=geometry)
         self.capture, self.context, self.page = capture, context, page
         missing = (None, 0, None, 0, 0, 0, 0)
         found = ('Cloud Game', hwnd, 'browser.exe', 0, 0, *window_size)
-        with patch('ok.device.browser_cdp.launch_persistent_context', new=launch_context), \
+        with patch('ok.device.browser_cdp.launch_persistent_context', new=self.launch_context), \
                 patch('ok.device.capture_methods.browser.asyncio.sleep', new=AsyncMock()), \
                 patch('ok.device.capture_methods.browser.find_hwnd',
                       side_effect=[missing] * delay + [found] * 20), \
+                patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=wgc_available), \
                 patch('ok.device.capture_methods.browser.BrowserWGC') as wgc:
-            await capture._start_browser_async()
+            capture.start_browser()
+            capture.run_in_loop.assert_called_once()
+            await capture.run_in_loop.call_args.args[0]
         self.assertIs(capture.browser, context)
         self.assertIs(capture.page, page)
         self.wgc = wgc
-        return launch_context
+        return self.launch_context
 
     def assert_failed_start_is_cleaned_up(self):
         self.context.close.assert_awaited_once()
@@ -130,51 +130,25 @@ class TestBrowserLaunchOptions(unittest.IsolatedAsyncioTestCase):
         self.assertIn('requestPointerLock', self.context.add_init_script.call_args.kwargs['script'])
         self.page.evaluate.assert_awaited_once()
 
-    async def test_wgc_is_created_by_default(self):
-        await self.launch({})
-        self.wgc.assert_called_once()
+    async def test_wgc_launch_requires_wgc_support(self):
+        for config in ({'nick': 'Cloud'}, {'capture': 'wgc'}):
+            with self.subTest(config=config):
+                with self.assertRaisesRegex(CaptureException, 'Windows Graphics Capture'):
+                    await self.launch(config, wgc_available=False)
+                self.launch_context.assert_not_awaited()
+                launch = await self.launch(config, wgc_available=True)
+                launch.assert_awaited_once()
+                self.wgc.assert_called_once()
 
-    async def test_webrtc_mode_does_not_create_wgc(self):
-        await self.launch({'capture': 'webrtc'})
+    async def test_webrtc_launches_without_wgc(self):
+        launch = await self.launch({'capture': 'webrtc'}, wgc_available=False)
+        launch.assert_awaited_once()
         self.wgc.assert_not_called()
 
     async def test_fake_pointer_lock_can_be_disabled(self):
         await self.launch({'fake_pointer_lock': False})
         self.context.add_init_script.assert_not_awaited()
         self.page.evaluate.assert_not_awaited()
-
-
-class TestBrowserStartWgcGuard(unittest.TestCase):
-    def make_capture(self, capture_mode):
-        capture = BrowserCaptureMethod.__new__(BrowserCaptureMethod)
-        capture.config = {'capture': capture_mode}
-        capture.capture_mode = capture_mode
-        capture.page = None
-        # run_in_loop schedules the coroutine on the browser loop; close it here so
-        # the guard-only tests do not leak an unawaited coroutine.
-        capture.run_in_loop = Mock(side_effect=lambda coro: coro.close())
-        return capture
-
-    def test_webrtc_device_starts_without_wgc(self):
-        # WebRTC frames never touch Windows Graphics Capture; the browser launch
-        # must proceed on a system where WGC is unavailable.
-        capture = self.make_capture('webrtc')
-        with patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=False):
-            capture.start_browser()
-        capture.run_in_loop.assert_called_once()
-
-    def test_wgc_only_device_stays_unavailable_without_wgc(self):
-        capture = self.make_capture('wgc')
-        with patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=False):
-            with self.assertRaises(CaptureException):
-                capture.start_browser()
-        capture.run_in_loop.assert_not_called()
-
-    def test_wgc_device_starts_when_wgc_is_available(self):
-        capture = self.make_capture('wgc')
-        with patch('ok.device.capture_methods.browser.windows_graphics_available', return_value=True):
-            capture.start_browser()
-        capture.run_in_loop.assert_called_once()
 
 
 if __name__ == '__main__':
