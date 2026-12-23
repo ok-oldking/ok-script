@@ -25,6 +25,18 @@ class TestLaunchArguments(unittest.TestCase):
         self.assertIn('--edge-skip-compat-layer-relaunch', args)
         self.assertNotIn('--no-sandbox', args)
 
+    def test_repeated_disabled_blink_features_are_merged(self):
+        args = browser_cdp.build_args(['--disable-blink-features=FeatureA,FeatureB',
+                                       '--disable-blink-features=FeatureB,FeatureC'], False)
+        disabled = [a for a in args if a.startswith('--disable-blink-features=')]
+        self.assertEqual(['--disable-blink-features=FeatureA,FeatureB,FeatureC'], disabled)
+
+    def test_no_disabled_blink_features_by_default(self):
+        for headless in (False, True):
+            with self.subTest(headless=headless):
+                args = browser_cdp.build_args([], headless)
+                self.assertFalse(any(arg.startswith('--disable-blink-features') for arg in args))
+
     def test_headless_switches_only_when_headless(self):
         self.assertNotIn('--headless', browser_cdp.build_args([], False))
         self.assertIn('--headless', browser_cdp.build_args([], True))

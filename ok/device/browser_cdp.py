@@ -120,9 +120,12 @@ def find_executable(channel):
 
 
 def build_args(user_args, headless):
-    """Default switches then the caller's, with every --disable/--enable-features list merged:
-    Chromium keeps only the last occurrence of a switch."""
-    merged = {'--disable-features': list(DISABLED_FEATURES), '--enable-features': list(ENABLED_FEATURES)}
+    """Merge repeated feature lists since Chromium keeps only the last occurrence of a switch."""
+    merged = {
+        '--disable-features': list(DISABLED_FEATURES),
+        '--enable-features': list(ENABLED_FEATURES),
+        '--disable-blink-features': [],
+    }
     args = []
     for arg in [*DEFAULT_SWITCHES, *(HEADLESS_SWITCHES if headless else []), *user_args]:
         name, _, value = arg.partition('=')
