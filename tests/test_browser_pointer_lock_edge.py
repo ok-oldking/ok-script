@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from ok.device.capture_methods.browser import FAKE_POINTER_LOCK_JS
+from ok.device.capture_methods.browser import FAKE_POINTER_LOCK_JS, POINTER_LOCK_OFF_JS
 from browser_edge_helpers import EdgeTestCase, skip_without_edge
 
 # Mimics the cloud game SDK: caches requestPointerLock on the element, locks on mouse down and
@@ -51,6 +51,17 @@ class TestFakePointerLockInEdge(EdgeTestCase):
         self.assertTrue(await self.page.evaluate(FAKE_POINTER_LOCK_JS))
         self.assertTrue(await self.page.evaluate(FAKE_POINTER_LOCK_JS))  # idempotent
         self.assertEqual(['down1', 'locked'], await self.middle_click_events())
+
+    async def test_off_script_keeps_the_page_in_cursor_mode(self):
+        # 'off' rejects the request instead of faking a grant: the page stays unlocked, so the
+        # SDK keeps using absolute coordinates and never switches to its locked-mouse branch.
+        await self.context.add_init_script(script=f'({POINTER_LOCK_OFF_JS})()')
+        await self.open(SDK_PAGE)
+        self.assertEqual(['down1', 'rejected'], sorted(await self.middle_click_events()))
+        self.assertIsNone(await self.page.evaluate('document.pointerLockElement'))
+        self.assertTrue(await self.page.evaluate(POINTER_LOCK_OFF_JS))  # idempotent
+        await self.page.evaluate('window.events = []')
+        self.assertEqual(['down1', 'rejected'], sorted(await self.middle_click_events()))
 
 
 if __name__ == '__main__':

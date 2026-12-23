@@ -1,4 +1,5 @@
 import asyncio
+import math
 import time
 
 from ok.device.interaction_methods.base import BaseInteraction
@@ -7,8 +8,15 @@ from ok.util.logger import Logger
 logger = Logger.get_logger(__name__)
 
 class BrowserInteraction(BaseInteraction):
+    # A locked page receives the movement as deltas, and the cloud game SDK clamps one
+    # mousemove to ±127px: anything beyond that is dropped, so a long jump lands short.
+    # Dispatching the move in steps of at most this many pixels keeps the total exact.
+    LOCK_STEP_MAX = 100
+
     def __init__(self, capture):
         super().__init__(capture)
+        # Playwright's virtual pointer starts at (0, 0); count the first move from there.
+        self._last_point = (0, 0)
         # We don't access self.page directly for calls, we go through capture.run_in_loop
         self.key_map = {
             "esc": "Escape",
@@ -101,6 +109,24 @@ class BrowserInteraction(BaseInteraction):
 
         self._run_action(_act())
 
+    def _pointer_lock_real(self) -> bool:
+        """True when the page is left with its native pointer lock ('real' mode)."""
+        try:
+            resolver = getattr(self.capture, '_pointer_lock_mode', None)
+            return bool(resolver and resolver() == 'real')
+        except Exception as exc:
+            logger.debug(f'pointer lock mode unavailable: {exc}')
+            return False
+
+    def _move_steps(self, x, y) -> int:
+        """How many steps this move needs. Any other mode moves in one step, as before."""
+        if not self._pointer_lock_real():
+            self._last_point = (x, y)
+            return 1
+        last_x, last_y = self._last_point
+        self._last_point = (x, y)
+        return max(1, math.ceil(math.hypot(x - last_x, y - last_y) / self.LOCK_STEP_MAX))
+
     def mouse_down(self, x=-1, y=-1, name=None, key="left"):
         button = "left"
         if key == "right":
@@ -108,9 +134,11 @@ class BrowserInteraction(BaseInteraction):
         elif key == "middle":
             button = "middle"
 
+        steps = self._move_steps(x, y) if (x != -1 and y != -1) else 1
+
         async def _act():
             if x != -1 and y != -1:
-                await self.capture.page.mouse.move(x, y)
+                await self.capture.page.mouse.move(x, y, steps=steps)
             await self.capture.page.mouse.down(button=button)
 
         self._run_action(_act())
@@ -128,17 +156,20 @@ class BrowserInteraction(BaseInteraction):
         self._run_action(_act())
 
     def move(self, x, y):
+        steps = self._move_steps(x, y)
+
         async def _act():
-            await self.capture.page.mouse.move(x, y)
+            await self.capture.page.mouse.move(x, y, steps=steps)
 
         self._run_action(_act())
 
     def scroll(self, x, y, scroll_amount):
         pixel_amount = scroll_amount * 100 * -1
+        steps = self._move_steps(x, y) if (x != -1 and y != -1) else 1
 
         async def _act():
             if x != -1 and y != -1:
-                await self.capture.page.mouse.move(x, y)
+                await self.capture.page.mouse.move(x, y, steps=steps)
             await self.capture.page.mouse.wheel(0, pixel_amount)
 
         self._run_action(_act())
@@ -152,13 +183,21 @@ class BrowserInteraction(BaseInteraction):
         elif key == "middle":
             button = "middle"
 
+        steps = self._move_steps(x, y) if (x != -1 and y != -1) else 1
+
         async def _act():
+            mouse = self.capture.page.mouse
             if x != -1 and y != -1:
-                await self.capture.page.mouse.click(x, y, button=button, delay=down_time * 1000)
-            else:
-                await self.capture.page.mouse.down(button=button)
+                # Not mouse.click(delay=...): it takes no steps, so in 'real' mode the single
+                # move is clamped by the SDK and the click lands short.
+                await mouse.move(x, y, steps=steps)
+                await mouse.down(button=button)
                 await asyncio.sleep(down_time)
-                await self.capture.page.mouse.up(button=button)
+                await mouse.up(button=button)
+            else:
+                await mouse.down(button=button)
+                await asyncio.sleep(down_time)
+                await mouse.up(button=button)
 
         self._run_action(_act())
 
