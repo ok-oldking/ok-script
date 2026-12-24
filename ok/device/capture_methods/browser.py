@@ -114,6 +114,10 @@ POINTER_LOCK_OFF_JS = '''() => {
 # already offers the option keeps working.
 _CLOUD_CONFIG_NAMES = ('Cloud Game', '云游戏')
 _CLOUD_POINTER_LOCK_KEYS = ('Mouse Lock Mode', '锁定鼠标模式')
+# The app switch that decides whether the system cursor may be hidden. A real pointer lock makes
+# the browser hide the cursor by UA rule, so the two settings must agree; English and Chinese keys
+# are both accepted for the same reason as the mode keys above.
+_CLOUD_HIDE_CURSOR_KEYS = ('Hide System Cursor', '隐藏系统鼠标光标')
 _POINTER_LOCK_MODES = {
     'real': 'real', 'real pointer lock': 'real',
     '真实锁定': 'real', '真实锁定(实验)': 'real',
@@ -135,7 +139,10 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         navigation_timeout: seconds to wait for the page to load; default 60, 0 waits without limit.
         fake_pointer_lock: grant pointer lock requests without OS focus; default True.
         pointer_lock_mode: answer to the page's pointer lock requests, 'real', 'off' or 'fake';
-            default 'fake' (see POINTER_LOCK_OFF_JS). Overrides the app config option.
+            default 'fake' (see POINTER_LOCK_OFF_JS). Overrides the app config option. A 'real'
+            lock is only granted while the app's hide-cursor option is not explicitly off: the
+            browser hides the system cursor for the whole lock, so granting it anyway would make
+            that switch look broken.
         capture: 'wgc' (default) captures the browser window with Windows Graphics Capture.
             'webrtc' reads the decoded frames of the page's largest WebRTC <video> directly (or,
             when the page draws the stream on a canvas, the video track its peer connection
@@ -179,32 +186,50 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         self.last_hwnd = 0
         self.exe_full_path = None
 
+    def _cloud_option(self, keys):
+        """First non-empty value among ``keys`` from the 'Cloud Game' config section, else None."""
+        gc = getattr(self, 'global_config', None)
+        if gc is None:
+            return None
+        try:
+            for name in _CLOUD_CONFIG_NAMES:
+                option = gc.get_config(name)
+                if not isinstance(option, dict):
+                    continue
+                for key in keys:
+                    value = option.get(key)
+                    if value is not None:
+                        return value
+        except Exception as e:
+            logger.debug(f'cloud option read failed: {e}')
+        return None
+
+    def _hide_cursor_enabled(self):
+        """The app's hide-cursor switch: True, False, or None when the app has no such option."""
+        value = self._cloud_option(_CLOUD_HIDE_CURSOR_KEYS)
+        return None if value is None else bool(value)
+
     def _pointer_lock_mode(self) -> str:
         """Answer to the page's pointer lock requests: 'real', 'off' or 'fake'.
 
         An explicit browser config 'pointer_lock_mode' wins, then the app config option, then
         POINTER_LOCK_DEFAULT. ``fake_pointer_lock: False`` keeps its old meaning: inject nothing.
+
+        A real lock is only honoured while the app's hide-cursor switch is not explicitly off: the
+        browser hides the system cursor for the whole lock, so granting it while the user asked to
+        keep the cursor visible would look like the switch does nothing.
         """
         mode = self.config.get('pointer_lock_mode')
         if mode is None:
-            option = None
-            gc = getattr(self, 'global_config', None)
-            try:
-                for name in _CLOUD_CONFIG_NAMES:
-                    option = gc.get_config(name) if gc is not None else None
-                    if isinstance(option, dict):
-                        for key in _CLOUD_POINTER_LOCK_KEYS:
-                            if option.get(key) is not None:
-                                mode = option.get(key)
-                                break
-                    if mode is not None:
-                        break
-            except Exception as e:
-                logger.debug(f'pointer lock mode read failed: {e}')
+            mode = self._cloud_option(_CLOUD_POINTER_LOCK_KEYS)
         if mode is None:
             mode = _POINTER_LOCK_DEFAULT
         else:
             mode = _POINTER_LOCK_MODES.get(str(mode).strip().lower(), _POINTER_LOCK_DEFAULT)
+        if mode == 'real' and self._hide_cursor_enabled() is False:
+            logger.warning('pointer lock: a real lock hides the system cursor, but the hide-cursor '
+                           'option is off; using absolute coordinates so the cursor stays visible')
+            mode = 'off'
         if mode == 'fake' and not self.config.get('fake_pointer_lock', True):
             # Keeping the old meaning of 'fake_pointer_lock: False': inject nothing at all.
             mode = 'real'

@@ -83,6 +83,37 @@ class PointerLockModeTest(unittest.TestCase):
         capture.global_config = Broken()
         self.assertEqual('fake', capture._pointer_lock_mode())
 
+    def test_real_lock_is_refused_when_hide_cursor_is_off(self):
+        # The browser hides the system cursor for the whole real lock, so honouring it while the
+        # app says "do not hide the cursor" makes that switch look broken.
+        english = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock',
+                                 'Hide System Cursor': False}}
+        self.assertEqual('off', capture_with(sections=english)._pointer_lock_mode())
+        chinese = {'云游戏': {'锁定鼠标模式': '真实锁定', '隐藏系统鼠标光标': False}}
+        self.assertEqual('off', capture_with(sections=chinese)._pointer_lock_mode())
+
+    def test_real_lock_survives_when_hide_cursor_is_on(self):
+        english = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock',
+                                 'Hide System Cursor': True}}
+        self.assertEqual('real', capture_with(sections=english)._pointer_lock_mode())
+        chinese = {'云游戏': {'锁定鼠标模式': '真实锁定', '隐藏系统鼠标光标': True}}
+        self.assertEqual('real', capture_with(sections=chinese)._pointer_lock_mode())
+
+    def test_real_lock_survives_when_the_app_has_no_hide_cursor_option(self):
+        # Missing option means the app is silent about the cursor, not that it asked to keep it.
+        sections = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock'}}
+        self.assertEqual('real', capture_with(sections=sections)._pointer_lock_mode())
+
+    def test_hide_cursor_off_does_not_touch_other_modes(self):
+        for value, expected in (('Absolute Coordinates', 'off'), ('Fake Lock (legacy)', 'fake')):
+            sections = {'Cloud Game': {'Mouse Lock Mode': value, 'Hide System Cursor': False}}
+            self.assertEqual(expected, capture_with(sections=sections)._pointer_lock_mode(), value)
+
+    def test_browser_config_real_still_respects_the_hide_cursor_switch(self):
+        sections = {'Cloud Game': {'Hide System Cursor': False}}
+        capture = capture_with(config={'pointer_lock_mode': 'real'}, sections=sections)
+        self.assertEqual('off', capture._pointer_lock_mode())
+
     def test_off_script_replaces_the_native_request(self):
         self.assertIn('requestPointerLock', POINTER_LOCK_OFF_JS)
         self.assertIn('pointerLockElement', POINTER_LOCK_OFF_JS)
