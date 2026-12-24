@@ -71,6 +71,61 @@ FAKE_POINTER_LOCK_JS = '''() => {
   return true;
 }'''
 
+# How a cloud game page's pointer lock request is answered ('Cloud Game' -> 'Mouse Lock Mode'):
+#   real: inject nothing, the page's native requestPointerLock applies. A locked page receives
+#       deltas instead of absolute coordinates and the platform switches to its locked mouse,
+#       which also removes its in-game cursor. The OS cursor is captured by the window, so the
+#       window has to stay in the foreground.
+#   off: deny the request. The page always stays in cursor mode and keeps using absolute page
+#       coordinates; an in-game cursor the page draws stays visible.
+#   fake: report a granted lock without holding the OS one (FAKE_POINTER_LOCK_JS). A page that
+#       keeps tracking the cursor adds the deltas to the absolute position, so the movement is
+#       counted twice and the pointer drifts away. Only the previous behaviour, kept for pages
+#       that refuse to work without a lock.
+# Apps without the option keep POINTER_LOCK_DEFAULT, i.e. the previous 'fake_pointer_lock: True'.
+POINTER_LOCK_OFF_JS = '''() => {
+  if (window.__okPointerLockOff) {
+    return true;
+  }
+  window.__okPointerLockOff = true;
+  const deny = function () {
+    return Promise.reject(new DOMException('pointer lock disabled by ok-script', 'NotSupportedError'));
+  };
+  Element.prototype.requestPointerLock = deny;
+  if (window.HTMLElement && HTMLElement.prototype.requestPointerLock) {
+    HTMLElement.prototype.requestPointerLock = deny;
+  }
+  Object.defineProperty(Document.prototype, 'pointerLockElement', {
+    configurable: true,
+    get() { return null; },
+  });
+  Document.prototype.exitPointerLock = function () {};
+  // Pages may have cached the native function on the element itself.
+  for (const el of document.querySelectorAll('video, canvas')) {
+    if (Object.prototype.hasOwnProperty.call(el, 'requestPointerLock')) {
+      el.requestPointerLock = deny;
+    }
+  }
+  return true;
+}'''
+
+# App config section and option names holding the mode. 'Cloud Game' is what ok-ww ships; the
+# Chinese pair is the same option under a localised config. Both are accepted so an app that
+# already offers the option keeps working.
+_CLOUD_CONFIG_NAMES = ('Cloud Game', '云游戏')
+_CLOUD_POINTER_LOCK_KEYS = ('Mouse Lock Mode', '锁定鼠标模式')
+# The app switch that decides whether the system cursor may be hidden. A real pointer lock makes
+# the browser hide the cursor by UA rule, so the two settings must agree; English and Chinese keys
+# are both accepted for the same reason as the mode keys above.
+_CLOUD_HIDE_CURSOR_KEYS = ('Hide System Cursor', '隐藏系统鼠标光标')
+_POINTER_LOCK_MODES = {
+    'real': 'real', 'real pointer lock': 'real',
+    '真实锁定': 'real', '真实锁定(实验)': 'real',
+    'off': 'off', 'absolute coordinates': 'off', '绝对坐标': 'off',
+    'fake': 'fake', 'fake lock (legacy)': 'fake', '伪锁定(旧)': 'fake',
+}
+_POINTER_LOCK_DEFAULT = 'fake'
+
 
 class BrowserCaptureMethod(BaseCaptureMethod):
     """Run the target page in the installed Edge or Chrome, driven over the DevTools Protocol, and capture it.
@@ -83,6 +138,11 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         args: extra browser command-line arguments.
         navigation_timeout: seconds to wait for the page to load; default 60, 0 waits without limit.
         fake_pointer_lock: grant pointer lock requests without OS focus; default True.
+        pointer_lock_mode: answer to the page's pointer lock requests, 'real', 'off' or 'fake';
+            default 'fake' (see POINTER_LOCK_OFF_JS). Overrides the app config option. A 'real'
+            lock is only granted while the app's hide-cursor option is not explicitly off: the
+            browser hides the system cursor for the whole lock, so granting it anyway would make
+            that switch look broken.
         capture: 'wgc' (default) captures the browser window with Windows Graphics Capture.
             'webrtc' reads the decoded frames of the page's largest WebRTC <video> directly (or,
             when the page draws the stream on a canvas, the video track its peer connection
@@ -125,6 +185,55 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         self.last_height = 0
         self.last_hwnd = 0
         self.exe_full_path = None
+
+    def _cloud_option(self, keys):
+        """First non-empty value among ``keys`` from the 'Cloud Game' config section, else None."""
+        gc = getattr(self, 'global_config', None)
+        if gc is None:
+            return None
+        try:
+            for name in _CLOUD_CONFIG_NAMES:
+                option = gc.get_config(name)
+                if not isinstance(option, dict):
+                    continue
+                for key in keys:
+                    value = option.get(key)
+                    if value is not None:
+                        return value
+        except Exception as e:
+            logger.debug(f'cloud option read failed: {e}')
+        return None
+
+    def _hide_cursor_enabled(self):
+        """The app's hide-cursor switch: True, False, or None when the app has no such option."""
+        value = self._cloud_option(_CLOUD_HIDE_CURSOR_KEYS)
+        return None if value is None else bool(value)
+
+    def _pointer_lock_mode(self) -> str:
+        """Answer to the page's pointer lock requests: 'real', 'off' or 'fake'.
+
+        An explicit browser config 'pointer_lock_mode' wins, then the app config option, then
+        POINTER_LOCK_DEFAULT. ``fake_pointer_lock: False`` keeps its old meaning: inject nothing.
+
+        A real lock is only honoured while the app's hide-cursor switch is not explicitly off: the
+        browser hides the system cursor for the whole lock, so granting it while the user asked to
+        keep the cursor visible would look like the switch does nothing.
+        """
+        mode = self.config.get('pointer_lock_mode')
+        if mode is None:
+            mode = self._cloud_option(_CLOUD_POINTER_LOCK_KEYS)
+        if mode is None:
+            mode = _POINTER_LOCK_DEFAULT
+        else:
+            mode = _POINTER_LOCK_MODES.get(str(mode).strip().lower(), _POINTER_LOCK_DEFAULT)
+        if mode == 'real' and self._hide_cursor_enabled() is False:
+            logger.warning('pointer lock: a real lock hides the system cursor, but the hide-cursor '
+                           'option is off; using absolute coordinates so the cursor stays visible')
+            mode = 'off'
+        if mode == 'fake' and not self.config.get('fake_pointer_lock', True):
+            # Keeping the old meaning of 'fake_pointer_lock: False': inject nothing at all.
+            mode = 'real'
+        return mode
 
     def _start_loop(self):
         asyncio.set_event_loop(self.loop)
@@ -199,9 +308,13 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         if self.browser is None:
             raise Exception("Failed to launch system browser.")
 
-        fake_pointer_lock = self.config.get('fake_pointer_lock', True)
-        if fake_pointer_lock:
+        pointer_lock_mode = self._pointer_lock_mode()
+        if pointer_lock_mode == 'fake':
             await self.browser.add_init_script(script=f'({FAKE_POINTER_LOCK_JS})()')
+        elif pointer_lock_mode == 'off':
+            await self.browser.add_init_script(script=f'({POINTER_LOCK_OFF_JS})()')
+        # 'real' injects nothing: the page's native request has to reach the browser.
+        logger.info(f'pointer lock mode: {pointer_lock_mode}')
         if self.capture_mode == 'webrtc':
             await self.browser.add_init_script(script=f'({PEER_CONNECTION_REGISTRY_JS})()')
 
@@ -237,9 +350,12 @@ class BrowserCaptureMethod(BaseCaptureMethod):
                 timeout = self.config.get('navigation_timeout', 60)
                 await self.page.goto(url, timeout=timeout * 1000)
 
-        if fake_pointer_lock:
+        if pointer_lock_mode == 'fake':
             # A reused page loaded before the init script was registered.
             await self.page.evaluate(FAKE_POINTER_LOCK_JS)
+        elif pointer_lock_mode == 'off':
+            # Same for a reused page; the script itself is idempotent.
+            await self.page.evaluate(POINTER_LOCK_OFF_JS)
         if self.capture_mode == 'webrtc':
             # Connections a reused page already created stay unregistered until it reloads.
             await self.page.evaluate(PEER_CONNECTION_REGISTRY_JS)
