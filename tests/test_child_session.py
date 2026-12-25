@@ -877,7 +877,9 @@ class TestAspectView(unittest.TestCase):
         self.assertEqual(219, inner.y())
 
 
-class TestFullscreenView(unittest.TestCase):
+class _ChildSessionTabFixture:
+    """Shared fixture: a Qt app plus a ChildSessionTab with host/agent side effects patched out."""
+
     @classmethod
     def setUpClass(cls):
         from PySide6.QtWidgets import QApplication
@@ -909,6 +911,8 @@ class TestFullscreenView(unittest.TestCase):
         self.addCleanup(cleanup)
         return tab
 
+
+class TestFullscreenView(_ChildSessionTabFixture, unittest.TestCase):
     def enter(self, tab):
         from PySide6.QtWidgets import QWidget
         from ok.ui.qt.child_session import child_session_tab as module
@@ -1822,38 +1826,7 @@ class TestSignOutChildSession(unittest.TestCase):
             self.assertFalse(host.sign_out_child_session(client))
 
 
-class TestChildSessionTabRecovery(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        from PySide6.QtWidgets import QApplication
-        cls.app = QApplication.instance() or QApplication([])
-
-    def make_tab(self):
-        from PySide6.QtCore import QEvent
-        from PySide6.QtWidgets import QApplication
-        from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
-        dm = Mock()
-        dm.get_preferred_device.return_value = None
-        dm.child_session_client.return_value.try_call.return_value = None
-        patches = [patch('ok.child_session.host.settings', return_value={}),
-                   patch('ok.child_session.host.sync_agent_config'),
-                   patch('ok.child_session.host.remove_autostart', return_value=True),
-                   patch('ok.child_session.win_api.is_enabled', return_value=True),
-                   patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'),
-                   patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab.refresh'),
-                   patch('ok.ui.qt.child_session.child_session_tab.show_toast')]
-        for p in patches:
-            p.start()
-            self.addCleanup(p.stop)
-        tab = ChildSessionTab({'child_session': {'resolution': (1920, 1080)}, 'windows': {'exe': 'g.exe'}}, dm)
-
-        def cleanup():
-            tab.dispose()
-            tab.deleteLater()
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        self.addCleanup(cleanup)
-        return tab
-
+class TestChildSessionTabRecovery(_ChildSessionTabFixture, unittest.TestCase):
     @patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab._start_agent_launcher', Mock())
     def test_service_crash_waits_for_the_service_and_reconnects(self):
         tab = self.make_tab()
