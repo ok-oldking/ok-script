@@ -486,7 +486,28 @@ def _single_instance(project_dir):
     return handle
 
 
+def _set_dpi_awareness():
+    """See physical pixels. The child-session desktop is often scaled (e.g. 200%), and a
+    DPI-unaware process gets virtualized sizes: a 3840x2160 game is reported as
+    1920x1080 and Windows Graphics Capture returns only the top-left quarter of it."""
+    try:
+        if ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2
+            return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+        return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
 def run(project_dir, elevated_relaunch=False, any_session=False):
+    _set_dpi_awareness()
     log = AgentLog(project_dir)
     is_child, reason = win_api.in_child_session()
     log(f'agent start pid={os.getpid()} session={win_api.current_session_id()} child={is_child} ({reason}) '

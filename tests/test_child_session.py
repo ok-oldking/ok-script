@@ -866,6 +866,90 @@ class TestAspectView(unittest.TestCase):
         self.assertEqual((889, 500), (inner.width(), inner.height()))
         self.assertEqual(555, inner.x())
 
+    def test_refit_fits_the_view_after_it_is_moved(self):
+        from PySide6.QtWidgets import QWidget
+        from ok.ui.qt.child_session.child_session_tab import AspectView
+        inner = QWidget()
+        box = AspectView(inner, 1920, 1080)
+        box.resize(1000, 1000)
+        box.refit()
+        self.assertEqual((1000, 562), (inner.width(), inner.height()))
+        self.assertEqual(219, inner.y())
+
+
+class _ChildSessionTabFixture:
+    """Shared fixture: a Qt app plus a ChildSessionTab with host/agent side effects patched out."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make_tab(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
+        dm = Mock()
+        dm.get_preferred_device.return_value = None
+        dm.child_session_client.return_value.try_call.return_value = None
+        patches = [patch('ok.child_session.host.settings', return_value={}),
+                   patch('ok.child_session.host.sync_agent_config'),
+                   patch('ok.child_session.host.remove_autostart', return_value=True),
+                   patch('ok.child_session.win_api.is_enabled', return_value=True),
+                   patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'),
+                   patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab.refresh'),
+                   patch('ok.ui.qt.child_session.child_session_tab.show_toast')]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        tab = ChildSessionTab({'child_session': {'resolution': (1920, 1080)}, 'windows': {'exe': 'g.exe'}}, dm)
+
+        def cleanup():
+            tab.dispose()
+            tab.deleteLater()
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.addCleanup(cleanup)
+        return tab
+
+
+class TestFullscreenView(_ChildSessionTabFixture, unittest.TestCase):
+    def enter(self, tab):
+        from PySide6.QtWidgets import QWidget
+        from ok.ui.qt.child_session import child_session_tab as module
+        host = QWidget()
+        tab.setParent(host)
+        self.addCleanup(host.deleteLater)
+        tab.aspect_view.resize(1920, 1080)
+        tab.view.is_connected = True
+        with patch.object(module, 'EscHook') as hook_cls:
+            hook_cls.return_value.install.return_value = True
+            tab.enter_fullscreen()
+        return tab._fs_window, hook_cls
+
+    def test_enter_fullscreen_moves_the_view_and_esc_returns_it(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        tab = self.make_tab()
+        fs, hook_cls = self.enter(tab)
+        self.assertIsNotNone(fs)
+        self.assertIs(tab.view.parent(), fs.aspect)
+        self.assertIs(tab.view.parentWidget(), fs.aspect)
+        hook_cls.return_value.install.assert_called_once_with()
+        fs.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+        self.assertIsNone(tab._fs_window)
+        self.assertIs(tab.view.parent(), tab.aspect_view)
+        self.assertEqual((1920, 1080), (tab.view.width(), tab.view.height()))
+        hook_cls.return_value.uninstall.assert_called_once_with()
+
+    def test_hiding_the_page_closes_the_fullscreen_view(self):
+        from PySide6.QtGui import QHideEvent
+        tab = self.make_tab()
+        fs, _ = self.enter(tab)
+        self.assertIsNotNone(fs)
+        tab.hideEvent(QHideEvent())
+        self.assertIsNone(tab._fs_window)
+        self.assertIs(tab.view.parent(), tab.aspect_view)
+
 
 class TestConnectionLabels(unittest.TestCase):
     def test_child_session_listed_for_pc_window(self):
@@ -1742,38 +1826,7 @@ class TestSignOutChildSession(unittest.TestCase):
             self.assertFalse(host.sign_out_child_session(client))
 
 
-class TestChildSessionTabRecovery(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        from PySide6.QtWidgets import QApplication
-        cls.app = QApplication.instance() or QApplication([])
-
-    def make_tab(self):
-        from PySide6.QtCore import QEvent
-        from PySide6.QtWidgets import QApplication
-        from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
-        dm = Mock()
-        dm.get_preferred_device.return_value = None
-        dm.child_session_client.return_value.try_call.return_value = None
-        patches = [patch('ok.child_session.host.settings', return_value={}),
-                   patch('ok.child_session.host.sync_agent_config'),
-                   patch('ok.child_session.host.remove_autostart', return_value=True),
-                   patch('ok.child_session.win_api.is_enabled', return_value=True),
-                   patch('ok.ui.qt.child_session.child_session_tab._ensure_own_audio_muted'),
-                   patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab.refresh'),
-                   patch('ok.ui.qt.child_session.child_session_tab.show_toast')]
-        for p in patches:
-            p.start()
-            self.addCleanup(p.stop)
-        tab = ChildSessionTab({'child_session': {'resolution': (1920, 1080)}, 'windows': {'exe': 'g.exe'}}, dm)
-
-        def cleanup():
-            tab.dispose()
-            tab.deleteLater()
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        self.addCleanup(cleanup)
-        return tab
-
+class TestChildSessionTabRecovery(_ChildSessionTabFixture, unittest.TestCase):
     @patch('ok.ui.qt.child_session.child_session_tab.ChildSessionTab._start_agent_launcher', Mock())
     def test_service_crash_waits_for_the_service_and_reconnects(self):
         tab = self.make_tab()
