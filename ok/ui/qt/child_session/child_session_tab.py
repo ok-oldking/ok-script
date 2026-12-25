@@ -6,11 +6,13 @@ Stop signs it out, and quitting ok-script signs it out too (``DeviceManager.clos
 Shown only when the app config has a ``child_session`` section.
 """
 
+import ctypes
 import threading
 import time
+from ctypes import wintypes
 
 import shiboken6
-from PySide6.QtCore import QCoreApplication, QEvent, QRect, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from ok.child_session import credentials, host, launcher, win_api
@@ -92,6 +94,128 @@ class AspectView(QWidget):
             fit_width, fit_height = width, round(width / self.ratio)
         self.view.setGeometry(QRect((width - fit_width) // 2, (height - fit_height) // 2, fit_width, fit_height))
 
+    def refit(self):
+        """Fit the view after it was moved into (or out of) this container."""
+        width, height = self.width(), self.height()
+        if width <= 0 or height <= 0:
+            return
+        if width / max(height, 1) > self.ratio:
+            fit_width, fit_height = round(height * self.ratio), height
+        else:
+            fit_width, fit_height = width, round(width / self.ratio)
+        self.view.setGeometry(QRect((width - fit_width) // 2, (height - fit_height) // 2, fit_width, fit_height))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.refit()
+
+
+class EscHook:
+    """Calls ``callback`` when Esc is pressed while the window from ``hwnd_getter`` is in front.
+
+    Inside the fullscreen view the Remote Desktop control holds the keyboard focus, so Qt
+    never sees the key; a low-level keyboard hook does. It is only installed while the
+    fullscreen window is open and passes every other key through untouched.
+    """
+
+    WH_KEYBOARD_LL = 13
+    WM_KEYDOWN, WM_SYSKEYDOWN = 0x0100, 0x0104
+    VK_ESCAPE = 0x1B
+
+    class _KBDLLHOOKSTRUCT(ctypes.Structure):
+        _fields_ = [('vkCode', wintypes.DWORD), ('scanCode', wintypes.DWORD), ('flags', wintypes.DWORD),
+                    ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t)]
+
+    def __init__(self, hwnd_getter, callback):
+        self._hwnd_getter = hwnd_getter
+        self._callback = callback
+        self._proc = None
+        self._handle = None
+
+    def install(self) -> bool:
+        user32 = ctypes.windll.user32
+        user32.CallNextHookEx.restype = ctypes.c_ssize_t
+        user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p]
+        user32.SetWindowsHookExW.restype = ctypes.c_void_p
+        user32.SetWindowsHookExW.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD]
+        user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+        user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p)
+        self._proc = proc_type(self._on_key)
+        self._handle = user32.SetWindowsHookExW(self.WH_KEYBOARD_LL, self._proc, None, 0)
+        if not self._handle:
+            self._proc = None
+            return False
+        return True
+
+    def _on_key(self, code, wparam, lparam):
+        try:
+            if code >= 0 and wparam in (self.WM_KEYDOWN, self.WM_SYSKEYDOWN) and lparam:
+                info = ctypes.cast(lparam, ctypes.POINTER(self._KBDLLHOOKSTRUCT)).contents
+                hwnd = self._hwnd_getter() if self._hwnd_getter else None
+                if info.vkCode == self.VK_ESCAPE and hwnd and int(hwnd) == int(ctypes.windll.user32.GetForegroundWindow()):
+                    # Leave the hook first; the exit itself runs when the event loop is back.
+                    QTimer.singleShot(0, self._callback)
+                    return 1
+        except Exception as e:
+            logger.warning(f'fullscreen Esc hook failed: {e}')
+        return ctypes.windll.user32.CallNextHookEx(self._handle, code, wparam, lparam)
+
+    def uninstall(self):
+        if self._handle:
+            ctypes.windll.user32.UnhookWindowsHookEx(ctypes.c_void_p(self._handle))
+        self._handle = None
+        self._proc = None
+
+
+class FullscreenView(QWidget):
+    """Top-level window that shows the session view fullscreen, with a bar to leave it."""
+
+    def __init__(self, view, width: int, height: int, on_exit, parent=None):
+        super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        self.setObjectName('child_session_fullscreen')
+        self.setWindowTitle(_tr('Child Session'))
+        self._on_exit = on_exit
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        bar = QWidget(self)
+        bar_layout = QHBoxLayout(bar)
+        bar_layout.setContentsMargins(12, 8, 12, 8)
+        bar_layout.setSpacing(8)
+        self.exit_button = Button(_tr('Exit Fullscreen'), 'window-restore', 'secondary', size='small',
+                                  hint='Esc', parent=bar)
+        self.exit_button.clicked.connect(self._request_exit)
+        bar_layout.addWidget(self.exit_button)
+        bar_layout.addStretch(1)
+        layout.addWidget(bar)
+
+        self.aspect = AspectView(view, width, height, parent=self)
+        self.aspect.setStyleSheet('background: #000000;')
+        layout.addWidget(self.aspect, 1)
+        theme.install(self)
+
+    def _request_exit(self):
+        on_exit, self._on_exit = self._on_exit, None
+        if on_exit is not None:
+            on_exit()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self._request_exit()
+            return
+        super().keyPressEvent(event)
+
+    def closeEvent(self, event):
+        # Closing the window (Alt+F4, taskbar) returns to the normal view instead.
+        if self._on_exit is not None:
+            event.ignore()
+            QTimer.singleShot(0, self._request_exit)
+            return
+        super().closeEvent(event)
+
 
 class ChildSessionTab(QWidget):
     status_ready = Signal(dict)
@@ -134,6 +258,8 @@ class ChildSessionTab(QWidget):
         self._reconnect_deadline = None
         self._reconnect_started = 0.0
         self._reconnect_started_service = False
+        self._fs_window = None
+        self._esc_hook = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 16)
@@ -169,6 +295,10 @@ class ChildSessionTab(QWidget):
         self.settings_button = Button(_tr('Settings'), 'gear', 'subtle', size='small', parent=self)
         self.settings_button.clicked.connect(self._toggle_settings)
         bar.addWidget(self.settings_button)
+        self.fullscreen_button = Button(_tr('Fullscreen'), 'window-maximize', 'subtle', size='small', parent=self)
+        self.fullscreen_button.clicked.connect(self.enter_fullscreen)
+        self.fullscreen_button.setEnabled(False)
+        bar.addWidget(self.fullscreen_button)
         bar.addStretch(1)
         bar.addWidget(Label(_tr('View only'), 'secondary', self))
         self.view_only_switch = Switch(bool(self.settings.get('view_only', True)), self)
@@ -253,11 +383,67 @@ class ChildSessionTab(QWidget):
         until then the user may need to click the agent's UAC prompt in the session."""
         self.view.set_view_only(self.view_only_switch.isChecked() and self._agent_ready)
 
+    # --- fullscreen viewer ----------------------------------------------------
+
+    def enter_fullscreen(self):
+        """Show the session view in its own fullscreen window; Esc or its button returns."""
+        if self._fs_window is not None or not self.view.is_connected:
+            return
+        window = self.window()
+        if window is None or window is self:
+            return
+        try:
+            fs = FullscreenView(self.view, *self.resolution, on_exit=self.exit_fullscreen)
+            self._fs_window = fs
+            screen = window.screen() or QApplication.primaryScreen()
+            if screen is not None:
+                fs.setGeometry(screen.geometry())
+            hook = EscHook(fs.winId, self.exit_fullscreen)
+            self._esc_hook = hook if hook.install() else None
+            fs.showFullScreen()
+            fs.raise_()
+            fs.activateWindow()
+            logger.info('child session fullscreen opened')
+        except Exception as e:
+            logger.error('could not open the fullscreen viewer', e)
+            if self._fs_window is not None:
+                self.exit_fullscreen()
+            elif self.view.window() is not window:
+                # Failed half-way through moving the view: put it back on the page.
+                self.view.setParent(self.aspect_view)
+                self.view.show()
+                self.aspect_view.refit()
+
+    def exit_fullscreen(self):
+        """Return the session view to the page and close the fullscreen window."""
+        fs = self._fs_window
+        if fs is None:
+            return
+        self._fs_window = None
+        hook, self._esc_hook = self._esc_hook, None
+        if hook is not None:
+            hook.uninstall()
+        self.view.setParent(self.aspect_view)
+        self.view.show()
+        self.aspect_view.refit()
+        fs._on_exit = None  # close for real, do not bounce back into _request_exit
+        fs.close()
+        fs.deleteLater()
+        logger.info('child session fullscreen closed')
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        # Page switched away (or the main window was hidden): never leave the
+        # fullscreen window floating on its own.
+        if self._fs_window is not None:
+            self.exit_fullscreen()
+
     # --- audio ----------------------------------------------------------------
 
     def _audible(self) -> bool:
         """This page is the current page and the window is shown (not minimized or hidden)."""
-        window = self.window()
+        # While the fullscreen viewer is open it is the window the user watches.
+        window = self._fs_window if self._fs_window is not None else self.window()
         shown = (self.view.is_connected and self.isVisible() and window is not None
                  and window.isVisible() and not window.isMinimized())
         if shown and _mute_in_background() and not window.isActiveWindow():
@@ -334,6 +520,7 @@ class ChildSessionTab(QWidget):
         self._apply_view_only()
 
         running = self.view.is_connected or self._starting
+        self.fullscreen_button.setEnabled(self.view.is_connected)
         self.start_button.setText(_tr('Stop') if running else _tr('Start'))
         self.start_button.set_icon('stop' if running else 'play')
         self.start_button.set_variant('danger' if running else 'primary')
@@ -619,6 +806,7 @@ class ChildSessionTab(QWidget):
             return
         self._starting = False
         self._stopping = True
+        self.exit_fullscreen()
         self._cancel_reconnect()
         self._launch_generation += 1
         self._release_startup_guard()
@@ -664,6 +852,7 @@ class ChildSessionTab(QWidget):
         logger.warning(f'child session logon error {code}')
 
     def _on_disconnected(self, reason):
+        self.exit_fullscreen()
         was_logged_in = self._logged_in and not self._stopping
         self._launch_generation += 1
         self._agent_responded = False
@@ -757,4 +946,5 @@ class ChildSessionTab(QWidget):
             communicate.child_session_connect.disconnect(self._on_start_requested)
         except Exception:
             pass
+        self.exit_fullscreen()
         self.view.dispose()
