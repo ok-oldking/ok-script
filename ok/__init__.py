@@ -1301,7 +1301,14 @@ def run_task(config, task=1, debug=False, exit_after=False):
         headless_config["trigger_tasks"] = [[task.__module__, task.__name__]]
     elif isinstance(task, TriggerTask):
         headless_config["trigger_tasks"] = [[task.__class__.__module__, task.__class__.__name__]]
-    return OK(headless_config).run_task(task, exit_after=exit_after)
+    runtime = OK(headless_config)
+    try:
+        return runtime.run_task(task, exit_after=exit_after)
+    except Exception:
+        # The task was not found or did not start, so wait_task never requested the exit that
+        # stops the worker threads. They are not daemons and would keep the process alive.
+        runtime.quit()
+        raise
 
 
 class BaseScene:

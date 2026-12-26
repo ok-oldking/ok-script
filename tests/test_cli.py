@@ -39,6 +39,24 @@ class TestCli(unittest.TestCase):
         with patch.object(cli, "load_config", return_value={}), patch("ok.run_task", return_value=False):
             self.assertEqual(1, cli.main(["run_task", "DailyTask", "-e"]))
 
+    def test_unknown_task_exits_without_live_worker_threads(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+        fixture = ("config = {'check_mutex': False, 'onetime_tasks': [], 'trigger_tasks': [],"
+                   " 'mcp': {'enabled': False}}\n")
+        env = {**os.environ, 'PYTHONPATH': str(Path(cli.__file__).resolve().parents[1])}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            Path(folder, 'fixture.py').write_text(fixture, encoding='utf-8')
+            # Worker threads left running would keep this process alive until the timeout.
+            done = subprocess.run(
+                [sys.executable, '-m', 'ok.cli', 'run_task', 'no_such_task', '--config', 'fixture:config'],
+                cwd=folder, env=env, capture_output=True, timeout=60, creationflags=0x08000000)
+        self.assertEqual(1, done.returncode)
+        self.assertIn(b'Task not found: no_such_task', done.stderr)
+
     def test_run_task_defaults_exit_after_to_false(self):
         config = {"use_gui": False}
 
