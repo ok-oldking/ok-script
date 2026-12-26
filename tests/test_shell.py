@@ -15,7 +15,7 @@ from qt_helpers import mouse_click, wait
 from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 
 from ok.core.icons import Icon
-from ok.ui.qt.kit import KitWindow, NavigationView, OptionGroup, Popover, theme
+from ok.ui.qt.kit import ContentLayer, KitWindow, NavigationView, OptionGroup, Popover, theme
 from ok.ui.qt.shell.connection import capture_options, device_details, device_label, interaction_options, \
     split_label
 from ok.ui.qt.shell.nav_icons import FALLBACK, nav_icon
@@ -467,6 +467,16 @@ class TestKitWindow(ShellWidgetTestCase):
         self.assertEqual("App", bar.title_label.text())
         self.assertTrue(bar.is_drag_area(QPoint(300, 10)))
         self.assertFalse(bar.is_drag_area(bar.close_button.geometry().center()))
+
+    def test_page_content_does_not_set_the_window_height(self):
+        window = KitWindow()
+        layer = ContentLayer()
+        text = QLabel("word " * 2000)
+        text.setWordWrap(True)
+        QVBoxLayout(layer).addWidget(text)
+        QVBoxLayout(window.body).addWidget(layer)
+        self.assertTrue(layer.layout().hasHeightForWidth())
+        self.assertFalse(window.layout().hasHeightForWidth())
 
 
 if __name__ == "__main__":
