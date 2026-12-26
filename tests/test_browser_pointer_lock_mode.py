@@ -1,28 +1,24 @@
+import asyncio
 import unittest
+from unittest import mock
 
+from ok.device.capture_methods import browser as browser_capture
 from ok.device.capture_methods.browser import (
     BrowserCaptureMethod,
     POINTER_LOCK_OFF_JS,
+    POINTER_LOCK_STEP_MAX,
     _POINTER_LOCK_DEFAULT,
 )
 from ok.device.interaction_methods.browser import BrowserInteraction
 
 
-class FakeGlobalConfig:
-    """Only the option lookup BrowserCaptureMethod uses."""
-
-    def __init__(self, sections=None):
-        self.sections = sections or {}
-
-    def get_config(self, name):
-        return self.sections.get(name)
-
-
-def capture_with(config=None, sections=None):
-    # __init__ starts the browser loop thread; the mode is decided before any of that.
+def capture_with(config=None, mode=None):
+    """A capture that never starts a browser: only the resolver and the step bookkeeping."""
     capture = BrowserCaptureMethod.__new__(BrowserCaptureMethod)
     capture.config = dict(config or {})
-    capture.global_config = FakeGlobalConfig(sections)
+    capture.pointer_lock_mode = mode
+    capture.pointer_lock_epoch = 0
+    capture._last_point = (0.0, 0.0)
     return capture
 
 
@@ -32,87 +28,40 @@ class PointerLockModeTest(unittest.TestCase):
         self.assertEqual('fake', _POINTER_LOCK_DEFAULT)
         self.assertEqual('fake', capture_with()._pointer_lock_mode())
 
-    def test_cloud_game_option_is_read(self):
-        sections = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock'}}
-        self.assertEqual('real', capture_with(sections=sections)._pointer_lock_mode())
-
-    def test_localised_option_is_read(self):
-        sections = {'云游戏': {'锁定鼠标模式': '真实锁定'}}
-        self.assertEqual('real', capture_with(sections=sections)._pointer_lock_mode())
-
-    def test_absolute_coordinates_denies_the_request(self):
-        for value in ('Absolute Coordinates', '绝对坐标', 'off'):
-            sections = {'Cloud Game': {'Mouse Lock Mode': value}}
-            self.assertEqual('off', capture_with(sections=sections)._pointer_lock_mode(), value)
-
-    def test_legacy_option_names(self):
-        for value in ('Fake Lock (legacy)', '伪锁定(旧)', '真实锁定(实验)'):
-            sections = {'Cloud Game': {'Mouse Lock Mode': value}}
-            expected = 'fake' if 'Fake' in value or '伪' in value else 'real'
-            self.assertEqual(expected, capture_with(sections=sections)._pointer_lock_mode(), value)
+    def test_explicit_mode_is_read(self):
+        for value, expected in (('real', 'real'), ('Real Pointer Lock', 'real'),
+                                ('off', 'off'), ('Absolute Coordinates', 'off'),
+                                ('fake', 'fake'), ('Fake Lock', 'fake'),
+                                ('none', 'none'), ('No Lock', 'none')):
+            capture = capture_with(config={'pointer_lock_mode': value})
+            self.assertEqual(expected, capture._pointer_lock_mode(), value)
 
     def test_unknown_value_falls_back_to_the_default(self):
-        sections = {'Cloud Game': {'Mouse Lock Mode': 'something else'}}
-        self.assertEqual('fake', capture_with(sections=sections)._pointer_lock_mode())
-
-    def test_missing_key_falls_back_to_the_default(self):
-        sections = {'Cloud Game': {'Hide System Cursor': True}}
-        self.assertEqual('fake', capture_with(sections=sections)._pointer_lock_mode())
-
-    def test_browser_config_wins(self):
-        sections = {'Cloud Game': {'Mouse Lock Mode': 'Absolute Coordinates'}}
-        capture = capture_with(config={'pointer_lock_mode': 'real'}, sections=sections)
-        self.assertEqual('real', capture._pointer_lock_mode())
-
-    def test_fake_pointer_lock_false_keeps_injecting_nothing(self):
-        # The old switch still means "leave the page alone", i.e. the native request applies.
-        capture = capture_with(config={'fake_pointer_lock': False})
-        self.assertEqual('real', capture._pointer_lock_mode())
-
-    def test_fake_pointer_lock_false_leaves_real_alone(self):
-        sections = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock'}}
-        capture = capture_with(config={'fake_pointer_lock': False}, sections=sections)
-        self.assertEqual('real', capture._pointer_lock_mode())
-
-    def test_broken_global_config_falls_back_to_the_default(self):
-        class Broken:
-            def get_config(self, name):
-                raise RuntimeError('no config yet')
-
-        capture = capture_with()
-        capture.global_config = Broken()
+        capture = capture_with(config={'pointer_lock_mode': 'something else'})
         self.assertEqual('fake', capture._pointer_lock_mode())
 
-    def test_real_lock_is_refused_when_hide_cursor_is_off(self):
-        # The browser hides the system cursor for the whole real lock, so honouring it while the
-        # app says "do not hide the cursor" makes that switch look broken.
-        english = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock',
-                                 'Hide System Cursor': False}}
-        self.assertEqual('off', capture_with(sections=english)._pointer_lock_mode())
-        chinese = {'云游戏': {'锁定鼠标模式': '真实锁定', '隐藏系统鼠标光标': False}}
-        self.assertEqual('off', capture_with(sections=chinese)._pointer_lock_mode())
+    def test_legacy_switch_still_injects_nothing(self):
+        # 'fake_pointer_lock: False' must not turn into 'real': that would split every move into
+        # short steps although the page holds no lock and clicks keep using absolute coordinates.
+        capture = capture_with(config={'fake_pointer_lock': False})
+        self.assertEqual('none', capture._pointer_lock_mode())
 
-    def test_real_lock_survives_when_hide_cursor_is_on(self):
-        english = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock',
-                                 'Hide System Cursor': True}}
-        self.assertEqual('real', capture_with(sections=english)._pointer_lock_mode())
-        chinese = {'云游戏': {'锁定鼠标模式': '真实锁定', '隐藏系统鼠标光标': True}}
-        self.assertEqual('real', capture_with(sections=chinese)._pointer_lock_mode())
+    def test_explicit_mode_wins_over_the_legacy_switch(self):
+        capture = capture_with(config={'pointer_lock_mode': 'real', 'fake_pointer_lock': False})
+        self.assertEqual('real', capture._pointer_lock_mode())
 
-    def test_real_lock_survives_when_the_app_has_no_hide_cursor_option(self):
-        # Missing option means the app is silent about the cursor, not that it asked to keep it.
-        sections = {'Cloud Game': {'Mouse Lock Mode': 'Real Pointer Lock'}}
-        self.assertEqual('real', capture_with(sections=sections)._pointer_lock_mode())
+    def test_app_option_names_are_not_read(self):
+        # Apps map their own option onto pointer_lock_mode; the framework must stay free of
+        # app-specific sections and labels.
+        self.assertFalse([name for name in dir(browser_capture) if name.startswith('_CLOUD')])
 
-    def test_hide_cursor_off_does_not_touch_other_modes(self):
-        for value, expected in (('Absolute Coordinates', 'off'), ('Fake Lock (legacy)', 'fake')):
-            sections = {'Cloud Game': {'Mouse Lock Mode': value, 'Hide System Cursor': False}}
-            self.assertEqual(expected, capture_with(sections=sections)._pointer_lock_mode(), value)
+        class Exploding:
+            def get_config(self, name):
+                raise AssertionError(f'framework read app config {name!r}')
 
-    def test_browser_config_real_still_respects_the_hide_cursor_switch(self):
-        sections = {'Cloud Game': {'Hide System Cursor': False}}
-        capture = capture_with(config={'pointer_lock_mode': 'real'}, sections=sections)
-        self.assertEqual('off', capture._pointer_lock_mode())
+        capture = capture_with()
+        capture.global_config = Exploding()
+        self.assertEqual('fake', capture._pointer_lock_mode())
 
     def test_off_script_replaces_the_native_request(self):
         self.assertIn('requestPointerLock', POINTER_LOCK_OFF_JS)
@@ -120,39 +69,125 @@ class PointerLockModeTest(unittest.TestCase):
         # Idempotent: a second injection has to be harmless on a reused page.
         self.assertIn('__okPointerLockOff', POINTER_LOCK_OFF_JS)
 
+    def test_mode_is_not_resolved_before_the_browser_starts(self):
+        # The mode is stored at start; until then the input path must keep absolute coordinates.
+        capture = capture_with()
+        self.assertIsNone(capture.pointer_lock_mode)
+        self.assertEqual(1, capture.pointer_lock_steps(1000, 800))
 
-class MoveStepsTest(unittest.TestCase):
-    def interaction_with(self, mode):
-        interaction = BrowserInteraction.__new__(BrowserInteraction)
-        interaction.capture = type('Capture', (), {'_pointer_lock_mode': lambda self: mode})()
-        interaction._last_point = (0, 0)
-        return interaction
 
-    def test_other_modes_keep_one_step(self):
-        for mode in ('off', 'fake'):
-            interaction = self.interaction_with(mode)
-            self.assertEqual(1, interaction._move_steps(1000, 800), mode)
-            # The last point still follows the pointer for a later mode switch.
-            self.assertEqual((1000, 800), interaction._last_point)
-
+class PointerLockStepsTest(unittest.TestCase):
     def test_real_mode_splits_a_long_jump(self):
-        interaction = self.interaction_with('real')
-        self.assertEqual(1, interaction._move_steps(50, 30))
-        # 1000px is ten steps of at most LOCK_STEP_MAX, so no delta exceeds the SDK clamp.
-        self.assertEqual(10, interaction._move_steps(1000, 0))
-        self.assertEqual(1, interaction._move_steps(1000, 0))
+        capture = capture_with(mode='real')
+        self.assertEqual(1, capture.pointer_lock_steps(50, 30))
+        # 1000px is ten steps of at most POINTER_LOCK_STEP_MAX, so no delta exceeds the clamp.
+        self.assertEqual(10, capture.pointer_lock_steps(1000, 0))
+        self.assertEqual(1, capture.pointer_lock_steps(1000, 0))
 
     def test_real_mode_steps_follow_the_previous_point(self):
-        interaction = self.interaction_with('real')
-        interaction._move_steps(300, 400)
-        self.assertEqual((300, 400), interaction._last_point)
-        self.assertEqual(4, interaction._move_steps(300, 800))
+        capture = capture_with(mode='real')
+        capture.pointer_lock_steps(300, 400)
+        self.assertEqual(4, capture.pointer_lock_steps(300, 800))
 
-    def test_missing_capture_mode_keeps_one_step(self):
+    def test_other_modes_keep_one_step(self):
+        for mode in ('off', 'fake', 'none'):
+            capture = capture_with(mode=mode)
+            self.assertEqual(1, capture.pointer_lock_steps(1000, 800), mode)
+            # The last point still follows the pointer, so a later switch starts from a real place.
+            self.assertEqual((1000, 800), capture._last_point, mode)
+
+    def test_reload_restarts_the_count_from_the_page_origin(self):
+        capture = capture_with(mode='real')
+        self.assertEqual(10, capture.pointer_lock_steps(1000, 0))
+        capture._on_page_load()
+        self.assertEqual((0.0, 0.0), capture._last_point)
+        # After a reload the pointer is at the origin again: the same jump still needs ten steps
+        # instead of one, which is what a stale last point would have produced.
+        self.assertEqual(10, capture.pointer_lock_steps(1000, 0))
+
+    def test_epoch_moves_on_reload_and_on_reset(self):
+        capture = capture_with(mode='real')
+        epoch = capture.pointer_lock_epoch
+        capture._on_page_load()
+        self.assertGreater(capture.pointer_lock_epoch, epoch)
+        epoch = capture.pointer_lock_epoch
+        capture._reset_pointer()
+        self.assertGreater(capture.pointer_lock_epoch, epoch)
+
+
+class StepDelegationTest(unittest.TestCase):
+    def interaction_with(self, capture):
         interaction = BrowserInteraction.__new__(BrowserInteraction)
-        interaction.capture = object()
-        interaction._last_point = (0, 0)
-        self.assertEqual(1, interaction._move_steps(900, 900))
+        interaction.capture = capture
+        return interaction
+
+    def test_interaction_uses_the_capture_step_count(self):
+        capture = capture_with(mode='real')
+        self.assertEqual(10, self.interaction_with(capture)._move_steps(1000, 0))
+
+    def test_mode_change_mid_run_waits_for_the_restart(self):
+        # The page keeps the script injected at start, so the input path must keep the mode that
+        # was resolved then instead of following the config on every move.
+        capture = capture_with(mode='fake')
+        interaction = self.interaction_with(capture)
+        self.assertEqual(1, interaction._move_steps(1000, 0))
+        capture.config['pointer_lock_mode'] = 'real'
+        self.assertEqual(1, interaction._move_steps(1000, 0))
+
+    def test_capture_without_the_helper_keeps_one_step(self):
+        self.assertEqual(1, self.interaction_with(object())._move_steps(900, 900))
+
+
+class FakeMouse:
+    def __init__(self):
+        self.calls = []
+
+    async def move(self, x, y, steps=1):
+        self.calls.append(('move', x, y, steps))
+
+    async def down(self, button='left'):
+        self.calls.append(('down', button))
+
+    async def up(self, button='left'):
+        self.calls.append(('up', button))
+
+
+class ClickReleaseTest(unittest.TestCase):
+    def interaction_with(self, mouse, run_in_loop):
+        capture = capture_with(mode='fake')
+        capture.page = type('Page', (), {'mouse': mouse})()
+        capture.run_in_loop = run_in_loop
+        interaction = BrowserInteraction.__new__(BrowserInteraction)
+        interaction.capture = capture
+        return interaction
+
+    def test_click_releases_the_button_when_the_sleep_is_cancelled(self):
+        mouse = FakeMouse()
+
+        def run_coro(coro):
+            try:
+                asyncio.run(coro)
+            except asyncio.CancelledError:
+                pass
+
+        async def cancelled(_delay):
+            raise asyncio.CancelledError()
+
+        interaction = self.interaction_with(mouse, run_coro)
+        with mock.patch('ok.device.interaction_methods.browser.asyncio.sleep', cancelled):
+            interaction.click(100, 100)
+        # A cancelled sleep must not leave the button pressed for every later click.
+        self.assertEqual([('move', 100, 100, 1), ('down', 'left'), ('up', 'left')], mouse.calls)
+
+    def test_click_without_a_point_still_presses_and_releases(self):
+        mouse = FakeMouse()
+
+        def run_coro(coro):
+            asyncio.run(coro)
+
+        interaction = self.interaction_with(mouse, run_coro)
+        interaction.click()
+        self.assertEqual([('down', 'left'), ('up', 'left')], mouse.calls)
 
 
 if __name__ == '__main__':
