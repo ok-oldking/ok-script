@@ -1594,6 +1594,31 @@ class TestChildSessionLauncher(unittest.TestCase):
         self.assertEqual('uac ok', msg)
         host_uac.assert_called_once_with(5, r'E:\proj', elevate=False)
 
+    def test_launch_skips_service_account_tokens(self):
+        import win32api
+        import win32con
+        import win32security
+        from ok.child_session import launcher
+        handle = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+        self.addCleanup(handle.Close)
+        token = launcher.wintypes.HANDLE(int(handle))
+        self.assertRegex(launcher._token_user_sid(token), r'^S-1-')
+
+        with patch.object(launcher, '_advapi32') as advapi, patch.object(launcher, '_kernel32'), \
+                patch.object(launcher, '_create_process_as_user', return_value=(True, 7, 'started')) as create:
+            advapi.return_value.DuplicateTokenEx.return_value = True
+            for sid in ('S-1-5-18', 'S-1-5-19', 'S-1-5-20'):
+                with self.subTest(sid=sid), patch.object(launcher, '_token_user_sid', return_value=sid):
+                    ok, pid, msg = launcher._launch_from_token(token, 5, 'agent', 'C:\\', elevate=False)
+                    self.assertEqual((False, 0), (ok, pid))
+                    self.assertIn(sid, msg)
+            with patch.object(launcher, '_token_user_sid', side_effect=OSError('denied')):
+                self.assertFalse(launcher._launch_from_token(token, 5, 'agent', 'C:\\', elevate=False)[0])
+            create.assert_not_called()
+            with patch.object(launcher, '_token_user_sid', return_value='S-1-5-21-1-2-3-1001'):
+                self.assertTrue(launcher._launch_from_token(token, 5, 'agent', 'C:\\', elevate=False)[0])
+            create.assert_called_once()
+
     def test_credentials_load_for_connect_falls_back_to_termsrv(self):
         from ok.child_session import credentials
 

@@ -38,6 +38,8 @@ _INFINITE = 0xFFFFFFFF
 _ERROR_CANCELLED = 1223
 
 _ANCHOR_PROCESSES = ('explorer.exe', 'sihost.exe', 'ctfmon.exe', 'taskhostw.exe')
+# LocalSystem, LocalService and NetworkService.
+_SERVICE_SIDS = frozenset({'S-1-5-18', 'S-1-5-19', 'S-1-5-20'})
 
 
 class _LUID(ctypes.Structure):
@@ -253,8 +255,25 @@ def _create_process_as_user(primary_token: wintypes.HANDLE, session_id: int, com
             userenv.DestroyEnvironmentBlock(env_block)
 
 
+def _token_user_sid(token: wintypes.HANDLE) -> str:
+    import win32security
+    sid, _attributes = win32security.GetTokenInformation(token.value, win32security.TokenUser)
+    return win32security.ConvertSidToStringSid(sid)
+
+
 def _launch_from_token(token: wintypes.HANDLE, session_id: int, command_line: str,
                        work_dir: str, elevate: bool) -> tuple[bool, int, str]:
+    # Early in a logon the only anchor in the session can belong to a service account, for
+    # example a SYSTEM taskhostw.exe. An agent started from it would write its state file to
+    # the system profile, where the host never looks, and block the user's own agent. Report
+    # a failure instead, so the caller retries until a user token is available.
+    try:
+        sid = _token_user_sid(token)
+    except Exception as e:
+        return False, 0, f'could not read the token user for session {session_id}: {e}'
+    if sid in _SERVICE_SIDS:
+        return False, 0, f'skipped service account token {sid} in session {session_id}'
+
     advapi = _advapi32()
     kernel = _kernel32()
     linked = None
