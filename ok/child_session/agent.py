@@ -48,6 +48,19 @@ def _bootstrap(project_dir: str) -> None:
     os.chdir(project_dir)
 
 
+def _use_physical_pixels() -> None:
+    """Report window sizes in physical pixels, like the host process does.
+
+    Otherwise a 1920x1080 window measures 1536x864 at 125% display scaling, and the
+    capture code takes the difference for window borders and crops the picture.
+    """
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except (ImportError, AttributeError, OSError):
+        pass
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='ok-script child-session agent')
     parser.add_argument('--project', required=True)
@@ -60,6 +73,7 @@ def main(argv=None):
     parser.add_argument('--no-elevate', action='store_true',
                         help='internal: do not request linked elevated token when spawning into the child session')
     args = parser.parse_args(argv)
+    _use_physical_pixels()
     project_dir = os.path.abspath(args.project)
     _boot_log(f'start {sys.executable} project={project_dir} elevated_flag={args.elevated} '
               f'launch_in_session={args.launch_in_session} launch_helper={args.launch_helper}')

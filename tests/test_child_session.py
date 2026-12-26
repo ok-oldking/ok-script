@@ -1604,6 +1604,28 @@ class TestChildSessionLauncher(unittest.TestCase):
                 patch.object(credentials, '_read_fallback', return_value=None):
             self.assertEqual(('LOCAL\\alice', 'pw'), credentials.load_for_connect())
 
+    def test_agent_measures_windows_in_physical_pixels(self):
+        import subprocess
+        import sys
+        import tempfile
+        script = (
+            "import ctypes, sys\n"
+            "from unittest.mock import patch\n"
+            "from ok.child_session import agent\n"
+            "def run(*args, **kwargs):\n"
+            "    value = ctypes.c_int(-1)\n"
+            "    ctypes.windll.shcore.GetProcessDpiAwareness(None, ctypes.byref(value))\n"
+            "    return 40 + value.value\n"
+            "with patch.object(agent, '_boot_log'), patch('ok.child_session.agent_server.run', run):\n"
+            "    sys.exit(agent.main(['--project', sys.argv[1]]))\n")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(host.__file__)))
+        env = {**os.environ, 'PYTHONPATH': os.path.dirname(root)}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            done = subprocess.run([sys.executable, '-c', script, folder], env=env, capture_output=True, timeout=60,
+                                  creationflags=0x08000000)
+        # 40 + PROCESS_PER_MONITOR_DPI_AWARE
+        self.assertEqual(42, done.returncode, done.stderr.decode('utf-8', 'replace')[-1500:])
+
     def test_agent_cli_launch_helper_mode(self):
         from ok.child_session import agent
         with patch('ok.child_session.agent._boot_log'), \
