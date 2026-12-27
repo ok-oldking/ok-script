@@ -55,6 +55,9 @@ class ConfigEditor(SettingRow):
         if control is not None:
             self.set_control(control)
 
+    def on_form_ready(self, form) -> None:
+        """Connect to sibling rows once all editors and visibility rules are installed."""
+
     def update_config(self, value) -> None:
         self.config[self.key] = value
         self.value_changed.emit(value)
