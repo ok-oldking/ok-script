@@ -144,6 +144,59 @@ class TestCaptureUpdate(unittest.TestCase):
         capture.close.assert_called_once()
         capture.get_frame_for_probe.assert_not_called()
 
+    def _select_with_silent_wgc(self, preferences, hdr_enabled, auto_hdr, selected_method=None):
+        """Run the selection while SDR WGC gives no frame and WGC_HDR would."""
+        wgc = Mock(spec=capture_update.WindowsGraphicsCaptureMethod)
+        wgc.session = None
+        wgc.start_or_stop.return_value = False
+        hdr = Mock(spec=capture_update.WindowsGraphicsCaptureHDRMethod)
+        hdr.start_or_stop.return_value = True
+        hdr.get_frame_for_probe.return_value = object()
+        bitblt = Mock(spec=capture_update.BitBltCaptureMethod)
+        captures = {capture_update.WindowsGraphicsCaptureMethod: wgc,
+                    capture_update.WindowsGraphicsCaptureHDRMethod: hdr,
+                    capture_update.BitBltCaptureMethod: bitblt}
+
+        with patch.object(capture_update, 'windows_graphics_available', return_value=True), \
+                patch.object(capture_update, 'get_capture',
+                             side_effect=lambda existing, target, hwnd, exit_event: captures[target]), \
+                patch('ok.util.gpu_driver_settings.is_windows_hdr_enabled', return_value=hdr_enabled), \
+                patch('ok.util.gpu_driver_settings.is_auto_hdr_enabled', return_value=auto_hdr):
+            result = capture_update.update_capture_method(
+                {'capture_method': preferences}, None, Mock(), selected_method=selected_method)
+        return next(name for name, capture in (('WGC', wgc), ('WGC_HDR', hdr), ('BitBlt', bitblt))
+                    if capture is result)
+
+    def test_wgc_hdr_fallback_requires_windows_hdr_and_auto_hdr(self):
+        preferences = ['WGC', 'WGC_HDR', 'BitBlt_RenderFull']
+        for hdr_enabled, auto_hdr, expected in (
+                (None, None, 'BitBlt'), (None, True, 'BitBlt'), (object(), False, 'BitBlt'),
+                (object(), None, 'BitBlt'), (object(), True, 'WGC_HDR')):
+            with self.subTest(hdr_enabled=bool(hdr_enabled), auto_hdr=auto_hdr):
+                self.assertEqual(expected, self._select_with_silent_wgc(preferences, hdr_enabled, auto_hdr))
+
+    def test_preferred_wgc_hdr_is_used_without_hdr_checks(self):
+        self.assertEqual('WGC_HDR', self._select_with_silent_wgc(
+            ['WGC', 'WGC_HDR', 'BitBlt'], None, None, selected_method='WGC_HDR'))
+        self.assertEqual('WGC_HDR', self._select_with_silent_wgc(['WGC_HDR', 'BitBlt'], None, None))
+
+    def test_reused_wgc_session_is_reopened_once_after_a_silent_probe(self):
+        for reused, probes, expected_probes, succeeds in (
+                (True, [False, True], 2, True), (True, [False, False], 2, False), (False, [False], 1, False)):
+            with self.subTest(reused=reused, probes=probes):
+                wgc = Mock(spec=capture_update.WindowsGraphicsCaptureMethod)
+                wgc.session = object() if reused else None
+                wgc.start_or_stop.return_value = True
+                with patch.object(capture_update, 'windows_graphics_available', return_value=True), \
+                        patch.object(capture_update, 'get_capture', return_value=wgc), \
+                        patch.object(capture_update, '_capture_can_produce_frame', side_effect=probes) as probe:
+                    result = capture_update.get_win_graphics_capture(wgc, Mock(), None)
+                self.assertIs(wgc if succeeds else None, result)
+                self.assertEqual(expected_probes, probe.call_count)
+                self.assertEqual(expected_probes, wgc.start_or_stop.call_count)
+                # Closed once to reopen, and once more when the capture is rejected.
+                self.assertEqual((expected_probes - 1) + (not succeeds), wgc.close.call_count)
+
 
 if __name__ == '__main__':
     unittest.main()
