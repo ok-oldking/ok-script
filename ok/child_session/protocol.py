@@ -15,6 +15,7 @@ import json
 import os
 import re
 import socket
+import sys
 import tempfile
 
 PROTOCOL_VERSION = 1
@@ -25,7 +26,27 @@ class AgentError(Exception):
     """The agent replied with an error, or could not be reached."""
 
 
+def project_dir() -> str:
+    override = os.environ.get('OK_CHILD_SESSION_PROJECT')
+    if override:
+        return os.path.abspath(override)
+    return os.path.abspath(os.getcwd())
+
+
 def state_dir() -> str:
+    override = os.environ.get('OK_CHILD_SESSION_DIR')
+    if override:
+        os.makedirs(override, exist_ok=True)
+        return override
+    if sys.platform == 'darwin':
+        path = '/Users/Shared/ok-script/child_session'
+        os.makedirs(path, exist_ok=True)
+        try:
+            os.chmod('/Users/Shared/ok-script', 0o777)
+            os.chmod(path, 0o777)
+        except OSError:
+            pass
+        return path
     base = os.environ.get('LOCALAPPDATA') or tempfile.gettempdir()
     path = os.path.join(base, 'ok-script', 'child_session')
     os.makedirs(path, exist_ok=True)
@@ -57,6 +78,11 @@ def write_json(path: str, data) -> None:
     tmp = f'{path}.{os.getpid()}.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
+    if sys.platform == 'darwin':
+        try:
+            os.chmod(tmp, 0o644)
+        except OSError:
+            pass
     os.replace(tmp, path)
 
 
@@ -89,11 +115,13 @@ def class_patterns_from_json(patterns):
     return result or None
 
 
-def send_message(sock: socket.socket, message: dict, payload: bytes = None) -> None:
+def send_message(sock: socket.socket, message: dict, payload=None) -> None:
     if payload:
         message = dict(message, len=len(payload))
     data = json.dumps(message, ensure_ascii=False).encode('utf-8') + b'\n'
-    sock.sendall(data + payload if payload else data)
+    sock.sendall(data)
+    if payload:
+        sock.sendall(payload)
 
 
 def read_message(reader):
@@ -103,10 +131,14 @@ def read_message(reader):
         raise ConnectionError('agent closed the connection')
     message = json.loads(line)
     length = int(message.get('len') or 0)
-    payload = b''
-    while len(payload) < length:
-        chunk = reader.read(length - len(payload))
-        if not chunk:
+    if length <= 0:
+        return message, b''
+    buf = bytearray(length)
+    view = memoryview(buf)
+    received = 0
+    while received < length:
+        n = reader.readinto(view[received:])
+        if not n:
             raise ConnectionError('agent closed the connection during a payload')
-        payload += chunk
-    return message, payload
+        received += n
+    return message, buf

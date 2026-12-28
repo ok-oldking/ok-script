@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 import time
 from concurrent.futures import Future
@@ -186,7 +187,8 @@ class StartController:
         manager = og.device_manager
         if isinstance(getattr(manager, 'macos_window_config', None), dict):
             device = manager.get_preferred_device()
-            if not device or device.get('device') == 'macos':
+            uses_child = getattr(manager, 'uses_child_session', None)
+            if (not device or device.get('device') == 'macos') and not (uses_child and uses_child()):
                 return self._start_macos(task, exit_after)
         communicate.starting_emulator.emit(False, None, self.start_timeout)
         tasks_to_enable = []
@@ -468,21 +470,32 @@ class StartController:
         og.device_manager.do_refresh(True)
         window = og.device_manager.hwnd_window
         if window is None or not window.exists:
-            path = og.device_manager.get_exe_path(device)
-            if not path:
-                communicate.starting_emulator.emit(
-                    True, self.tr('Game path does not exist, Please open game manually!'), 0)
-                return False
-            args = self._launch_arguments(device)
-            logger.info(f'starting game in the child session {path} {args or ""}')
-            try:
-                client.call('launch', path=path, args=args or '', cwd=os.path.dirname(path))
-            except AgentError as e:
-                logger.error(f'child session launch failed: {e}')
-                communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
-                return False
-            if not self._wait_until_started_window_stable():
-                return False
+            if sys.platform == 'darwin':
+                res_cfg = (og.device_manager.child_session_config or {}).get('resolution', (1920, 1080))
+                try:
+                    client.call('launch', width=int(res_cfg[0]), height=int(res_cfg[1]))
+                except AgentError as e:
+                    logger.error(f'macOS child session launch failed: {e}')
+                    communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
+                    return False
+                if not self._wait_until_started_window_stable():
+                    return False
+            else:
+                path = og.device_manager.get_exe_path(device)
+                if not path:
+                    communicate.starting_emulator.emit(
+                        True, self.tr('Game path does not exist, Please open game manually!'), 0)
+                    return False
+                args = self._launch_arguments(device)
+                logger.info(f'starting game in the child session {path} {args or ""}')
+                try:
+                    client.call('launch', path=path, args=args or '', cwd=os.path.dirname(path))
+                except AgentError as e:
+                    logger.error(f'child session launch failed: {e}')
+                    communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
+                    return False
+                if not self._wait_until_started_window_stable():
+                    return False
         if not self._wait_until_device_ready(refresh_first=not initial_refresh_done):
             return False
         # Popups in the child session (from Windows or other apps) can take the foreground;
@@ -580,6 +593,9 @@ class StartController:
         device = og.device_manager.get_preferred_device()
         logger.info(f'start_device: {device}')
 
+        if device and device.get('device') in ('windows', 'macos') and og.device_manager.uses_child_session():
+            return self._start_child_session(device, initial_refresh_done)
+
         if device and device.get('device') == 'macos':
             interaction = og.device_manager.interaction
             if (interaction is not None and interaction.guard.is_open
@@ -589,9 +605,6 @@ class StartController:
                 raise RuntimeError('游戏或画面已中断，请在主控重新启动任务')
             og.device_manager.prepare_macos_capture(timeout=8.0)
             return True
-
-        if device and device['device'] == 'windows' and og.device_manager.uses_child_session():
-            return self._start_child_session(device, initial_refresh_done)
 
         if device and not device['connected']:
             if device['device'] == "windows" and not is_admin():

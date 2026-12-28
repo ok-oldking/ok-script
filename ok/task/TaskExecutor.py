@@ -874,17 +874,30 @@ class TaskExecutor:
                         self.trigger_task_index = len(self.trigger_tasks) - 1
                         continue
                 if is_trigger_task:
-                    if task.run():
+                    set_guard = getattr(self.device_manager, 'set_macos_guard_task_active', None)
+                    if set_guard is not None:
+                        set_guard(True)
+                    try:
+                        ran = task.run()
+                    finally:
+                        if set_guard is not None:
+                            set_guard(False)
+                    if ran:
                         self.trigger_task_index = -1
                         self.reset_scene()
                         continue
                 else:
                     prevent_sleeping(True)
+                    set_guard = getattr(self.device_manager, 'set_macos_guard_task_active', None)
+                    if set_guard is not None:
+                        set_guard(True)
                     try:
                         logger.debug(f'start running onetime_task {task.name}')
                         result = task.run()
                         logger.debug(f'end running onetime_task {task.name}')
                     finally:
+                        if set_guard is not None:
+                            set_guard(False)
                         prevent_sleeping(False)
                     task.disable()
                     communicate.task_done.emit(task)

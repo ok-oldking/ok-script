@@ -1,0 +1,407 @@
+"""Unit and loopback tests for macOS Child Session agent, host guard, and DeviceManager."""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from ok.child_session import protocol
+from ok.child_session.client import AgentClient
+from ok.child_session.macos_agent import MacOSChildAgent, _off_console_session_check
+from ok.device.capabilities import DeviceCapabilities
+from ok.device.capture_methods.screencapturekit import CaptureDiagnostics, CaptureStreamState
+from ok.device.capture_methods.screencapturekit_core import CaptureGeometry, PixelRect
+from ok.device.interaction_methods.child_session import ChildSessionInteraction
+from ok.device.interaction_methods.foreground_safety import ForegroundInputError
+from ok.device.interaction_methods.quartz import QuartzForegroundInteraction
+from ok.device.services.macos_mouse_guard import MacOSHostMouseGuard
+from ok.device.window_target.base import WindowCoordinateSpace, WindowGeometry
+
+
+class _FakeTarget:
+    def __init__(self):
+        self.activated = 0
+        self.fg = True
+
+    def exists(self):
+        return True
+
+    def refresh(self):
+        return True
+
+    def is_foreground(self):
+        return self.fg
+
+    def request_activation(self):
+        self.activated += 1
+        self.fg = True
+        return True
+
+    def wait_for_observed_activation(self, timeout, poll_interval=0.05):
+        return True
+
+    @property
+    def snapshot(self):
+        class _Geo:
+            width = 1920
+            height = 1080
+
+        class _Cand:
+            window_id = 42
+            process_id = 1234
+            title = "鸣潮"
+            application_name = "鸣潮"
+            bundle_identifier = "com.kurogame.mingchao"
+            content_geometry = _Geo()
+            outer_geometry = _Geo()
+
+        class _Snap:
+            candidate = _Cand()
+
+        return _Snap()
+
+
+class _FakeCapture:
+    def __init__(self, target):
+        self.target = target
+        self._frame = np.zeros((16, 24, 3), dtype=np.uint8)
+        self._frame[0, 0] = [10, 20, 30]
+        outer = WindowGeometry(0, 0, 1920, 1080, WindowCoordinateSpace.MACOS_GLOBAL_LOGICAL_POINTS)
+        self.geometry = CaptureGeometry(
+            target_generation=1,
+            capture_generation=1,
+            outer_geometry=outer,
+            global_content_geometry=outer,
+            raw_frame_width=1920,
+            raw_frame_height=1080,
+            content_rect_pixels=PixelRect(0, 0, 1920, 1080),
+            frame_width=1920,
+            frame_height=1080,
+            display_scale=1.0,
+        )
+
+    def connected(self):
+        return True
+
+    def wait_until_ready(self, timeout=8.0):
+        return None
+
+    def await_fresh_frame(self, timeout=8.0):
+        return None
+
+    def diagnostics(self):
+        return CaptureDiagnostics(
+            state=CaptureStreamState.RUNNING,
+            target_generation=1,
+            capture_generation=1,
+            frames_received=10,
+            frames_published=10,
+            frames_overwritten=0,
+            frames_dropped_incomplete=0,
+            frames_dropped_stale=0,
+            frame_conversion_errors=0,
+            geometry_invalidations=0,
+            rebuilds=0,
+            fps=30.0,
+            frame_age_seconds=0.02,
+            storage_size=1,
+            geometry=self.geometry,
+            last_error=None,
+            frame_sequence=10,
+            captured_monotonic=time.monotonic(),
+            frame_geometry=self.geometry,
+        )
+
+    def do_get_frame(self):
+        return self._frame
+
+    def close(self):
+        pass
+
+
+class _FakeInteraction:
+    class _Guard:
+        is_open = False
+
+    def __init__(self, capture):
+        self.capture = capture
+        self.guard = self._Guard()
+        self.calls = []
+        self.release_failed = False
+
+    def on_run(self):
+        self.guard.is_open = True
+        self.calls.append(("on_run",))
+
+    def click(self, x=-1, y=-1, key="left", down_time=0.05):
+        self.calls.append(("click", x, y, key))
+
+    def send_key(self, key, down_time=0.02):
+        self.calls.append(("send_key", key))
+
+    def get_cursor_position(self):
+        return (100.0, 200.0)
+
+    def set_cursor_position(self, pos):
+        self.calls.append(("set_cursor_position", pos))
+
+    def release_all(self):
+        self.calls.append(("release_all",))
+
+    def on_destroy(self):
+        pass
+
+
+def test_macos_child_agent_loopback_protocol(tmp_path, monkeypatch):
+    monkeypatch.setenv("OK_CHILD_SESSION_DIR", str(tmp_path))
+    project = str(tmp_path / "proj")
+    os.makedirs(project, exist_ok=True)
+
+    agent = MacOSChildAgent(project, allow_console_session=True)
+    agent.target = _FakeTarget()
+    fake_cap = _FakeCapture(agent.target)
+    fake_inter = _FakeInteraction(fake_cap)
+    agent._capture = fake_cap
+    agent._interaction = fake_inter
+
+    class _Perm:
+        granted = True
+
+    agent.permissions = type(
+        "FakePermSvc",
+        (),
+        {
+            "status": lambda self, kind: _Perm(),
+        },
+    )()
+
+    t = threading.Thread(target=agent.serve_forever, kwargs={"port": 0}, daemon=True)
+    t.start()
+    try:
+        deadline = time.monotonic() + 5.0
+        while not os.path.exists(protocol.agent_file(project)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        client = AgentClient(project)
+        pong = client.call("ping")
+        assert pong["ok"] is True
+        assert pong["platform"] == "darwin"
+
+        info = client.call("window_info")
+        assert info["exists"] is True
+        assert info["width"] == 1920
+        assert info["height"] == 1080
+        assert info["screen_access"] is True
+
+        frame = client.frame()
+        assert frame is not None
+        assert frame.shape == (16, 24, 3)
+        assert list(frame[0, 0]) == [10, 20, 30]
+
+        prev_reply, prev_bytes = client.request("preview_frame", max_width=640, quality=75)
+        assert prev_reply["ok"] is True
+        assert prev_reply["fmt"] == "jpeg"
+        assert prev_bytes[:2] == b"\xff\xd8"
+
+        assert client.call("click", x=100, y=200, key="left")["ok"] is True
+        assert client.call("send_key", key="e")["ok"] is True
+        assert client.call("move_relative", dx=10, dy=-20)["ok"] is True
+        assert ("on_run",) in fake_inter.calls
+        assert ("click", 100, 200, "left") in fake_inter.calls
+        assert ("send_key", "e") in fake_inter.calls
+        assert ("set_cursor_position", (110, 180)) in fake_inter.calls
+
+        assert client.call("quit")["ok"] is True
+        client.close()
+    finally:
+        agent.exit_event.set()
+        t.join(timeout=2.0)
+
+
+def test_macos_child_agent_real_quartz_interaction_arms_and_sends(tmp_path):
+    class _FakeQuartz:
+        kCGSessionOnConsoleKey = "kCGSSessionOnConsoleKey"
+
+        def __init__(self, on_console: bool):
+            self._on_console = on_console
+
+        def CGSessionCopyCurrentDictionary(self):
+            return {self.kCGSessionOnConsoleKey: self._on_console}
+
+    off_console = _off_console_session_check(
+        quartz=_FakeQuartz(False), getuid=lambda: 502, console_uid=lambda: 501
+    )
+    off_console()  # must succeed
+
+    on_console = _off_console_session_check(
+        quartz=_FakeQuartz(True), getuid=lambda: 502, console_uid=lambda: 501
+    )
+    with pytest.raises(ForegroundInputError):
+        on_console()
+
+    same_uid = _off_console_session_check(
+        quartz=_FakeQuartz(False), getuid=lambda: 501, console_uid=lambda: 501
+    )
+    with pytest.raises(ForegroundInputError):
+        same_uid()
+
+    # Exercise real QuartzForegroundInteraction + ForegroundGuard via MacOSChildAgent._prepare_input
+    target = _FakeTarget()
+
+    class _RealSnap:
+        exists = True
+        generation = 1
+        candidate = target.snapshot.candidate
+
+    target_obj = type(
+        "_RealishTarget",
+        (_FakeTarget,),
+        {"snapshot": property(lambda self: _RealSnap())},
+    )()
+    cap = _FakeCapture(target_obj)
+
+    class _Perm:
+        granted = True
+        detail = ""
+        state = type("_S", (), {"value": "granted"})()
+
+    perms = type("_PermSvc", (), {"status": lambda self, kind: _Perm()})()
+
+    posted = []
+
+    class _FakeSink:
+        def key_event(self, code, down):
+            posted.append(("key", code, down))
+
+        def cursor_position(self):
+            return (50.0, 60.0)
+
+        def mouse_move(self, pos, button=None):
+            posted.append(("move", pos, button))
+
+        def mouse_button(self, button, down, pos):
+            posted.append(("btn", button, down, pos))
+
+        def scroll(self, amount):
+            posted.append(("scroll", amount))
+
+    agent = MacOSChildAgent(str(tmp_path), allow_console_session=False)
+    agent.target = target_obj
+    agent.permissions = perms
+    agent._capture = cap
+    agent._interaction = QuartzForegroundInteraction(
+        cap,
+        target_obj,
+        perms,
+        event_sink=_FakeSink(),
+        exit_event=agent.exit_event,
+        session_check=off_console,
+        sleep=lambda _s: None,
+    )
+    try:
+        assert agent._interaction.guard.is_open is False
+        reply, _ = agent.handle("send_key", {"key": "esc", "down_time": 0.01})
+        assert reply == {"ok": True}
+        assert agent._interaction.guard.is_open is True
+        assert any(ev[0] == "key" and ev[2] is True for ev in posted)
+        assert any(ev[0] == "key" and ev[2] is False for ev in posted)
+
+        reply, _ = agent.handle("move_relative", {"dx": 20, "dy": -10})
+        assert reply == {"ok": True}
+        assert ("move", (70.0, 50.0), None) in posted
+    finally:
+        agent.close()
+
+
+def test_macos_child_agent_skips_discovery_when_screen_permission_missing(tmp_path):
+    agent = MacOSChildAgent(str(tmp_path), allow_console_session=True)
+    discovery_called = []
+
+    class _NoDiscovery:
+        def select(self, *_args, **_kwargs):
+            discovery_called.append(True)
+            raise AssertionError("discovery must not run when screen recording is not granted")
+
+    class _Denied:
+        granted = False
+
+    agent.discovery = _NoDiscovery()
+    agent.permissions = type("_P", (), {"status": lambda self, kind: _Denied()})()
+    info = agent.window_info()
+    assert info["exists"] is False
+    assert info["screen_access"] is False
+    assert discovery_called == []
+
+
+def test_child_session_interaction_declares_full_capabilities():
+    req = DeviceCapabilities(
+        keyboard_tap=True,
+        keyboard_hold=True,
+        absolute_mouse=True,
+        mouse_left=True,
+        mouse_right=True,
+        mouse_middle=True,
+        mouse_button_hold=True,
+        scroll=True,
+        relative_mouse=True,
+        foreground_only=True,
+    )
+    assert ChildSessionInteraction.capabilities.supports(req)
+
+
+def test_macos_host_mouse_guard_lifecycle():
+    guard = MacOSHostMouseGuard(frontmost_provider=lambda: "com.apple.finder", console_check=lambda: True)
+    started = guard.start(active_task=False)
+    try:
+        if started:
+            time.sleep(0.08)
+            assert guard.running is True
+            assert guard.cadence in ("idle_20Hz", "burst_200Hz")
+            guard.set_active_task(True)
+            time.sleep(0.08)
+            assert guard.cadence in ("active_50Hz", "burst_200Hz")
+    finally:
+        guard.stop()
+    assert guard.running is False
+    assert guard.cadence == "stopped"
+
+
+def test_macos_host_mouse_guard_escalates_sustained_stall():
+    escalated = []
+    hid_counter = [0]
+
+    class _FakeBridge:
+        available = True
+
+        def enable_background_cursor_control(self):
+            return 0
+
+        def cursor_location(self):
+            return (500.0, 500.0)
+
+        def pointer_hid_counter(self):
+            hid_counter[0] += 3
+            return (hid_counter[0], False)
+
+        def force_reassociate_and_show(self, force_toggle=True):
+            return (0, 0)
+
+    guard = MacOSHostMouseGuard(
+        frontmost_provider=lambda: "com.apple.finder",
+        console_check=lambda: True,
+        escalate_handler=lambda: (escalated.append(True), "fake")[1],
+    )
+    guard._bridge = _FakeBridge()
+    assert guard.start(active_task=True) is True
+    try:
+        deadline = time.monotonic() + 1.0
+        while not escalated and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert len(escalated) >= 1
+        assert guard.level2_count >= 1
+        assert guard.unlock_count >= 6
+    finally:
+        guard.stop()

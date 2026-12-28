@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 
 import pyappify
@@ -232,12 +233,17 @@ class MainWindow(KitWindow):
             self.notification_tab = notification_tab
             self.add_page(notification_tab, "bell", self.app.tr(NOTIFICATION_OPTION_NAME), SECTION_GAME)
 
-        # Optional: run the Windows game in a child session (apps opt in with 'child_session').
+        # Optional: run the game in a child session (apps opt in with 'child_session').
         self.child_session_tab = None
-        if config.get('child_session') and config.get('windows') and og.device_manager.child_session_config:
-            from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
-            self.child_session_tab = ChildSessionTab(config, og.device_manager)
-            self.add_page(self.child_session_tab, "monitor", self.tr('Child Session'), SECTION_RUN)
+        if config.get('child_session') and og.device_manager.child_session_config:
+            if config.get('windows'):
+                from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
+                self.child_session_tab = ChildSessionTab(config, og.device_manager)
+                self.add_page(self.child_session_tab, "monitor", self.tr('Child Session'), SECTION_RUN)
+            elif sys.platform == 'darwin' and config.get('macos'):
+                from ok.ui.qt.child_session.macos_child_session_tab import MacOSChildSessionTab
+                self.child_session_tab = MacOSChildSessionTab(config, og.device_manager)
+                self.add_page(self.child_session_tab, "monitor", self.tr('Child Session'), SECTION_RUN)
 
         def settings_page():
             from ok.ui.qt.settings.settings_page import SettingsPage
@@ -390,6 +396,8 @@ class MainWindow(KitWindow):
     @staticmethod
     def _get_dwm_accent_color():
         """Return the DWM accent color as a compatibility fallback."""
+        if sys.platform != 'win32':
+            return None
         try:
             import ctypes
             from ctypes import wintypes
@@ -413,6 +421,8 @@ class MainWindow(KitWindow):
         return self._get_dwm_accent_color()
 
     def _system_accent(self, color_type_name='Accent'):
+        if sys.platform != 'win32':
+            return None
         try:
             from ok.rotypes.Windows.UI.ViewManagement import UIColorType, get_color_value
             value = get_color_value(getattr(UIColorType, color_type_name))

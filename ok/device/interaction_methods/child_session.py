@@ -6,13 +6,29 @@ keyboard. Coordinates are game client coordinates.
 """
 
 from ok.child_session.protocol import AgentError
+from ok.device.capabilities import DeviceCapabilities
 from ok.device.interaction_methods.base import BaseInteraction
 from ok.util.logger import Logger
 
 logger = Logger.get_logger(__name__)
 
+_CHILD_SESSION_CAPABILITIES = DeviceCapabilities(
+    keyboard_tap=True,
+    keyboard_hold=True,
+    absolute_mouse=True,
+    mouse_left=True,
+    mouse_right=True,
+    mouse_middle=True,
+    mouse_button_hold=True,
+    scroll=True,
+    relative_mouse=True,
+    foreground_only=True,
+)
+
 
 class ChildSessionInteraction(BaseInteraction):
+
+    capabilities = _CHILD_SESSION_CAPABILITIES
 
     def __init__(self, capture, hwnd_window=None, client=None):
         super().__init__(capture)
@@ -26,7 +42,7 @@ class ChildSessionInteraction(BaseInteraction):
             self._client = getattr(self.capture, 'client', None)
         if self._client is None:
             from ok.child_session.client import AgentClient
-            from ok.child_session.host import project_dir
+            from ok.child_session.protocol import project_dir
             self._client = AgentClient(project_dir())
         return self._client
 
