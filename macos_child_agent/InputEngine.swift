@@ -237,6 +237,50 @@ final class InputEngine: @unchecked Sendable {
         return ["ok": true]
     }
 
+    func quitGame(force: Bool = false) -> [String: Any] {
+        releaseAll()
+        capture.stopStreamSync()
+
+        var targetApp: NSRunningApplication?
+        if let win = capture.discoverWindow(forceRefresh: true) {
+            targetApp = NSRunningApplication(processIdentifier: win.pid)
+        }
+        if targetApp == nil {
+            let hints = capture.currentHints()
+            let bundleSet = Set(hints.bundleIdentifiers.map { $0.lowercased() })
+            let nameSet = Set(hints.applicationNames.map { $0.lowercased() })
+            for app in NSWorkspace.shared.runningApplications {
+                let bid = (app.bundleIdentifier ?? "").lowercased()
+                let name = (app.localizedName ?? "").lowercased()
+                if (!bid.isEmpty && bundleSet.contains(bid)) || (!name.isEmpty && nameSet.contains(name)) {
+                    targetApp = app
+                    break
+                }
+            }
+        }
+        guard let app = targetApp else {
+            return ["ok": true, "terminated": false, "reason": "not_running"]
+        }
+        let pid = app.processIdentifier
+        _ = app.terminate()
+        let deadline = Date().addingTimeInterval(5.0)
+        while Date() < deadline {
+            if app.isTerminated {
+                RotatingLogger.shared.info("gracefully terminated game pid=\(pid)")
+                return ["ok": true, "terminated": true, "pid": Int(pid), "forced": false]
+            }
+            usleep(100_000)
+        }
+        if force {
+            _ = app.forceTerminate()
+            usleep(300_000)
+            RotatingLogger.shared.info("force-terminated game pid=\(pid)")
+            return ["ok": true, "terminated": app.isTerminated, "pid": Int(pid), "forced": true]
+        }
+        RotatingLogger.shared.warn("game pid=\(pid) did not exit within 5s after terminate()")
+        return ["ok": true, "terminated": false, "pid": Int(pid), "forced": false]
+    }
+
     func click(x: Int, y: Int, key: String, downTime: Double) throws {
         lock.lock()
         defer { lock.unlock() }

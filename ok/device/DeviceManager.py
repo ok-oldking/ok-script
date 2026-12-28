@@ -189,6 +189,13 @@ class DeviceManager:
 
     def stop_hwnd(self):
         if self.hwnd_window:
+            if getattr(self.hwnd_window, 'is_child_session', False):
+                logger.info('stop_hwnd terminating game inside child session')
+                try:
+                    self.child_session_client().try_call('quit_game', force=True)
+                except Exception as exc:
+                    logger.warning(f'child session quit_game failed: {exc}')
+                return
             logger.info(f'stop_hwnd {self.hwnd_window.exe_full_path}')
             if self.hwnd_window.exe_full_path:
                 kill_exe(abs_path=self.hwnd_window.exe_full_path)

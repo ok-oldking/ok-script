@@ -79,6 +79,10 @@ final class ChildAgentServer: @unchecked Sendable {
             let h = (req["height"] as? NSNumber)?.intValue ?? 1080
             conn.sendMessage(input.launchGame(width: w, height: h))
 
+        case "quit_game":
+            let force = (req["force"] as? Bool) ?? false
+            conn.sendMessage(input.quitGame(force: force))
+
         case "front":
             conn.sendMessage(["ok": input.bringToFront()])
 

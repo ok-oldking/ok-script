@@ -396,6 +396,50 @@ class MacOSChildAgent:
                     self._interaction.release_all()
             return {"ok": True}, None
 
+        if cmd == "quit_game":
+            force = bool(req.get("force", False))
+            with self._lock:
+                if self._interaction is not None:
+                    self._interaction.release_all()
+                if self._capture is not None:
+                    try:
+                        self._capture.close()
+                    except Exception:
+                        pass
+                    self._capture = None
+            target_pid = None
+            if self.target is not None:
+                snap = self.target.snapshot()
+                if snap is not None:
+                    target_pid = snap.process_id
+            if target_pid is None and self.permissions.status(PermissionKind.SCREEN_RECORDING).granted:
+                try:
+                    found = self.discovery.select(self.spec)
+                    if found is not None:
+                        target_pid = found.process_id
+                except Exception:
+                    pass
+            if not target_pid:
+                return {"ok": True, "terminated": False, "reason": "not_running"}, None
+            import signal as _sig
+            try:
+                os.kill(int(target_pid), _sig.SIGTERM)
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    try:
+                        os.kill(int(target_pid), 0)
+                    except ProcessLookupError:
+                        return {"ok": True, "terminated": True, "pid": int(target_pid), "forced": False}, None
+                    time.sleep(0.1)
+                if force:
+                    os.kill(int(target_pid), _sig.SIGKILL)
+                    return {"ok": True, "terminated": True, "pid": int(target_pid), "forced": True}, None
+            except ProcessLookupError:
+                return {"ok": True, "terminated": True, "pid": int(target_pid), "forced": False}, None
+            except OSError as exc:
+                return {"ok": False, "error": str(exc)}, None
+            return {"ok": True, "terminated": False, "pid": int(target_pid), "forced": False}, None
+
         if cmd == "quit":
             self.exit_event.set()
             return {"ok": True}, None

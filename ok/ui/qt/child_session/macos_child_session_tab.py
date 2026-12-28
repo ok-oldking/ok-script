@@ -197,9 +197,14 @@ class MacOSChildSessionTab(QWidget):
         self.open_share_btn.clicked.connect(self._open_screen_sharing)
         bar.addWidget(self.open_share_btn)
 
-        self.hide_share_btn = Button("收起副桌面", "window-minimize", "subtle", size="small", parent=self)
+        self.hide_share_btn = Button("断开副桌面", "window-minimize", "subtle", size="small", parent=self)
         self.hide_share_btn.clicked.connect(self._hide_screen_sharing)
         bar.addWidget(self.hide_share_btn)
+
+        self.quit_game_btn = Button("关闭游戏", "stop", "subtle", size="small", parent=self)
+        self.quit_game_btn.clicked.connect(self._quit_game)
+        self.quit_game_btn.setVisible(False)
+        bar.addWidget(self.quit_game_btn)
 
         bar.addStretch(1)
         self.fps_label = Label("", "secondary", self)
@@ -481,7 +486,7 @@ class MacOSChildSessionTab(QWidget):
                 [
                     "/usr/bin/osascript",
                     "-e",
-                    'tell application "System Events" to set visible of (every process whose bundle identifier is "com.apple.ScreenSharing") to false',
+                    'if application id "com.apple.ScreenSharing" is running then tell application id "com.apple.ScreenSharing" to quit',
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -489,8 +494,30 @@ class MacOSChildSessionTab(QWidget):
             guard = getattr(self.device_manager, "_macos_mouse_guard", None)
             if guard is not None:
                 QTimer.singleShot(250, guard.pulse_unlock)
+            show_toast(self.window(), "已断开屏幕共享窗口（副桌面后台会话保持运行）", "info")
         except OSError as exc:
-            show_toast(self.window(), f"收起屏幕共享失败：{exc}", "danger")
+            show_toast(self.window(), f"断开屏幕共享失败：{exc}", "danger")
+
+    def _quit_game(self) -> None:
+        self.quit_game_btn.setEnabled(False)
+        self._stop_stream()
+
+        def _worker():
+            try:
+                client = self.device_manager.child_session_client()
+                res = client.call("quit_game", force=True)
+                if res.get("terminated"):
+                    logger.info("macOS child session terminated game to release RAM/CPU")
+                    self.launch_done.emit(True, "已关闭副桌面《鸣潮》，释放约 1+ GB 内存与后台 CPU（代理保持待机）")
+                elif res.get("reason") == "not_running":
+                    self.launch_done.emit(True, "副桌面当前未运行《鸣潮》")
+                else:
+                    self.launch_done.emit(False, "副桌面《鸣潮》未能在超时内退出，请稍后重试")
+            except AgentError as exc:
+                logger.warning(f"quit_game in macOS child session failed: {exc}")
+                self.launch_done.emit(False, f"关闭游戏失败：{exc}")
+
+        threading.Thread(target=_worker, name="MacOSChildQuitGame", daemon=True).start()
 
     def _launch_game(self) -> None:
         self.launch_game_btn.setEnabled(False)
@@ -515,6 +542,7 @@ class MacOSChildSessionTab(QWidget):
 
     def _on_launch_done(self, ok: bool, message: str) -> None:
         self.launch_game_btn.setEnabled(True)
+        self.quit_game_btn.setEnabled(True)
         self.primary_button.setEnabled(True)
         show_toast(self.window(), message, "success" if ok else "danger")
         QTimer.singleShot(1200, self._poll_status)
@@ -569,6 +597,7 @@ class MacOSChildSessionTab(QWidget):
         self._last_connected = connected
         self._last_game_exists = game_exists
         self._last_perms_ok = screen_ok and input_ok
+        self.quit_game_btn.setVisible(connected and game_exists)
 
         if not connected:
             self.state_pill.setText("未连接")

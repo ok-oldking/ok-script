@@ -506,3 +506,21 @@ def test_agent_client_reads_zero_copy_mmap_frame_ring(tmp_path, monkeypatch):
         stop.set()
         client.close()
         t.join(timeout=2.0)
+
+
+def test_device_manager_stop_hwnd_terminates_child_session_game():
+    from ok.device.DeviceManager import DeviceManager
+
+    calls = []
+
+    class _FakeClient:
+        def try_call(self, cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            return {"ok": True, "terminated": True}
+
+    dm = object.__new__(DeviceManager)
+    dm.hwnd_window = type("_W", (), {"is_child_session": True, "exe_full_path": None})()
+    dm.child_session_client = lambda: _FakeClient()
+
+    dm.stop_hwnd()
+    assert calls == [("quit_game", {"force": True})]
