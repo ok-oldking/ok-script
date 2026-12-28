@@ -1,5 +1,6 @@
 import asyncio
 import ctypes
+import math
 import os
 import re
 import threading
@@ -71,6 +72,56 @@ FAKE_POINTER_LOCK_JS = '''() => {
   return true;
 }'''
 
+# How a page's pointer lock request is answered (browser config 'pointer_lock_mode'):
+#   real: inject nothing, the page's native requestPointerLock applies. A locked page receives
+#       deltas instead of absolute coordinates and the platform switches to its locked mouse,
+#       which also removes its in-game cursor. The OS cursor is captured by the window, so the
+#       window has to stay in the foreground.
+#   off: deny the request. The page always stays in cursor mode and keeps using absolute page
+#       coordinates; an in-game cursor the page draws stays visible.
+#   fake: report a granted lock without holding the OS one (FAKE_POINTER_LOCK_JS). A page that
+#       keeps tracking the cursor adds the deltas to the absolute position, so the movement is
+#       counted twice and the pointer drifts away. This is the previous behaviour, kept for pages
+#       that refuse to work without a lock, and the default.
+#   none: inject nothing and expect no lock either, i.e. the old ``fake_pointer_lock: False``.
+#       Same page as 'off' but the app does not touch requestPointerLock, and the mouse keeps
+#       moving in one absolute step instead of the split moves a real lock needs.
+# Apps map their own option onto this key; nothing here reads app-specific config names.
+POINTER_LOCK_STEP_MAX = 100
+POINTER_LOCK_OFF_JS = '''() => {
+  if (window.__okPointerLockOff) {
+    return true;
+  }
+  window.__okPointerLockOff = true;
+  const deny = function () {
+    return Promise.reject(new DOMException('pointer lock disabled by ok-script', 'NotSupportedError'));
+  };
+  Element.prototype.requestPointerLock = deny;
+  if (window.HTMLElement && HTMLElement.prototype.requestPointerLock) {
+    HTMLElement.prototype.requestPointerLock = deny;
+  }
+  Object.defineProperty(Document.prototype, 'pointerLockElement', {
+    configurable: true,
+    get() { return null; },
+  });
+  Document.prototype.exitPointerLock = function () {};
+  // Pages may have cached the native function on the element itself.
+  for (const el of document.querySelectorAll('video, canvas')) {
+    if (Object.prototype.hasOwnProperty.call(el, 'requestPointerLock')) {
+      el.requestPointerLock = deny;
+    }
+  }
+  return true;
+}'''
+
+_POINTER_LOCK_MODES = {
+    'real': 'real', 'real pointer lock': 'real',
+    'off': 'off', 'absolute coordinates': 'off',
+    'fake': 'fake', 'fake lock': 'fake',
+    'none': 'none', 'no lock': 'none',
+}
+_POINTER_LOCK_DEFAULT = 'fake'
+
 
 class BrowserCaptureMethod(BaseCaptureMethod):
     """Run the target page in the installed Edge or Chrome, driven over the DevTools Protocol, and capture it.
@@ -82,7 +133,12 @@ class BrowserCaptureMethod(BaseCaptureMethod):
             'chromium' uses a browser downloaded by Playwright (`playwright install chromium`).
         args: extra browser command-line arguments.
         navigation_timeout: seconds to wait for the page to load; default 60, 0 waits without limit.
-        fake_pointer_lock: grant pointer lock requests without OS focus; default True.
+        fake_pointer_lock: grant pointer lock requests without OS focus; default True. False keeps
+            its old meaning, i.e. 'none' below, unless pointer_lock_mode is set explicitly.
+        pointer_lock_mode: answer to the page's pointer lock requests, 'real', 'off', 'fake' or
+            'none'; default 'fake'. An app maps its own option onto this key. It is resolved once
+            when the browser starts, so an option change only takes effect after a restart (the
+            injected page script cannot be swapped under a running page).
         capture: 'wgc' (default) captures the browser window with Windows Graphics Capture.
             'webrtc' reads the decoded frames of the page's largest WebRTC <video> directly (or,
             when the page draws the stream on a canvas, the video track its peer connection
@@ -125,6 +181,51 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         self.last_height = 0
         self.last_hwnd = 0
         self.exe_full_path = None
+        # Resolved once in _launch_browser_async so the input path and the injected page script
+        # can never disagree; None until then.
+        self.pointer_lock_mode = None
+        # Bumped whenever the page is (re)loaded: the pointer restarts from the page origin and a
+        # remembered position from before the reload would produce a wrong step count.
+        self.pointer_lock_epoch = 0
+        self._last_point = (0.0, 0.0)
+
+    def _pointer_lock_mode(self) -> str:
+        """Answer to the page's pointer lock requests: 'real', 'off', 'fake' or 'none'.
+
+        An explicit browser config 'pointer_lock_mode' wins. Otherwise the old switch still means
+        what it always did: ``fake_pointer_lock: False`` injects nothing ('none'), and its default
+        keeps answering lock requests without the OS one ('fake').
+        """
+        mode = self.config.get('pointer_lock_mode')
+        if mode is None:
+            if not self.config.get('fake_pointer_lock', True):
+                # Keeping the old meaning of 'fake_pointer_lock: False': inject nothing at all.
+                return 'none'
+            return _POINTER_LOCK_DEFAULT
+        return _POINTER_LOCK_MODES.get(str(mode).strip().lower(), _POINTER_LOCK_DEFAULT)
+
+    def _reset_pointer(self):
+        """Forget the last pointer position; call it whenever the page starts over."""
+        self._last_point = (0.0, 0.0)
+        self.pointer_lock_epoch += 1
+
+    def _on_page_load(self, *_args):
+        # A reload or a navigation moves the pointer back to the page origin.
+        self._reset_pointer()
+
+    def pointer_lock_steps(self, x, y) -> int:
+        """Steps for one move to (x, y) under the resolved mode; the capture owns the last point.
+
+        A locked page receives deltas and the cloud game SDK clamps one mousemove to +-127px, so a
+        long jump lands short unless it is dispatched in steps. Every other mode keeps the single
+        absolute move it always used.
+        """
+        if self.pointer_lock_mode != 'real':
+            self._last_point = (x, y)
+            return 1
+        last_x, last_y = self._last_point
+        self._last_point = (x, y)
+        return max(1, math.ceil(math.hypot(x - last_x, y - last_y) / POINTER_LOCK_STEP_MAX))
 
     def _start_loop(self):
         asyncio.set_event_loop(self.loop)
@@ -199,9 +300,15 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         if self.browser is None:
             raise Exception("Failed to launch system browser.")
 
-        fake_pointer_lock = self.config.get('fake_pointer_lock', True)
-        if fake_pointer_lock:
+        # Resolved once: _pointer_lock_mode() reads the config live, so re-reading it per move
+        # would let the input path and the script already injected into the page disagree.
+        self.pointer_lock_mode = self._pointer_lock_mode()
+        if self.pointer_lock_mode == 'fake':
             await self.browser.add_init_script(script=f'({FAKE_POINTER_LOCK_JS})()')
+        elif self.pointer_lock_mode == 'off':
+            await self.browser.add_init_script(script=f'({POINTER_LOCK_OFF_JS})()')
+        # 'real' and 'none' inject nothing: the page's own request handling stays in place.
+        logger.info(f'pointer lock mode: {self.pointer_lock_mode}')
         if self.capture_mode == 'webrtc':
             await self.browser.add_init_script(script=f'({PEER_CONNECTION_REGISTRY_JS})()')
 
@@ -237,9 +344,16 @@ class BrowserCaptureMethod(BaseCaptureMethod):
                 timeout = self.config.get('navigation_timeout', 60)
                 await self.page.goto(url, timeout=timeout * 1000)
 
-        if fake_pointer_lock:
+        # A reload restarts the pointer from the page origin; the handler keeps the next move from
+        # using a step count derived from a position the page no longer has.
+        self.page.on('load', self._on_page_load)
+        if self.pointer_lock_mode == 'fake':
             # A reused page loaded before the init script was registered.
             await self.page.evaluate(FAKE_POINTER_LOCK_JS)
+        elif self.pointer_lock_mode == 'off':
+            # Same for a reused page; the script itself is idempotent.
+            await self.page.evaluate(POINTER_LOCK_OFF_JS)
+        self._reset_pointer()
         if self.capture_mode == 'webrtc':
             # Connections a reused page already created stay unregistered until it reloads.
             await self.page.evaluate(PEER_CONNECTION_REGISTRY_JS)
@@ -381,6 +495,10 @@ class BrowserCaptureMethod(BaseCaptureMethod):
         self.browser = None
         self.page = None
         self.latest_frame = None
+        # A restart resolves the mode again; until then the input path must not keep stepping for
+        # a real lock the new page may never hold.
+        self.pointer_lock_mode = None
+        self._reset_pointer()
         if self.loop_thread.is_alive():
             self.loop_thread.join(timeout=1)
 

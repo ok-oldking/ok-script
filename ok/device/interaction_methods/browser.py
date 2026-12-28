@@ -101,6 +101,21 @@ class BrowserInteraction(BaseInteraction):
 
         self._run_action(_act())
 
+    def _move_steps(self, x, y) -> int:
+        """Steps for this move; the capture splits long jumps while a native lock is in use.
+
+        It also owns the last pointer position and resets it when the page starts over, so the
+        count cannot be derived from a position the reloaded page no longer has.
+        """
+        resolve = getattr(self.capture, 'pointer_lock_steps', None)
+        if resolve is None:
+            return 1
+        try:
+            return max(1, int(resolve(x, y)))
+        except Exception as exc:
+            logger.debug(f'pointer lock steps unavailable: {exc}')
+            return 1
+
     def mouse_down(self, x=-1, y=-1, name=None, key="left"):
         button = "left"
         if key == "right":
@@ -108,9 +123,11 @@ class BrowserInteraction(BaseInteraction):
         elif key == "middle":
             button = "middle"
 
+        steps = self._move_steps(x, y) if (x != -1 and y != -1) else 1
+
         async def _act():
             if x != -1 and y != -1:
-                await self.capture.page.mouse.move(x, y)
+                await self.capture.page.mouse.move(x, y, steps=steps)
             await self.capture.page.mouse.down(button=button)
 
         self._run_action(_act())
@@ -128,17 +145,20 @@ class BrowserInteraction(BaseInteraction):
         self._run_action(_act())
 
     def move(self, x, y):
+        steps = self._move_steps(x, y)
+
         async def _act():
-            await self.capture.page.mouse.move(x, y)
+            await self.capture.page.mouse.move(x, y, steps=steps)
 
         self._run_action(_act())
 
     def scroll(self, x, y, scroll_amount):
         pixel_amount = scroll_amount * 100 * -1
+        steps = self._move_steps(x, y) if (x != -1 and y != -1) else 1
 
         async def _act():
             if x != -1 and y != -1:
-                await self.capture.page.mouse.move(x, y)
+                await self.capture.page.mouse.move(x, y, steps=steps)
             await self.capture.page.mouse.wheel(0, pixel_amount)
 
         self._run_action(_act())
@@ -152,13 +172,21 @@ class BrowserInteraction(BaseInteraction):
         elif key == "middle":
             button = "middle"
 
+        steps = self._move_steps(x, y) if (x != -1 and y != -1) else 1
+
         async def _act():
+            mouse = self.capture.page.mouse
             if x != -1 and y != -1:
-                await self.capture.page.mouse.click(x, y, button=button, delay=down_time * 1000)
-            else:
-                await self.capture.page.mouse.down(button=button)
+                # Not mouse.click(delay=...): it takes no steps, so in 'real' mode the single
+                # move is clamped by the SDK and the click lands short.
+                await mouse.move(x, y, steps=steps)
+            await mouse.down(button=button)
+            try:
                 await asyncio.sleep(down_time)
-                await self.capture.page.mouse.up(button=button)
+            finally:
+                # Releasing in finally: a cancelled sleep between down and up would otherwise
+                # leave the button pressed for every later click.
+                await mouse.up(button=button)
 
         self._run_action(_act())
 
