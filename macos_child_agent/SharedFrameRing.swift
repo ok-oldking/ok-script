@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 ///   [0..4]   magic      = "OKSH" (0x48534B4F)
 ///   [4..8]   version    = 1
 ///   [8..12]  slot_count = 2
-///   [12..16] slot_stride = 12 * 1024 * 1024 (12 MiB; supports up to 2560x1440x3)
+///   [12..16] slot_stride = 26 * 1024 * 1024 (26 MiB sparse; supports up to 4K 3840x2160x3)
 ///   [16..24] active_seq (UInt64, written with release barrier after pixel write)
 ///   [24..28] active_slot (UInt32: 0 or 1)
 ///   [28..32] width (UInt32)
@@ -22,7 +22,7 @@ import UniformTypeIdentifiers
 final class SharedFrameRing: @unchecked Sendable {
     static let headerSize = 64
     static let slotCount = 2
-    static let slotStride = 12 * 1024 * 1024
+    static let slotStride = 26 * 1024 * 1024
     static let totalBytes = headerSize + slotCount * slotStride
     private static let magic: UInt32 = 0x48534B4F // "OKSH" little-endian
     private static let formatVersion: UInt32 = 1
@@ -97,6 +97,28 @@ final class SharedFrameRing: @unchecked Sendable {
 
     func slotPointer(_ slot: Int) -> UnsafeMutableRawPointer {
         base.advanced(by: Self.headerSize + slot * Self.slotStride)
+    }
+
+    /// Releases transient preview scratch buffers and advises macOS that the mmap
+    /// pixel slots can be reclaimed while the capture stream is sleeping.
+    func releaseIdleMemory() {
+        previewLock.lock()
+        if let p = rgbScratch {
+            free(p)
+            rgbScratch = nil
+            rgbScratchCap = 0
+        }
+        if let p = scaledScratch {
+            free(p)
+            scaledScratch = nil
+            scaledScratchCap = 0
+        }
+        previewLock.unlock()
+
+        lock.lock()
+        let slotsPtr = base.advanced(by: Self.headerSize)
+        _ = madvise(slotsPtr, Self.slotCount * Self.slotStride, MADV_FREE)
+        lock.unlock()
     }
 
     /// Converts a locked BGRA pixel buffer (with optional pixel crop) directly into

@@ -401,8 +401,8 @@ final class CaptureEngine: @unchecked Sendable {
         cfg.sourceRect = localRect
         cfg.destinationRect = CGRect(x: 0, y: 0, width: outW, height: outH)
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
-        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        cfg.queueDepth = 3
+        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 24)
+        cfg.queueDepth = 2
         cfg.showsCursor = false
         cfg.capturesAudio = false
         cfg.scalesToFit = true
@@ -577,6 +577,7 @@ final class CaptureEngine: @unchecked Sendable {
             sem.signal()
         }
         _ = sem.wait(timeout: .now() + 2.0)
+        ring.releaseIdleMemory()
         RotatingLogger.shared.info("SCStream stopped (idle sleep or reset)")
     }
 

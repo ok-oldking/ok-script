@@ -331,7 +331,20 @@ class MacOSChildSessionTab(QWidget):
                 unchanged = False
                 w = h = 0
                 try:
-                    if use_jpeg:
+                    shm_res = client.frame_shm_preview(
+                        max_width=PREVIEW_MAX_WIDTH,
+                        last_seq=last_seq,
+                    )
+                    if shm_res is not None:
+                        frame_bgr, seq, orig_w, orig_h, is_unchanged = shm_res
+                        if is_unchanged:
+                            unchanged = True
+                        elif frame_bgr is not None:
+                            if seq > 0:
+                                last_seq = seq
+                            payload_obj = ("bgr", frame_bgr)
+                            w, h = orig_w, orig_h
+                    elif use_jpeg:
                         reply, data = client.request(
                             "preview_frame",
                             max_width=PREVIEW_MAX_WIDTH,
@@ -400,9 +413,12 @@ class MacOSChildSessionTab(QWidget):
             if not pix.loadFromData(data, "JPG"):
                 return
         elif kind == "bgr":
-            rgb = data[:, :, ::-1].copy()
-            ih, iw, _ = rgb.shape
-            qimg = QImage(rgb.data, iw, ih, iw * 3, QImage.Format.Format_RGB888)
+            ih, iw, _ = data.shape
+            if hasattr(QImage.Format, "Format_BGR888"):
+                qimg = QImage(data.data, iw, ih, int(data.strides[0]), QImage.Format.Format_BGR888)
+            else:
+                rgb = data[:, :, ::-1].copy()
+                qimg = QImage(rgb.data, iw, ih, iw * 3, QImage.Format.Format_RGB888)
             pix = QPixmap.fromImage(qimg)
         else:
             return

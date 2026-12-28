@@ -35,6 +35,10 @@ class AgentClient:
         self._shm_mmap = None
         self.last_error = None
 
+    @property
+    def shm_supported(self) -> bool:
+        return self._shm_supported
+
     def agent_info(self):
         """The agent's state file (port, pid, session, elevated), or None."""
         return protocol.read_json(protocol.agent_file(self.project_dir))
@@ -183,6 +187,59 @@ class AgentClient:
         if not payload:
             return None
         return np.frombuffer(payload, np.uint8).reshape(reply['h'], reply['w'], 3)
+
+    def frame_shm_preview(self, max_width: int = 1280, last_seq: int = 0):
+        """Read a downscaled BGR preview directly from the zero-copy mmap ring.
+
+        Returns ``(frame_bgr_or_None, seq, orig_w, orig_h, unchanged)``, or
+        ``None`` when the agent does not support ``frame_shm``.
+        """
+        with self._lock:
+            self._connect()
+            if not self._shm_supported:
+                return None
+            try:
+                reply, _ = self.request('frame_shm', last_seq=int(last_seq or 0))
+            except AgentError as exc:
+                if 'unknown command' in str(exc).lower():
+                    self._shm_supported = False
+                    return None
+                raise
+            if not reply.get('ok'):
+                return (None, int(last_seq or 0), 0, 0, False)
+            seq = int(reply.get('seq') or 0)
+            w = int(reply.get('w') or 0)
+            h = int(reply.get('h') or 0)
+            if reply.get('unchanged'):
+                return (None, seq or int(last_seq or 0), w, h, True)
+            slot = int(reply.get('slot') or 0)
+            shm_path = str(reply.get('shm_path') or self._shm_path or '')
+            stride = int(reply.get('shm_stride') or self._shm_stride or 0)
+            if w <= 0 or h <= 0 or not shm_path or stride <= 0:
+                return (None, seq, 0, 0, False)
+            try:
+                mm = self._ensure_shm(shm_path, stride)
+            except OSError as exc:
+                logger.warning(f'child-session shm preview fallback to JPEG: {exc}')
+                self._close_shm()
+                self._shm_supported = False
+                return None
+            offset = protocol.SHM_HEADER_SIZE + slot * stride
+            byte_count = w * h * 3
+            if offset + byte_count > len(mm):
+                return (None, seq, 0, 0, False)
+            view = np.frombuffer(mm, dtype=np.uint8, count=byte_count, offset=offset).reshape(h, w, 3)
+            if max_width > 0 and w > max_width:
+                dst_w = int(max_width)
+                dst_h = max(1, round(h * dst_w / w))
+                try:
+                    import cv2
+                    out = cv2.resize(view, (dst_w, dst_h), interpolation=cv2.INTER_LINEAR)
+                except Exception:
+                    out = view.copy()
+            else:
+                out = view.copy()
+            return (out, seq, w, h, False)
 
     def wait_until_reachable(self, timeout: float, exit_event=None, cancelled=None) -> bool:
         deadline = time.monotonic() + timeout

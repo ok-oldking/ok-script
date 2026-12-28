@@ -91,6 +91,17 @@ final class ChildAgentServer: @unchecked Sendable {
                 }
                 return
             }
+            if let lastSeq = (req["last_seq"] as? NSNumber)?.uint64Value, lastSeq == snap.seq {
+                conn.sendMessage([
+                    "ok": true,
+                    "shm": true,
+                    "unchanged": true,
+                    "seq": snap.seq,
+                    "w": snap.width,
+                    "h": snap.height,
+                ])
+                return
+            }
             conn.sendMessage([
                 "ok": true,
                 "shm": true,
@@ -231,20 +242,29 @@ final class ChildAgentServer: @unchecked Sendable {
         let conn = SocketConnection(fd: fd)
         var authed = false
         while !isStopping() {
-            guard let line = conn.readLine() else { return }
-            guard let obj = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-                  let cmd = obj["cmd"] as? String else {
-                conn.sendMessage(["error": "invalid json request"])
-                return
-            }
-            if !authed {
-                guard cmd == "hello", (obj["token"] as? String) == token else {
-                    conn.sendMessage(["error": "unauthorized"])
+            var keepGoing = true
+            autoreleasepool {
+                guard let line = conn.readLine() else {
+                    keepGoing = false
                     return
                 }
-                authed = true
+                guard let obj = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+                      let cmd = obj["cmd"] as? String else {
+                    conn.sendMessage(["error": "invalid json request"])
+                    keepGoing = false
+                    return
+                }
+                if !authed {
+                    guard cmd == "hello", (obj["token"] as? String) == token else {
+                        conn.sendMessage(["error": "unauthorized"])
+                        keepGoing = false
+                        return
+                    }
+                    authed = true
+                }
+                handleCommand(cmd, req: obj, conn: conn)
             }
-            handleCommand(cmd, req: obj, conn: conn)
+            if !keepGoing { return }
         }
     }
 

@@ -461,6 +461,13 @@ def test_agent_client_reads_zero_copy_mmap_frame_ring(tmp_path, monkeypatch):
                         {"ok": True, "version": 1, "shm": True, "shm_path": shm_path, "shm_stride": slot_stride},
                     )
                 elif cmd == "frame_shm":
+                    last_seq = int(req.get("last_seq") or 0)
+                    if last_seq > 0 and last_seq == slot_seq[0]:
+                        protocol.send_message(
+                            conn,
+                            {"ok": True, "shm": True, "unchanged": True, "seq": slot_seq[0], "w": w, "h": h},
+                        )
+                        continue
                     slot = slot_seq[0] % 2
                     slot_seq[0] += 1
                     protocol.send_message(
@@ -485,6 +492,16 @@ def test_agent_client_reads_zero_copy_mmap_frame_ring(tmp_path, monkeypatch):
         # Returned frames are independent owned arrays (safe to mutate in tasks)
         f0[0, 0] = [99, 99, 99]
         assert list(f1[0, 0]) == [44, 55, 66]
+
+        # Zero-copy mmap preview with downscale and last_seq unchanged dedup
+        pv, seq, ow, oh, unchanged = client.frame_shm_preview(max_width=8, last_seq=0)
+        assert unchanged is False
+        assert ow == w and oh == h and seq == 3
+        assert pv is not None and pv.shape == (4, 8, 3)
+
+        pv2, seq2, ow2, oh2, unchanged2 = client.frame_shm_preview(max_width=8, last_seq=seq)
+        assert unchanged2 is True
+        assert pv2 is None and seq2 == seq and ow2 == w and oh2 == h
     finally:
         stop.set()
         client.close()
