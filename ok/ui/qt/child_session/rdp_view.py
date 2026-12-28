@@ -14,7 +14,9 @@ from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from ok.child_session import win_api
+from ok.util.os_support import IS_WINDOWS, WINDOWS, require_os
+if IS_WINDOWS:
+    from ok.child_session import win_api
 from ok.util.logger import Logger
 
 logger = Logger.get_logger(__name__)
@@ -116,6 +118,7 @@ class RdpView(QWidget):
     logon_error = Signal(int)
 
     def __init__(self, parent=None):
+        require_os('Windows RDP view', WINDOWS)
         super().__init__(parent)
         self.setMinimumSize(320, 180)
         self._hwnd = None

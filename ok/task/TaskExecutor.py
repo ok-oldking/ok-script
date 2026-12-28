@@ -512,10 +512,13 @@ class TaskExecutor:
             return condition.wait(timeout)
 
     def pause(self, task=None):
-        if task is not None:
-            if self.current_task != task:
-                raise Exception(f"Can only pause current task {self.current_task}")
-        elif not self.paused:
+        if task is not None and self.current_task != task:
+            raise Exception(f"Can only pause current task {self.current_task}")
+        interaction = self.interaction
+        guard = getattr(interaction, 'guard', None)
+        if guard is not None and guard.is_open:
+            interaction.invalidate('executor paused')
+        if task is None and not self.paused:
             self.paused = True
             self._wake_executor()
             communicate.executor_paused.emit(self.paused)
@@ -525,6 +528,10 @@ class TaskExecutor:
 
     def stop_current_task(self):
         if task := self.current_task:
+            interaction = self.interaction
+            guard = getattr(interaction, 'guard', None)
+            if guard is not None and guard.is_open:
+                interaction.invalidate('task stopped')
             task.disable()
             task.unpause()
 
@@ -537,6 +544,18 @@ class TaskExecutor:
             self.thread.start()
 
     def start(self):
+        interaction = self.interaction
+        get_capabilities = getattr(interaction, 'get_capabilities', None)
+        capabilities = (get_capabilities() if callable(get_capabilities)
+                        else getattr(interaction, 'capabilities', None))
+        if getattr(capabilities, 'foreground_only', False) is True:
+            enabled = [task for task in self.get_all_tasks() if task.enabled]
+            for task in enabled:
+                task.ensure_device_capabilities()
+            if self.exit_event.is_set():
+                raise RuntimeError('executor is stopping')
+            if enabled and not interaction.should_capture():
+                interaction.on_run()
         with self.lock:
             self._start_thread_locked()
             if self.paused:
@@ -810,7 +829,12 @@ class TaskExecutor:
         indefinitely.
         """
         if not is_trigger_task and self.interaction is not None:
-            self.interaction.on_run()
+            guard = getattr(self.interaction, 'guard', None)
+            if guard is not None:
+                if not guard.is_open:
+                    raise RuntimeError('macOS input gate closed; explicit restart required')
+            else:
+                self.interaction.on_run()
 
     def execute(self):
         logger.info(f"start execute")
@@ -836,6 +860,8 @@ class TaskExecutor:
                 # Never attach a frame captured for a previous task to this
                 # task's error screenshot.
                 self._last_frame = self._frame
+                if getattr(self.device_manager, 'macos_window_config', None) is not None:
+                    task.ensure_device_capabilities()
                 task.start_time = time.time()
                 task.running = True
                 self.current_task = task
@@ -930,11 +956,21 @@ class TaskExecutor:
             return
         task.running = False
         self.current_task = None
+        # An idle foreground provider may not keep synthetic holds armed.
+        # Do not close it between queued tasks or active trigger tasks.
+        interaction = self.interaction
+        guard = getattr(interaction, 'guard', None)
+        if guard is not None and not any(item.enabled for item in self.get_all_tasks()):
+            guard.invalidate('all tasks finished')
+            interaction.release_all()
         if not is_trigger_task:
             communicate.task.emit(task)
 
     def stop(self):
         logger.info('stop')
+        invalidator = getattr(self.device_manager.interaction, 'invalidate', None)
+        if callable(invalidator):
+            invalidator('executor stopping')
         self.exit_event.set()
         self._wake_executor()
 

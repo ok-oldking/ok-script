@@ -13,7 +13,10 @@ import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from ok.child_session import AGENT_TIMEOUT_SECONDS, credentials, host, launcher, win_api
+from ok.child_session import AGENT_TIMEOUT_SECONDS
+from ok.util.os_support import IS_WINDOWS, WINDOWS, require_os
+if IS_WINDOWS:
+    from ok.child_session import credentials, host, launcher, win_api
 from ok.core.events import communicate
 from ok.ui.qt.child_session.rdp_view import RdpView
 from ok.ui.qt.kit.buttons import Button
@@ -98,6 +101,7 @@ class ChildSessionTab(QWidget):
     _launch_failure_ready = Signal(int, str)
 
     def __init__(self, config, device_manager, parent=None):
+        require_os('Windows child session tab', WINDOWS)
         super().__init__(parent)
         self.setObjectName('child_session_page')
         self.setProperty('skip_transition', True)

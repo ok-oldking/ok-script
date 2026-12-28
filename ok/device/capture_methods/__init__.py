@@ -1,7 +1,7 @@
 # Capture back ends. Methods that work on every OS are imported unconditionally;
 # Win32 window capture (BitBlt, WGC, DXGI, HWND tracking, browser windows) is
 # only imported on Windows. Add another OS's capture methods in its own block.
-from ok.util.os_support import IS_WINDOWS
+from ok.util.os_support import IS_WINDOWS, IS_MACOS
 
 from ok.device.capture_methods.adb import ADBCaptureMethod
 from ok.device.capture_methods.base import CAPTURE_BUSY_WAIT, BaseCaptureMethod, BaseWindowsCaptureMethod
@@ -47,3 +47,6 @@ else:
     update_capture_method = unsupported_function('update_capture_method', 'Windows window capture')
     get_capture = unsupported_function('get_capture', 'Windows window capture')
     get_win_graphics_capture = unsupported_function('get_win_graphics_capture', 'Windows Graphics Capture')
+
+if IS_MACOS:
+    from ok.device.capture_methods.screencapturekit import ScreenCaptureKitCaptureMethod
