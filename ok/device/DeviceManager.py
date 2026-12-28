@@ -411,6 +411,12 @@ class DeviceManager:
         try:
             self.refresh_emulators(current)
             self.refresh_phones(current)
+        except Exception as e:
+            logger.error('ADB refresh error', e)
+
+        if self.exit_event.is_set():
+            return
+        try:
             self.update_pc_device()
             self.update_browser_device()
         except Exception as e:

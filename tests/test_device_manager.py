@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -133,6 +134,22 @@ class TestPreferredDevice(unittest.TestCase):
 
         self.assertEqual('pc', manager.config['preferred'])
         self.start_browser.assert_not_called()
+
+    def test_adb_timeout_does_not_hide_pc_or_browser(self):
+        manager = self.make_manager()
+        manager.adb_capture_config = {}
+        manager._adb = Mock()
+        manager._adb.iter_device.side_effect = subprocess.TimeoutExpired('adb start-server', 20)
+        self.show_window(101)
+
+        with patch.object(manager, 'refresh_emulators'), patch('ok.device.DeviceManager.logger.error') as error:
+            manager.do_refresh(current=True)
+
+        manager._adb.iter_device.assert_called_once_with()
+        error.assert_called_once()
+        self.assertIn('browser', manager.device_dict)
+        self.assertTrue(manager.device_dict['pc_101']['connected'])
+        self.assertEqual('pc_101', manager.get_preferred_device()['imei'])
 
     def test_pc_relaunch_keeps_new_window_while_capture_is_disconnected(self):
         from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
