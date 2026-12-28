@@ -195,6 +195,7 @@ class DeviceManager:
                     self.child_session_client().try_call('quit_game', force=True)
                 except Exception as exc:
                     logger.warning(f'child session quit_game failed: {exc}')
+                self.set_macos_guard_game_active(False)
                 return
             logger.info(f'stop_hwnd {self.hwnd_window.exe_full_path}')
             if self.hwnd_window.exe_full_path:
@@ -268,6 +269,11 @@ class DeviceManager:
         guard = getattr(self, '_macos_mouse_guard', None)
         if guard is not None:
             guard.set_active_task(bool(active))
+
+    def set_macos_guard_game_active(self, active: bool):
+        guard = getattr(self, '_macos_mouse_guard', None)
+        if guard is not None:
+            guard.set_game_active(bool(active))
 
     def end_child_session(self):
         """Sign out on exit the child session this app started.

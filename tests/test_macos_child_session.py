@@ -524,3 +524,49 @@ def test_device_manager_stop_hwnd_terminates_child_session_game():
 
     dm.stop_hwnd()
     assert calls == [("quit_game", {"force": True})]
+
+
+def test_macos_host_mouse_guard_pauses_when_no_game_running():
+    escalated = []
+    hid_counter = [0]
+
+    class _FakeBridge:
+        available = True
+
+        def enable_background_cursor_control(self):
+            return 0
+
+        def cursor_location(self):
+            return (500.0, 500.0)
+
+        def pointer_hid_counter(self):
+            hid_counter[0] += 3
+            return (hid_counter[0], False)
+
+        def force_reassociate_and_show(self, force_toggle=True):
+            return (0, 0)
+
+    guard = MacOSHostMouseGuard(
+        frontmost_provider=lambda: "com.apple.finder",
+        console_check=lambda: True,
+        escalate_handler=lambda: (escalated.append(True), "fake")[1],
+    )
+    guard._bridge = _FakeBridge()
+    guard.set_game_active(False)
+    assert guard.start(active_task=False) is True
+    try:
+        time.sleep(0.25)
+        assert guard.cadence == "standby"
+        assert guard.unlock_count == 0
+        assert guard.level2_count == 0
+        assert escalated == []
+
+        # Re-enabling game_active resumes stall detection and Level-2 recovery.
+        guard.set_game_active(True)
+        deadline = time.monotonic() + 1.5
+        while not escalated and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert guard.unlock_count >= 6
+        assert guard.level2_count >= 1
+    finally:
+        guard.stop()

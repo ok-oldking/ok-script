@@ -286,6 +286,7 @@ class MacOSHostMouseGuard:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._active_task = False
+        self._game_active = True
         self._unlock_count = 0
         self._level2_count = 0
         self._cadence = "stopped"
@@ -314,6 +315,15 @@ class MacOSHostMouseGuard:
     def set_active_task(self, active: bool) -> None:
         with self._lock:
             self._active_task = bool(active)
+            if active:
+                self._game_active = True
+
+    def set_game_active(self, active: bool) -> None:
+        with self._lock:
+            prev = self._game_active
+            self._game_active = bool(active)
+        if prev != bool(active):
+            logger.info(f"MacOSHostMouseGuard game_active={bool(active)}")
 
     def start(self, active_task: bool = False) -> bool:
         if sys.platform != "darwin" or not self._bridge.available:
@@ -375,10 +385,14 @@ class MacOSHostMouseGuard:
                 on_console = bool(self._console_check())
                 last_console_check = now
 
+            with self._lock:
+                active_task = self._active_task
+                game_active = self._game_active
+
             if now - last_front_check >= 0.15:
                 share_front = self._frontmost_provider() == SCREEN_SHARING_BUNDLE
                 last_front_check = now
-                if last_share_front and not share_front and on_console:
+                if last_share_front and not share_front and on_console and game_active:
                     burst_until = now + 1.0
                     assoc_err, show_err = self._bridge.force_reassociate_and_show(force_toggle=True)
                     with self._lock:
@@ -389,10 +403,13 @@ class MacOSHostMouseGuard:
                     last_unlock_at = now
                 last_share_front = share_front
 
-            with self._lock:
-                active_task = self._active_task
-
-            if not on_console or share_front:
+            if not game_active:
+                initialized = False
+                stall_start_at = 0.0
+                stall_ticks = 0
+                interval = 0.25
+                cadence = "standby"
+            elif not on_console or share_front:
                 initialized = False
                 stall_start_at = 0.0
                 stall_ticks = 0

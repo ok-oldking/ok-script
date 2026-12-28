@@ -508,6 +508,9 @@ class MacOSChildSessionTab(QWidget):
                 res = client.call("quit_game", force=True)
                 if res.get("terminated"):
                     logger.info("macOS child session terminated game to release RAM/CPU")
+                    set_game = getattr(self.device_manager, "set_macos_guard_game_active", None)
+                    if callable(set_game):
+                        set_game(False)
                     self.launch_done.emit(True, "已关闭副桌面《鸣潮》，释放约 1+ GB 内存与后台 CPU（代理保持待机）")
                 elif res.get("reason") == "not_running":
                     self.launch_done.emit(True, "副桌面当前未运行《鸣潮》")
@@ -580,19 +583,27 @@ class MacOSChildSessionTab(QWidget):
             else "当前未启用独立会话，点击右侧按钮一键切换"
         )
 
-        guard = getattr(self.device_manager, "_macos_mouse_guard", None)
-        if guard is not None and guard.running:
-            self.guard_pill.setText(f"{guard.cadence} · {guard.unlock_count}")
-            self.guard_pill.set_tone("success")
-        else:
-            self.guard_pill.setText("待命")
-            self.guard_pill.set_tone("neutral")
-
         connected = bool(payload.get("connected"))
         info = payload.get("info") or {}
         screen_ok = bool(info.get("screen_access"))
         input_ok = bool(info.get("input_access"))
         game_exists = bool(info.get("exists"))
+
+        set_game = getattr(self.device_manager, "set_macos_guard_game_active", None)
+        if callable(set_game):
+            set_game(connected and game_exists)
+
+        guard = getattr(self.device_manager, "_macos_mouse_guard", None)
+        if guard is not None and guard.running:
+            if guard.cadence == "standby":
+                self.guard_pill.setText("休眠（未运行游戏）")
+                self.guard_pill.set_tone("neutral")
+            else:
+                self.guard_pill.setText(f"{guard.cadence} · {guard.unlock_count}")
+                self.guard_pill.set_tone("success")
+        else:
+            self.guard_pill.setText("待命")
+            self.guard_pill.set_tone("neutral")
 
         self._last_connected = connected
         self._last_game_exists = game_exists
