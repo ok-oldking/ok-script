@@ -31,6 +31,7 @@ logger = Logger.get_logger(__name__)
 
 REFRESH_MS = 2000
 PREVIEW_TARGET_FPS = 24
+PREVIEW_BACKGROUND_FPS = 8
 PREVIEW_MAX_WIDTH = 1280
 PREVIEW_JPEG_QUALITY = 80
 SCREEN_SHARING_BUNDLE = "com.apple.ScreenSharing"
@@ -315,13 +316,19 @@ class MacOSChildSessionTab(QWidget):
     def _stream_loop(self) -> None:
         client = AgentClient(project_dir())
         self._preview_client = client
-        interval = 1.0 / PREVIEW_TARGET_FPS
         use_jpeg = True
+        last_seq = 0
         fps_window: list[float] = []
         try:
             while not self._stream_stop.is_set():
                 t0 = time.monotonic()
+                win = self.window()
+                active_win = bool(win is not None and win.isActiveWindow())
+                target_fps = PREVIEW_TARGET_FPS if active_win else PREVIEW_BACKGROUND_FPS
+                interval = 1.0 / target_fps
+
                 payload_obj = None
+                unchanged = False
                 w = h = 0
                 try:
                     if use_jpeg:
@@ -329,10 +336,17 @@ class MacOSChildSessionTab(QWidget):
                             "preview_frame",
                             max_width=PREVIEW_MAX_WIDTH,
                             quality=PREVIEW_JPEG_QUALITY,
+                            last_seq=last_seq,
                         )
-                        if reply.get("ok") and data:
-                            payload_obj = ("jpeg", bytes(data))
-                            w, h = int(reply.get("w") or 0), int(reply.get("h") or 0)
+                        if reply.get("ok"):
+                            seq = int(reply.get("seq") or 0)
+                            if reply.get("unchanged"):
+                                unchanged = True
+                            elif data:
+                                if seq > 0:
+                                    last_seq = seq
+                                payload_obj = ("jpeg", bytes(data))
+                                w, h = int(reply.get("w") or 0), int(reply.get("h") or 0)
                     else:
                         frame = client.frame()
                         if frame is not None:
@@ -342,9 +356,11 @@ class MacOSChildSessionTab(QWidget):
                     if use_jpeg and "unknown command" in str(exc).lower():
                         use_jpeg = False
                         continue
+                    last_seq = 0
                     self._stream_stop.wait(0.35)
                     continue
                 except Exception:
+                    last_seq = 0
                     self._stream_stop.wait(0.35)
                     continue
 
@@ -361,6 +377,8 @@ class MacOSChildSessionTab(QWidget):
                     )
                     if not self._stream_stop.is_set():
                         self.frame_ready.emit(payload_obj, w, h, fps)
+                elif unchanged and not self._stream_stop.is_set():
+                    pass
 
                 elapsed = time.monotonic() - t0
                 sleep_for = max(0.004, interval - elapsed)
@@ -554,7 +572,11 @@ class MacOSChildSessionTab(QWidget):
             return
 
         user = info.get("user") or f"uid={info.get('uid')}"
-        self.agent_row.description_label.setText(f"已连接 · 账户 {user}（独立会话隔离）")
+        impl = "原生 Swift · mmap 零拷贝" if info.get("impl") == "swift-native" else "Python 代理"
+        stream_state = ""
+        if "stream_active" in info:
+            stream_state = " · 捕帧运行中" if info.get("stream_active") else " · 空闲休眠中"
+        self.agent_row.description_label.setText(f"已连接 · 账户 {user}（{impl}{stream_state}）")
 
         if screen_ok and input_ok:
             self.perm_pill.setText("已就绪")

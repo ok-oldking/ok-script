@@ -1,6 +1,9 @@
 """Host-side client for the child-session agent."""
 
+import mmap
+import os
 import socket
+import struct
 import threading
 import time
 
@@ -25,14 +28,57 @@ class AgentClient:
         self._sock = None
         self._reader = None
         self._agent = None
+        self._shm_supported = False
+        self._shm_path = None
+        self._shm_stride = 0
+        self._shm_fd = None
+        self._shm_mmap = None
         self.last_error = None
 
     def agent_info(self):
         """The agent's state file (port, pid, session, elevated), or None."""
         return protocol.read_json(protocol.agent_file(self.project_dir))
 
+    def _close_shm(self):
+        if self._shm_mmap is not None:
+            try:
+                self._shm_mmap.close()
+            except OSError:
+                pass
+            self._shm_mmap = None
+        if self._shm_fd is not None:
+            try:
+                os.close(self._shm_fd)
+            except OSError:
+                pass
+            self._shm_fd = None
+
+    def _ensure_shm(self, path: str, stride: int):
+        if self._shm_mmap is not None and self._shm_path == path and self._shm_stride == stride:
+            return self._shm_mmap
+        self._close_shm()
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            mm = mmap.mmap(fd, 0, access=mmap.ACCESS_READ)
+        except Exception:
+            os.close(fd)
+            raise
+        if len(mm) < protocol.SHM_HEADER_SIZE or mm[:4] != protocol.SHM_MAGIC:
+            mm.close()
+            os.close(fd)
+            raise OSError('invalid shared frame ring header')
+        self._shm_fd = fd
+        self._shm_mmap = mm
+        self._shm_path = path
+        self._shm_stride = stride
+        return mm
+
     def close(self):
         with self._lock:
+            self._close_shm()
+            self._shm_supported = False
+            self._shm_path = None
+            self._shm_stride = 0
             if self._sock is not None:
                 try:
                     self._sock.close()
@@ -63,8 +109,12 @@ class AgentClient:
             raise AgentError(reply['error'])
         self._sock, self._reader = sock, reader
         self._agent = (info.get('pid'), info.get('port'))
+        self._shm_supported = bool(reply.get('shm') and reply.get('shm_path'))
+        if self._shm_supported:
+            self._shm_path = str(reply['shm_path'])
+            self._shm_stride = int(reply.get('shm_stride') or 0)
         logger.info(f'connected to child-session agent pid={info.get("pid")} session={reply.get("session")} '
-                    f'elevated={reply.get("elevated")}')
+                    f'elevated={reply.get("elevated")} shm={self._shm_supported}')
 
     def request(self, cmd: str, **kwargs):
         """Send one command; returns ``(reply, payload)``. Raises AgentError."""
@@ -96,6 +146,39 @@ class AgentClient:
             return None
 
     def frame(self):
+        with self._lock:
+            try:
+                self._connect()
+            except AgentError:
+                raise
+            if self._shm_supported:
+                try:
+                    reply, _ = self.request('frame_shm')
+                    if not reply.get('ok'):
+                        return None
+                    w = int(reply.get('w') or 0)
+                    h = int(reply.get('h') or 0)
+                    slot = int(reply.get('slot') or 0)
+                    shm_path = str(reply.get('shm_path') or self._shm_path or '')
+                    stride = int(reply.get('shm_stride') or self._shm_stride or 0)
+                    if w <= 0 or h <= 0 or not shm_path or stride <= 0:
+                        return None
+                    mm = self._ensure_shm(shm_path, stride)
+                    offset = protocol.SHM_HEADER_SIZE + slot * stride
+                    byte_count = w * h * 3
+                    if offset + byte_count > len(mm):
+                        return None
+                    view = np.frombuffer(mm, dtype=np.uint8, count=byte_count, offset=offset)
+                    return view.reshape(h, w, 3).copy()
+                except AgentError as exc:
+                    if 'unknown command' in str(exc).lower():
+                        self._shm_supported = False
+                    else:
+                        raise
+                except OSError as exc:
+                    logger.warning(f'child-session shm frame fallback to TCP: {exc}')
+                    self._close_shm()
+                    self._shm_supported = False
         reply, payload = self.request('frame')
         if not payload:
             return None

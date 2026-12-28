@@ -405,3 +405,87 @@ def test_macos_host_mouse_guard_escalates_sustained_stall():
         assert guard.unlock_count >= 6
     finally:
         guard.stop()
+
+
+def test_agent_client_reads_zero_copy_mmap_frame_ring(tmp_path, monkeypatch):
+    import json
+    import socket
+    import struct
+
+    monkeypatch.setenv("OK_CHILD_SESSION_DIR", str(tmp_path))
+    project = str(tmp_path / "shm_proj")
+    os.makedirs(project, exist_ok=True)
+    shm_path = protocol.shm_file(project)
+    slot_stride = 4096
+    total_size = protocol.SHM_HEADER_SIZE + 2 * slot_stride
+
+    w, h = 16, 8
+    img0 = np.full((h, w, 3), [11, 22, 33], dtype=np.uint8)
+    img1 = np.full((h, w, 3), [44, 55, 66], dtype=np.uint8)
+    with open(shm_path, "wb") as f:
+        header = struct.pack("<4sIIIQIIIIQ16s", protocol.SHM_MAGIC, 1, 2, slot_stride, 1, 0, w, h, w * 3, 123, b"\x00" * 16)
+        assert len(header) == protocol.SHM_HEADER_SIZE
+        buf = bytearray(total_size)
+        buf[: protocol.SHM_HEADER_SIZE] = header
+        buf[protocol.SHM_HEADER_SIZE : protocol.SHM_HEADER_SIZE + img0.nbytes] = img0.tobytes()
+        s1 = protocol.SHM_HEADER_SIZE + slot_stride
+        buf[s1 : s1 + img1.nbytes] = img1.tobytes()
+        f.write(buf)
+
+    token = "deadbeef"
+    slot_seq = [0]
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind((protocol.HOST, 0))
+    port = srv.getsockname()[1]
+    srv.listen(2)
+    protocol.write_json(
+        protocol.agent_file(project),
+        {"version": 1, "port": port, "token": token, "pid": os.getpid(), "shm": True, "shm_path": shm_path},
+    )
+
+    stop = threading.Event()
+
+    def _serve():
+        conn, _ = srv.accept()
+        reader = conn.makefile("rb")
+        try:
+            while not stop.is_set():
+                line = reader.readline()
+                if not line:
+                    break
+                req = json.loads(line)
+                cmd = req.get("cmd")
+                if cmd == "hello":
+                    protocol.send_message(
+                        conn,
+                        {"ok": True, "version": 1, "shm": True, "shm_path": shm_path, "shm_stride": slot_stride},
+                    )
+                elif cmd == "frame_shm":
+                    slot = slot_seq[0] % 2
+                    slot_seq[0] += 1
+                    protocol.send_message(
+                        conn,
+                        {"ok": True, "shm": True, "shm_path": shm_path, "shm_stride": slot_stride, "slot": slot, "seq": slot_seq[0], "w": w, "h": h},
+                    )
+        finally:
+            reader.close()
+            conn.close()
+            srv.close()
+
+    t = threading.Thread(target=_serve, daemon=True)
+    t.start()
+    client = AgentClient(project)
+    try:
+        f0 = client.frame()
+        f1 = client.frame()
+        assert f0 is not None and f1 is not None
+        assert f0.shape == (h, w, 3)
+        assert list(f0[0, 0]) == [11, 22, 33]
+        assert list(f1[0, 0]) == [44, 55, 66]
+        # Returned frames are independent owned arrays (safe to mutate in tasks)
+        f0[0, 0] = [99, 99, 99]
+        assert list(f1[0, 0]) == [44, 55, 66]
+    finally:
+        stop.set()
+        client.close()
+        t.join(timeout=2.0)

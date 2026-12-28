@@ -20,6 +20,9 @@ import tempfile
 
 PROTOCOL_VERSION = 1
 HOST = '127.0.0.1'
+SHM_MAGIC = b'OKSH'
+SHM_VERSION = 1
+SHM_HEADER_SIZE = 64
 
 
 class AgentError(Exception):
@@ -64,6 +67,10 @@ def agent_file(project_dir: str) -> str:
 
 def config_file(project_dir: str) -> str:
     return os.path.join(state_dir(), f'{project_key(project_dir)}.config.json')
+
+
+def shm_file(project_dir: str) -> str:
+    return os.path.join(state_dir(), f'{project_key(project_dir)}.frames.shm')
 
 
 def read_json(path: str):
