@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import ok
 from ok.core.ui_config import DEFAULT_WINDOW_SIZE, resolve_gui_icon, resolve_ui_config, resolve_window_size
 
 
@@ -12,7 +13,7 @@ def test_default_icon_is_a_bundled_png_independent_of_working_directory(config, 
     icon = Path(resolve_gui_icon(config))
 
     assert icon.is_absolute()
-    assert icon.is_relative_to(Path(__file__).resolve().parents[1] / "ok")
+    assert icon.is_relative_to(Path(ok.__file__).resolve().parent)
     assert icon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 

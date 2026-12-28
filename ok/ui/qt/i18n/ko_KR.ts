@@ -101,6 +101,10 @@
             <source>Azur Promilia</source>
             <translation>아주르 프로밀리아</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>업데이트 소스</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -546,6 +550,10 @@
             <source>Version {version} is available.</source>
             <translation>버전 {version}을(를) 사용할 수 있습니다.</translation>
         </message>
+        <message>
+            <source>Child Session</source>
+            <translation>자식 세션</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -696,6 +704,10 @@
         <message>
             <source>Only use when using AutoHDR (Not Recommended)</source>
             <translation>AutoHDR 사용 시에만 사용 (권장하지 않음)</translation>
+        </message>
+        <message>
+            <source>ChildSession - Game in the child session, your mouse and keyboard stay free</source>
+            <translation>ChildSession - 게임이 자식 세션에서 실행되어 마우스와 키보드를 사용하지 않음</translation>
         </message>
     </context>
     <context>
@@ -1754,6 +1766,54 @@
             <translation>알림을 받을 QQ 채널 ID</translation>
         </message>
         <message>
+            <source>PushPlus Notification</source>
+            <translation>PushPlus 알림</translation>
+        </message>
+        <message>
+            <source>PushPlus Token</source>
+            <translation>PushPlus 토큰</translation>
+        </message>
+        <message>
+            <source>PushPlus Topic</source>
+            <translation>PushPlus 그룹 코드</translation>
+        </message>
+        <message>
+            <source>Send notifications through PushPlus (pushplus.plus)</source>
+            <translation>PushPlus(pushplus.plus)로 알림 보내기</translation>
+        </message>
+        <message>
+            <source>User or message token from pushplus.plus</source>
+            <translation>pushplus.plus의 사용자 토큰 또는 메시지 토큰</translation>
+        </message>
+        <message>
+            <source>Optional group code; leave empty to send only to yourself</source>
+            <translation>선택적 그룹 코드이며 비워 두면 본인에게만 전송합니다</translation>
+        </message>
+        <message>
+            <source>ntfy Notification</source>
+            <translation>ntfy 알림</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>ntfy 토픽 URL</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>ntfy 액세스 토큰</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>ntfy(ntfy.sh 또는 자체 호스팅 서버)로 알림을 전송합니다</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>전체 토픽 URL (예: https://ntfy.sh/your-topic)</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>선택적 액세스 토큰이며 공개 토픽은 비워 둡니다</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>알림을 받을 위치를 선택하세요. 알림은 항상 앱에 표시되며, 추가로 받을 공급자를 활성화할 수 있습니다.</translation>
         </message>
@@ -2020,6 +2080,128 @@
         <message>
             <source>Created or updated shortcuts: {paths}</source>
             <translation>바로 가기를 만들거나 업데이트했습니다: {paths}</translation>
+        </message>
+        <message>
+            <source>Bark Notification</source>
+            <translation>Bark 알림</translation>
+        </message>
+        <message>
+            <source>Bark Server URL</source>
+            <translation>Bark 서버 URL</translation>
+        </message>
+        <message>
+            <source>Bark Device Key</source>
+            <translation>Bark 기기 키</translation>
+        </message>
+        <message>
+            <source>Bark Group</source>
+            <translation>Bark 그룹</translation>
+        </message>
+        <message>
+            <source>Bark Sound</source>
+            <translation>Bark 알림음</translation>
+        </message>
+        <message>
+            <source>Bark Level</source>
+            <translation>Bark 알림 수준</translation>
+        </message>
+        <message>
+            <source>Bark Archive</source>
+            <translation>Bark 기록 저장</translation>
+        </message>
+        <message>
+            <source>Send notifications through the Bark iOS app</source>
+            <translation>Bark iOS App을 통해 알림 전송</translation>
+        </message>
+        <message>
+            <source>Bark server URL; do not change unless needed</source>
+            <translation>Bark 서버 URL; 필요한 경우에만 변경하세요</translation>
+        </message>
+        <message>
+            <source>Device key registered in the Bark app</source>
+            <translation>Bark App에 등록된 기기 키</translation>
+        </message>
+        <message>
+            <source>Notification group; leave empty to send without a group</source>
+            <translation>알림 그룹; 비워 두면 그룹을 지정하지 않습니다</translation>
+        </message>
+        <message>
+            <source>Ringtone name; leave empty to use the app default</source>
+            <translation>벨소리 이름; 비워 두면 App 기본 벨소리 사용</translation>
+        </message>
+        <message>
+            <source>Normal: display immediately and wake the screen
+Passive: notification list only
+Time Sensitive: show during Focus
+Critical: sound even in silent mode</source>
+            <translation>일반: 화면을 켜고 즉시 표시
+무음: 알림 목록에만 추가
+시간 민감: 집중 모드에서도 표시
+중요 경고: 무음 모드에서도 소리 재생</translation>
+        </message>
+        <message>
+            <source>Whether to save notifications in Bark history</source>
+            <translation>Bark 기록에 알림을 저장할지 선택합니다</translation>
+        </message>
+        <message>
+            <source>App Default</source>
+            <translation>앱 기본값</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>저장</translation>
+        </message>
+        <message>
+            <source>Do Not Save</source>
+            <translation>저장 안 함</translation>
+        </message>
+        <message>
+            <source>active</source>
+            <translation>일반</translation>
+        </message>
+        <message>
+            <source>passive</source>
+            <translation>무음</translation>
+        </message>
+        <message>
+            <source>timeSensitive</source>
+            <translation>시간 지정</translation>
+        </message>
+        <message>
+            <source>Bark Icon</source>
+            <translation>Bark 아이콘</translation>
+        </message>
+        <message>
+            <source>Bark URL</source>
+            <translation>Bark 이동 링크</translation>
+        </message>
+        <message>
+            <source>Notification icon URL; leave empty to use the app default icon</source>
+            <translation>알림 아이콘 URL; 비워 두면 App 기본 아이콘 사용</translation>
+        </message>
+        <message>
+            <source>Link to open when the notification is tapped</source>
+            <translation>알림을 눌렀을 때 열 링크</translation>
+        </message>
+        <message>
+            <source>critical</source>
+            <translation>중요 경고</translation>
+        </message>
+        <message>
+            <source>Child session is not ready. Open the Child Session tab and connect.</source>
+            <translation>자식 세션이 준비되지 않았습니다. "자식 세션" 페이지를 열고 연결하세요.</translation>
+        </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>게임 창 크기 조정</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>지원되지 않는 해상도일 때만</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>게임 시작 후 게임 창을 이 크기로 조정하고 유지합니다. 명령줄 인수 --resize가 우선합니다</translation>
         </message>
     </context>
     <context>
@@ -3373,6 +3555,10 @@
             <source>WindowsInteraction</source>
             <translation>Windows 상호작용</translation>
         </message>
+        <message>
+            <source>ChildSession</source>
+            <translation>ChildSession - 자식 세션에서 마우스와 키보드 조작</translation>
+        </message>
     </context>
     <context>
         <name>ImportWarningDialog</name>
@@ -3917,6 +4103,355 @@
         <message>
             <source>Close</source>
             <translation>닫기</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChildSessionTab</name>
+        <message>
+            <source>Enable</source>
+            <translation>사용</translation>
+        </message>
+        <message>
+            <source>Forget</source>
+            <translation>삭제</translation>
+        </message>
+        <message>
+            <source>Child session sign-in</source>
+            <translation>자식 세션 로그인</translation>
+        </message>
+        <message>
+            <source>Enter your Windows account password (not the PIN). For a Microsoft account, this is the Microsoft account password. It is saved in Windows Credential Manager.</source>
+            <translation>Windows 계정 비밀번호를 입력하세요(PIN 아님). Microsoft 계정은 Microsoft 계정 비밀번호입니다. Windows 자격 증명 관리자에 저장됩니다.</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>비밀번호</translation>
+        </message>
+        <message>
+            <source>Child Session</source>
+            <translation>자식 세션</translation>
+        </message>
+        <message>
+            <source>Child sessions in Windows</source>
+            <translation>Windows 자식 세션</translation>
+        </message>
+        <message>
+            <source>Saved password</source>
+            <translation>저장된 비밀번호</translation>
+        </message>
+        <message>
+            <source>Run the agent as admin</source>
+            <translation>에이전트를 관리자로 실행</translation>
+        </message>
+        <message>
+            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
+            <translation>게임이 관리자로 실행될 때 필요합니다. 세션 로그인마다 Windows가 한 번 묻습니다.</translation>
+        </message>
+        <message>
+            <source>Close in the child session</source>
+            <translation>자식 세션에서 닫기</translation>
+        </message>
+        <message>
+            <source>Startup apps to close in the child session only, comma separated.</source>
+            <translation>자식 세션에서만 닫을 시작 프로그램(쉼표로 구분).</translation>
+        </message>
+        <message>
+            <source>View only</source>
+            <translation>보기 전용</translation>
+        </message>
+        <message>
+            <source>Enabled</source>
+            <translation>사용 중</translation>
+        </message>
+        <message>
+            <source>Off. Needs admin once.</source>
+            <translation>꺼짐. 관리자 권한이 한 번 필요합니다.</translation>
+        </message>
+        <message>
+            <source>Not saved</source>
+            <translation>저장 안 됨</translation>
+        </message>
+        <message>
+            <source>Enabling child sessions needs admin. Restart this app as admin and try again.</source>
+            <translation>자식 세션을 사용하려면 관리자 권한이 필요합니다. 이 앱을 관리자로 다시 시작한 후 다시 시도하세요.</translation>
+        </message>
+        <message>
+            <source>Child sessions enabled.</source>
+            <translation>자식 세션을 사용하도록 설정했습니다.</translation>
+        </message>
+        <message>
+            <source>Windows refused to enable child sessions.</source>
+            <translation>Windows가 자식 세션 사용을 거부했습니다.</translation>
+        </message>
+        <message>
+            <source>Sign in</source>
+            <translation>로그인</translation>
+        </message>
+        <message>
+            <source>Windows refused to sign out the child session.</source>
+            <translation>Windows가 자식 세션 로그아웃을 거부했습니다.</translation>
+        </message>
+        <message>
+            <source>Saved for {user}</source>
+            <translation>{user}용으로 저장됨</translation>
+        </message>
+        <message>
+            <source>Sign-in failed (code {code}). If your password changed, forget the saved password and connect again.</source>
+            <translation>로그인에 실패했습니다(코드 {code}). 비밀번호가 바뀌었다면 저장된 비밀번호를 삭제하고 다시 연결하세요.</translation>
+        </message>
+        <message>
+            <source>Forget password</source>
+            <translation>비밀번호 삭제</translation>
+        </message>
+        <message>
+            <source>admin</source>
+            <translation>관리자</translation>
+        </message>
+        <message>
+            <source>not admin</source>
+            <translation>관리자 아님</translation>
+        </message>
+        <message>
+            <source>Could not start the session view: {error}</source>
+            <translation>세션 화면을 시작할 수 없습니다: {error}</translation>
+        </message>
+        <message>
+            <source>Not started</source>
+            <translation>시작 안 됨</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>시작</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>설정</translation>
+        </message>
+        <message>
+            <source>Runs the game in a separate Windows session, so tasks never use your mouse and keyboard. Select the ChildSession capture to use it. The session stops when ok-script exits.</source>
+            <translation>별도의 Windows 세션에서 게임을 실행하므로 작업이 내 마우스와 키보드를 사용하지 않습니다. ChildSession 캡처를 선택하면 사용됩니다. ok-script를 종료하면 세션도 종료됩니다.</translation>
+        </message>
+        <message>
+            <source>Start with ok-script</source>
+            <translation>ok-script와 함께 시작</translation>
+        </message>
+        <message>
+            <source>When the ChildSession capture is selected, start the child session with ok-script.</source>
+            <translation>ChildSession 캡처를 선택하면 ok-script 시작 시 자식 세션을 시작합니다.</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>중지</translation>
+        </message>
+        <message>
+            <source>Starting</source>
+            <translation>시작 중</translation>
+        </message>
+        <message>
+            <source>Child sessions are off in Windows. Enable them in Settings.</source>
+            <translation>Windows에서 자식 세션이 꺼져 있습니다. 설정에서 사용하도록 설정하세요.</translation>
+        </message>
+        <message>
+            <source>Press Start to sign in the child session.</source>
+            <translation>"시작"을 누르면 자식 세션에 로그인합니다.</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>실행 중</translation>
+        </message>
+        <message>
+            <source>game: not started</source>
+            <translation>게임: 시작 안 됨</translation>
+        </message>
+        <message>
+            <source>agent: starting, about a minute after sign-in</source>
+            <translation>에이전트: 시작 중, 로그인 후 약 1분</translation>
+        </message>
+        <message>
+            <source>Stop the child session?</source>
+            <translation>자식 세션을 중지할까요?</translation>
+        </message>
+        <message>
+            <source>Closes the game in the child session. It also stops when ok-script exits.</source>
+            <translation>자식 세션의 게임을 닫습니다. ok-script를 종료할 때도 중지됩니다.</translation>
+        </message>
+        <message>
+            <source>Session {id}</source>
+            <translation>세션 {id}</translation>
+        </message>
+        <message>
+            <source>agent: {admin}</source>
+            <translation>에이전트: {admin}</translation>
+        </message>
+        <message>
+            <source>game: {title} {width}x{height}</source>
+            <translation>게임: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>이 Windows 계정에는 암호가 없으며, Windows는 암호가 없는 계정이 이 컴퓨터에서 직접 로그인하는 것만 허용하고 자식 세션 로그인은 허용하지 않습니다. Windows 계정에 암호를 설정한 다음 다시 시작하세요.</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>원격 데스크톱 서비스가 다시 시작되었습니다. 자식 세션에 다시 연결하는 중...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>원격 데스크톱 서비스가 다시 시작되지 않았습니다. 나중에 자식 세션을 다시 시작하세요.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>다운로드 서버</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK가 만료되었습니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK가 유효하지 않습니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK가 오늘의 다운로드 한도에 도달했습니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>이 CDK는 이 앱용이 아닙니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK가 차단되었습니다.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱이 CDK를 거부했습니다 (코드 {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>CDK 구매</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>CDK 확인 중…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Mirror酱에 연결할 수 없습니다: {error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CDK가 저장되었습니다. {date}까지 유효합니다.</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CDK가 저장되었습니다.</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>업데이트 다운로드 소스</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>저장</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>CDK가 저장되어 있습니다. 새 CDK를 입력하면 교체됩니다</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>Mirror酱에서 업데이트를 다운로드하려면 CDK가 필요합니다. CDK가 없으면 다음 소스에서 다운로드합니다.</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>Mirror酱 CDK가 저장되어 있습니다.</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>다운로드 서버</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK가 만료되었습니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK가 유효하지 않습니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK가 오늘의 다운로드 한도에 도달했습니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>이 CDK는 이 앱용이 아닙니다.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK가 차단되었습니다.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱이 CDK를 거부했습니다 (코드 {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>CDK 구매</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>CDK 확인 중…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Mirror酱에 연결할 수 없습니다: {error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>업데이트 소스 선택</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>업데이트를 어디에서 다운로드할까요? 나중에 정보 페이지에서 변경할 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>확인</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>빠른 다운로드, CDK가 필요합니다.</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>무료이며, 일부 지역에서는 느리거나 접속할 수 없을 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>CDK를 입력하거나 다른 소스를 선택하세요.</translation>
         </message>
     </context>
 </TS>

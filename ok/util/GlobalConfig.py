@@ -19,6 +19,15 @@ CREATE_START_MENU_SHORTCUT = 'Create Start Menu Shortcut'
 CREATE_DESKTOP_SHORTCUT = 'Create Desktop Shortcut'
 NOTIFICATION_OPTION_NAME = 'Notification'
 SYSTEM_NOTIFICATION_ENABLED = 'System Notification'
+BARK_NOTIFICATION_ENABLED = 'Bark Notification'
+BARK_SERVER_URL = 'Bark Server URL'
+BARK_DEVICE_KEY = 'Bark Device Key'
+BARK_GROUP = 'Bark Group'
+BARK_ICON = 'Bark Icon'
+BARK_SOUND = 'Bark Sound'
+BARK_LEVEL = 'Bark Level'
+BARK_URL = 'Bark URL'
+BARK_ARCHIVE = 'Bark Archive'
 DISCORD_NOTIFICATION_ENABLED = 'Discord Notification'
 DISCORD_WEBHOOK = 'Discord Webhook'
 QQ_NOTIFICATION_ENABLED = 'QQ Desktop Notification (Not Reliable)'
@@ -34,6 +43,12 @@ QQ_BOT_NOTIFICATION_ENABLED = 'QQ Bot API Notification'
 QQ_BOT_APP_ID = 'QQ Bot API App ID'
 QQ_BOT_TOKEN = 'QQ Bot API Token'
 QQ_BOT_CHANNEL_ID = 'QQ Bot API Channel ID'
+PUSHPLUS_NOTIFICATION_ENABLED = 'PushPlus Notification'
+PUSHPLUS_TOKEN = 'PushPlus Token'
+PUSHPLUS_TOPIC = 'PushPlus Topic'
+NTFY_NOTIFICATION_ENABLED = 'ntfy Notification'
+NTFY_TOPIC_URL = 'ntfy Topic URL'
+NTFY_TOKEN = 'ntfy Access Token'
 SMTP_NOTIFICATION_ENABLED = 'SMTP Notification'
 SMTP_HOST = 'SMTP Host'
 SMTP_PORT = 'SMTP Port'
@@ -65,6 +80,8 @@ BASIC_GROUP_APPLICATION = 'Application'
 BASIC_GROUP_SHORTCUTS = 'Shortcuts'
 BASIC_GROUP_DEVELOPER = 'Developer'
 BASIC_GROUP_BLUR = 'Blur'
+RESIZE_GAME_WINDOW_TO = 'Resize Game Window To'
+RESIZE_WHEN_UNSUPPORTED = 'Only When Unsupported'
 
 _basic_options_default = {
     'Auto Start Game When App Starts': False,
@@ -84,6 +101,7 @@ _basic_options_group = {
     'Auto Start Game When App Starts': BASIC_GROUP_GAME,
     'Exit App when Game Exits': BASIC_GROUP_GAME,
     'Auto Resize Game Window': BASIC_GROUP_GAME,
+    RESIZE_GAME_WINDOW_TO: BASIC_GROUP_GAME,
     'Mute Game while in Background': BASIC_GROUP_GAME,
     'Launch with DX11': BASIC_GROUP_GAME,
     'Start/Stop': BASIC_GROUP_TASKS,
@@ -114,14 +132,52 @@ _basic_options_description = {ENABLE_MCP_SERVER: 'Allow local coding agents to c
 
 
 def shortcut_supported():
-    """Whether the installed pyappify can create shortcuts on this system."""
-    if os.name != 'nt':
+    """Whether this launch allows PyAppify to create shortcuts."""
+    if os.name != 'nt' or os.environ.get('OK_DISABLE_PYAPPIFY') == '1':
         return False
     try:
         import pyappify
     except ImportError:
         return False
-    return callable(getattr(pyappify, 'create_shortcut', None))
+    return callable(getattr(pyappify, 'create_shortcut', None)) and not is_http_setup(pyappify)
+
+
+def is_http_setup(pyappify_module):
+    """NSIS owns both shortcuts for HTTP installs, even though they update like ZIPs."""
+    path = getattr(pyappify_module, 'app_json_path', None)
+    return bool(path) and os.path.isfile(os.path.join(os.path.dirname(path), 'pyappify-http-setup.json'))
+
+
+def is_portable_install(pyappify_module):
+    """Package and standalone archives can have app.json without a managed launcher."""
+    check = getattr(pyappify_module, 'is_package_install', None)
+    if callable(check):
+        try:
+            if check():
+                return True
+        except Exception as error:
+            logger.warning(f'Cannot check PyAppify package state: {error}')
+
+    get_path = getattr(pyappify_module, 'get_app_json_path', None)
+    if not callable(get_path):
+        return False
+    try:
+        path = get_path()
+        return bool(path) and any(
+            os.path.isfile(os.path.join(os.path.dirname(path), marker))
+            for marker in ('pyappify-package.json', 'pyappify-portable.json')
+        )
+    except Exception as error:
+        logger.warning(f'Cannot check PyAppify archive markers: {error}')
+        return False
+
+
+def setup_manages_desktop_shortcut(pyappify_module):
+    """Respect the 2.x installer's desktop choice without changing saved app preferences."""
+    version = getattr(pyappify_module, 'pyappify_version', None)
+    return (isinstance(version, str) and version.startswith(('2.', 'v2.'))
+            and bool(getattr(pyappify_module, 'pyappify_executable', None))
+            and not is_portable_install(pyappify_module))
 
 
 def _apply_basic_option_groups(config_type, keys):
@@ -149,10 +205,36 @@ _blur_options_description = {
 }
 
 
-def create_basic_options(enable_blur=False):
+_resize_description = ('Size the game window is resized to and kept at after the game starts. '
+                       'The --resize command line argument overrides it')
+
+
+def resize_size_options(resize_to):
+    """``WIDTHxHEIGHT`` labels for the app's ``supported_resolution['resize_to']`` sizes."""
+    options = []
+    for size in resize_to or ():
+        try:
+            label = f'{int(size[0])}x{int(size[1])}'
+        except (TypeError, ValueError, IndexError):
+            continue
+        if label not in options:
+            options.append(label)
+    return options
+
+
+def _resize_option_type(sizes):
+    return {'type': 'drop_down', 'options': [RESIZE_WHEN_UNSUPPORTED] + sizes}
+
+
+def create_basic_options(enable_blur=False, resize_to=None):
     default = dict(_basic_options_default)
     config_type = dict(_basic_options_type)
     description = dict(_basic_options_description)
+    if sizes := resize_size_options(resize_to):
+        default[RESIZE_GAME_WINDOW_TO] = RESIZE_WHEN_UNSUPPORTED
+        config_type[RESIZE_GAME_WINDOW_TO] = _resize_option_type(sizes)
+        config_type['Auto Resize Game Window'] = {'sub_configs': {True: [RESIZE_GAME_WINDOW_TO]}}
+        description[RESIZE_GAME_WINDOW_TO] = _resize_description
     if enable_blur:
         default.update(_blur_options_default)
         config_type.update(_blur_options_type)
@@ -168,6 +250,15 @@ basic_options = create_basic_options()
 def create_notification_options():
     default = {
         SYSTEM_NOTIFICATION_ENABLED: True,
+        BARK_NOTIFICATION_ENABLED: False,
+        BARK_SERVER_URL: 'https://api.day.app',
+        BARK_DEVICE_KEY: '',
+        BARK_GROUP: '',
+        BARK_ICON: '',
+        BARK_SOUND: '',
+        BARK_LEVEL: 'active',
+        BARK_URL: '',
+        BARK_ARCHIVE: 'App Default',
         DISCORD_NOTIFICATION_ENABLED: False,
         DISCORD_WEBHOOK: '',
         TELEGRAM_NOTIFICATION_ENABLED: False,
@@ -179,6 +270,12 @@ def create_notification_options():
         QQ_BOT_APP_ID: '',
         QQ_BOT_TOKEN: '',
         QQ_BOT_CHANNEL_ID: '',
+        PUSHPLUS_NOTIFICATION_ENABLED: False,
+        PUSHPLUS_TOKEN: '',
+        PUSHPLUS_TOPIC: '',
+        NTFY_NOTIFICATION_ENABLED: False,
+        NTFY_TOPIC_URL: '',
+        NTFY_TOKEN: '',
         SMTP_NOTIFICATION_ENABLED: False,
         SMTP_HOST: '',
         SMTP_PORT: 587,
@@ -194,6 +291,17 @@ def create_notification_options():
         WECHAT_NICKNAME: '',
     }
     config_type = {
+        BARK_NOTIFICATION_ENABLED: {
+            'sub_configs': {True: [BARK_SERVER_URL, BARK_DEVICE_KEY, BARK_GROUP,
+                                   BARK_ICON, BARK_SOUND, BARK_LEVEL, BARK_URL, BARK_ARCHIVE]}},
+        BARK_SERVER_URL: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
+        BARK_DEVICE_KEY: {'type': 'line_edit'},
+        BARK_GROUP: {'type': 'line_edit'},
+        BARK_ICON: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
+        BARK_SOUND: {'type': 'line_edit'},
+        BARK_LEVEL: {'type': 'drop_down', 'options': ['active', 'passive', 'timeSensitive', 'critical']},
+        BARK_URL: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
+        BARK_ARCHIVE: {'type': 'drop_down', 'options': ['App Default', 'Save', 'Do Not Save']},
         DISCORD_NOTIFICATION_ENABLED: {'sub_configs': {True: [DISCORD_WEBHOOK]}},
         DISCORD_WEBHOOK: {
             'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
@@ -204,6 +312,13 @@ def create_notification_options():
         WECOM_NOTIFICATION_ENABLED: {'sub_configs': {True: [WECOM_WEBHOOK]}},
         QQ_BOT_NOTIFICATION_ENABLED: {
             'sub_configs': {True: [QQ_BOT_APP_ID, QQ_BOT_TOKEN, QQ_BOT_CHANNEL_ID]}},
+        PUSHPLUS_NOTIFICATION_ENABLED: {
+            'sub_configs': {True: [PUSHPLUS_TOKEN, PUSHPLUS_TOPIC]}},
+        PUSHPLUS_TOKEN: {'type': 'line_edit'},
+        PUSHPLUS_TOPIC: {'type': 'line_edit'},
+        NTFY_NOTIFICATION_ENABLED: {'sub_configs': {True: [NTFY_TOPIC_URL, NTFY_TOKEN]}},
+        NTFY_TOPIC_URL: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
+        NTFY_TOKEN: {'type': 'line_edit'},
         TELEGRAM_BOT_TOKEN: {'type': 'line_edit'},
         TELEGRAM_CHAT_ID: {'type': 'line_edit'},
         WECOM_WEBHOOK: {'type': 'line_edit', 'minimum_width': 480, 'maximum_width': 640},
@@ -220,6 +335,19 @@ def create_notification_options():
         SMTP_DEFAULT_RECIPIENT: {'type': 'line_edit'},
     }
     descriptions = {
+        BARK_NOTIFICATION_ENABLED: 'Send notifications through the Bark iOS app',
+        BARK_SERVER_URL: 'Bark server URL; do not change unless needed',
+        BARK_DEVICE_KEY: 'Device key registered in the Bark app',
+        BARK_GROUP: 'Notification group; leave empty to send without a group',
+        BARK_ICON: 'Notification icon URL; leave empty to use the app default icon',
+        BARK_SOUND: 'Ringtone name; leave empty to use the app default',
+        BARK_LEVEL: (
+            'Normal: display immediately and wake the screen\n'
+            'Passive: notification list only\n'
+            'Time Sensitive: show during Focus\n'
+            'Critical: sound even in silent mode'),
+        BARK_URL: 'Link to open when the notification is tapped',
+        BARK_ARCHIVE: 'Whether to save notifications in Bark history',
         SYSTEM_NOTIFICATION_ENABLED: 'Show notifications using the Windows system tray',
         DISCORD_NOTIFICATION_ENABLED: 'Send notifications to a Discord webhook',
         DISCORD_WEBHOOK: 'Discord channel webhook URL',
@@ -238,6 +366,12 @@ def create_notification_options():
         QQ_BOT_APP_ID: 'QQ Bot application ID',
         QQ_BOT_TOKEN: 'QQ Bot application token',
         QQ_BOT_CHANNEL_ID: 'QQ channel ID to receive notifications',
+        PUSHPLUS_NOTIFICATION_ENABLED: 'Send notifications through PushPlus (pushplus.plus)',
+        PUSHPLUS_TOKEN: 'User or message token from pushplus.plus',
+        PUSHPLUS_TOPIC: 'Optional group code; leave empty to send only to yourself',
+        NTFY_NOTIFICATION_ENABLED: 'Send notifications through ntfy (ntfy.sh or a self-hosted server)',
+        NTFY_TOPIC_URL: 'Full topic URL, e.g. https://ntfy.sh/your-topic',
+        NTFY_TOKEN: 'Optional access token; leave empty for public topics',
         SMTP_NOTIFICATION_ENABLED: 'Send notifications through an SMTP email server',
         SMTP_HOST: 'SMTP server address (e.g. smtp.qq.com)',
         SMTP_PORT: 'SMTP server port (587 or 465)',
@@ -330,8 +464,10 @@ class GlobalConfig:
             return sorted(configs, key=lambda x: x[0])
 
 
-def register_basic_options(global_config, enable_blur=False):
-    options = create_basic_options(enable_blur=enable_blur)
+def register_basic_options(global_config, enable_blur=False, resize_to=None):
+    """Register Basic Options; ``resize_to`` is the app's ``supported_resolution['resize_to']``,
+    whose sizes become the choices of "Resize Game Window To" (hidden when there are none)."""
+    options = create_basic_options(enable_blur=enable_blur, resize_to=resize_to)
     config = global_config.get_config(options)
     # Applications may provide their own Basic Options; always add the MCP opt-in.
     config.default[ENABLE_MCP_SERVER] = False
@@ -369,9 +505,31 @@ def register_basic_options(global_config, enable_blur=False):
             if registered.config_type is None:
                 registered.config_type = {}
             registered.config_type.update(_blur_options_type)
+    if sizes := resize_size_options(resize_to):
+        _register_resize_option(config, global_config.config_options[options.name], sizes)
     # Group the known keys last, after the updates above replaced their type dicts.
     _apply_basic_option_groups(global_config.config_options[options.name].config_type, list(config.keys()))
     return config
+
+
+def _register_resize_option(config, registered, sizes):
+    """Add "Resize Game Window To" also to Basic Options an application provides itself."""
+    choices = [RESIZE_WHEN_UNSUPPORTED] + sizes
+    config.default[RESIZE_GAME_WINDOW_TO] = RESIZE_WHEN_UNSUPPORTED
+    if config.get(RESIZE_GAME_WINDOW_TO) not in choices:
+        # Also when the app no longer offers the saved size.
+        config[RESIZE_GAME_WINDOW_TO] = RESIZE_WHEN_UNSUPPORTED
+    registered.default_config[RESIZE_GAME_WINDOW_TO] = RESIZE_WHEN_UNSUPPORTED
+    if registered.config_type is None:
+        registered.config_type = {}
+    registered.config_type[RESIZE_GAME_WINDOW_TO] = _resize_option_type(sizes)
+    registered.config_description.setdefault(RESIZE_GAME_WINDOW_TO, _resize_description)
+    if 'Auto Resize Game Window' in config:
+        auto_type = registered.config_type.get('Auto Resize Game Window')
+        registered.config_type['Auto Resize Game Window'] = {
+            **(auto_type if isinstance(auto_type, dict) else {}),
+            'sub_configs': {True: [RESIZE_GAME_WINDOW_TO]},
+        }
 
 
 class AppLauncherConfig(dict):
@@ -434,6 +592,8 @@ class AppLauncherConfig(dict):
 
 def create_app_launcher_options(pyappify_module, basic_config=None):
     """Return the launcher option and config only when the new API is usable."""
+    if is_portable_install(pyappify_module):
+        return None
     get_path = getattr(pyappify_module, 'get_app_json_path', None)
     get_config = getattr(pyappify_module, 'get_app_config', None)
     update_config = getattr(pyappify_module, 'update_app_config', None)
@@ -486,15 +646,19 @@ def create_app_launcher_options(pyappify_module, basic_config=None):
 
 
 def register_app_launcher_options(global_config, pyappify_module):
+    if os.environ.get('OK_DISABLE_PYAPPIFY') == '1':
+        return None
     basic_config = global_config.configs.get('Basic Options')
     launcher_options = create_app_launcher_options(pyappify_module, basic_config)
+    basic_option = global_config.config_options.get('Basic Options')
+    if basic_option is not None:
+        if basic_option.config_type is None:
+            basic_option.config_type = {}
+        if launcher_options is not None or is_portable_install(pyappify_module):
+            basic_option.config_type[KILL_LAUNCHER_AFTER_START] = {'hidden': True}
+        if setup_manages_desktop_shortcut(pyappify_module):
+            basic_option.config_type[CREATE_DESKTOP_SHORTCUT] = {'hidden': True}
     if launcher_options is None:
         return None
-    if basic_config is not None:
-        basic_option = global_config.config_options.get('Basic Options')
-        if basic_option is not None:
-            if basic_option.config_type is None:
-                basic_option.config_type = {}
-            basic_option.config_type[KILL_LAUNCHER_AFTER_START] = {'hidden': True}
     option, config = launcher_options
     return global_config.register_config(option, config)

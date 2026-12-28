@@ -40,17 +40,19 @@ def create_app_shortcut(basic_config=None):
     versions without ``create_shortcut`` are skipped. ``basic_config`` supplies
     the Basic Options choosing the Start Menu and Desktop shortcuts.
     """
-    from ok.util.GlobalConfig import CREATE_DESKTOP_SHORTCUT, CREATE_START_MENU_SHORTCUT, shortcut_supported
+    from ok.util.GlobalConfig import (CREATE_DESKTOP_SHORTCUT, CREATE_START_MENU_SHORTCUT,
+                                      setup_manages_desktop_shortcut, shortcut_supported)
 
     if 'pytest' in sys.modules:
         # Never write real Start Menu/Desktop shortcuts pointing at a test run.
         return None
     if not shortcut_supported():
-        logger.info('skip creating shortcut because pyappify has no create_shortcut')
+        logger.info('skip creating shortcuts because PyAppify shortcuts are disabled or unavailable')
         return None
+    import pyappify
     basic_config = basic_config if basic_config is not None else {}
     start_menu = bool(basic_config.get(CREATE_START_MENU_SHORTCUT, True))
-    desktop = bool(basic_config.get(CREATE_DESKTOP_SHORTCUT, True))
+    desktop = bool(basic_config.get(CREATE_DESKTOP_SHORTCUT, True)) and not setup_manages_desktop_shortcut(pyappify)
     if not start_menu and not desktop:
         logger.info('skip creating shortcut because both shortcut options are disabled')
         return None

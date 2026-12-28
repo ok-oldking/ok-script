@@ -101,6 +101,10 @@
             <source>Azur Promilia</source>
             <translation>Azur Promilia</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>Fuente de actualizaciones</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -545,6 +549,10 @@
             <source>Version {version} is available.</source>
             <translation>La versión {version} está disponible.</translation>
         </message>
+        <message>
+            <source>Child Session</source>
+            <translation>Sesión secundaria</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -695,6 +703,10 @@
         <message>
             <source>Only use when using AutoHDR (Not Recommended)</source>
             <translation>Usar solo con AutoHDR (no recomendado)</translation>
+        </message>
+        <message>
+            <source>ChildSession - Game in the child session, your mouse and keyboard stay free</source>
+            <translation>ChildSession - El juego en la sesión secundaria; tu ratón y teclado quedan libres</translation>
         </message>
     </context>
     <context>
@@ -1753,6 +1765,54 @@
             <translation>ID del canal de QQ que recibirá las notificaciones</translation>
         </message>
         <message>
+            <source>PushPlus Notification</source>
+            <translation>Notificación de PushPlus</translation>
+        </message>
+        <message>
+            <source>PushPlus Token</source>
+            <translation>Token de PushPlus</translation>
+        </message>
+        <message>
+            <source>PushPlus Topic</source>
+            <translation>Código de grupo de PushPlus</translation>
+        </message>
+        <message>
+            <source>Send notifications through PushPlus (pushplus.plus)</source>
+            <translation>Enviar notificaciones mediante PushPlus (pushplus.plus)</translation>
+        </message>
+        <message>
+            <source>User or message token from pushplus.plus</source>
+            <translation>Token de usuario o de mensaje de pushplus.plus</translation>
+        </message>
+        <message>
+            <source>Optional group code; leave empty to send only to yourself</source>
+            <translation>Código de grupo opcional; déjalo vacío para enviarte solo a ti</translation>
+        </message>
+        <message>
+            <source>ntfy Notification</source>
+            <translation>Notificación de ntfy</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>URL del tema de ntfy</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>Token de acceso de ntfy</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>Enviar notificaciones mediante ntfy (ntfy.sh o un servidor propio)</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>URL completa del tema, p. ej. https://ntfy.sh/your-topic</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>Token de acceso opcional; déjalo vacío para temas públicos</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>Elige dónde se entregan las notificaciones. Siempre aparecen en la aplicación; activa los proveedores adicionales en los que quieras recibirlas.</translation>
         </message>
@@ -2019,6 +2079,128 @@
         <message>
             <source>Created or updated shortcuts: {paths}</source>
             <translation>Accesos directos creados o actualizados: {paths}</translation>
+        </message>
+        <message>
+            <source>Bark Notification</source>
+            <translation>Notificaciones de Bark</translation>
+        </message>
+        <message>
+            <source>Bark Server URL</source>
+            <translation>URL del servidor de Bark</translation>
+        </message>
+        <message>
+            <source>Bark Device Key</source>
+            <translation>Clave del dispositivo de Bark</translation>
+        </message>
+        <message>
+            <source>Bark Group</source>
+            <translation>Grupo de Bark</translation>
+        </message>
+        <message>
+            <source>Bark Sound</source>
+            <translation>Sonido de Bark</translation>
+        </message>
+        <message>
+            <source>Bark Level</source>
+            <translation>Nivel de Bark</translation>
+        </message>
+        <message>
+            <source>Bark Archive</source>
+            <translation>Historial de Bark</translation>
+        </message>
+        <message>
+            <source>Send notifications through the Bark iOS app</source>
+            <translation>Enviar notificaciones mediante Bark iOS App</translation>
+        </message>
+        <message>
+            <source>Bark server URL; do not change unless needed</source>
+            <translation>URL del servidor Bark; cambiar solo si es necesario</translation>
+        </message>
+        <message>
+            <source>Device key registered in the Bark app</source>
+            <translation>Clave del dispositivo registrada en Bark App</translation>
+        </message>
+        <message>
+            <source>Notification group; leave empty to send without a group</source>
+            <translation>Grupo de notificaciones; dejar vacio para enviar sin grupo</translation>
+        </message>
+        <message>
+            <source>Ringtone name; leave empty to use the app default</source>
+            <translation>Nombre del tono; dejar vacío para usar el tono predeterminado de la app</translation>
+        </message>
+        <message>
+            <source>Normal: display immediately and wake the screen
+Passive: notification list only
+Time Sensitive: show during Focus
+Critical: sound even in silent mode</source>
+            <translation>Normal: mostrar de inmediato y encender la pantalla
+Silenciosa: solo añadir a la lista
+Urgente: mostrar durante Concentración
+Crítica: sonar incluso en modo silencio</translation>
+        </message>
+        <message>
+            <source>Whether to save notifications in Bark history</source>
+            <translation>Guardar o no las notificaciones en el historial de Bark</translation>
+        </message>
+        <message>
+            <source>App Default</source>
+            <translation>Predeterminado de la app</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Guardar</translation>
+        </message>
+        <message>
+            <source>Do Not Save</source>
+            <translation>No guardar</translation>
+        </message>
+        <message>
+            <source>active</source>
+            <translation>Normal</translation>
+        </message>
+        <message>
+            <source>passive</source>
+            <translation>Silencioso</translation>
+        </message>
+        <message>
+            <source>timeSensitive</source>
+            <translation>Urgente</translation>
+        </message>
+        <message>
+            <source>Bark Icon</source>
+            <translation>Icono de Bark</translation>
+        </message>
+        <message>
+            <source>Bark URL</source>
+            <translation>Enlace de Bark</translation>
+        </message>
+        <message>
+            <source>Notification icon URL; leave empty to use the app default icon</source>
+            <translation>URL del icono; dejar vacío para usar el icono predeterminado de la app</translation>
+        </message>
+        <message>
+            <source>Link to open when the notification is tapped</source>
+            <translation>Enlace que se abre al tocar la notificación</translation>
+        </message>
+        <message>
+            <source>critical</source>
+            <translation>Alerta crítica</translation>
+        </message>
+        <message>
+            <source>Child session is not ready. Open the Child Session tab and connect.</source>
+            <translation>La sesión secundaria no está lista. Abre la pestaña Sesión secundaria y conecta.</translation>
+        </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>Redimensionar la ventana del juego a</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>Solo si no es compatible</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>Tamaño al que se ajusta y se mantiene la ventana del juego tras iniciarlo. El argumento de línea de comandos --resize tiene prioridad</translation>
         </message>
     </context>
     <context>
@@ -3372,6 +3554,10 @@
             <source>WindowsInteraction</source>
             <translation>Interacción de Windows</translation>
         </message>
+        <message>
+            <source>ChildSession</source>
+            <translation>ChildSession - Ratón y teclado dentro de la sesión secundaria</translation>
+        </message>
     </context>
     <context>
         <name>ImportWarningDialog</name>
@@ -3916,6 +4102,355 @@
         <message>
             <source>Close</source>
             <translation>Cerrar</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChildSessionTab</name>
+        <message>
+            <source>Enable</source>
+            <translation>Activar</translation>
+        </message>
+        <message>
+            <source>Forget</source>
+            <translation>Olvidar</translation>
+        </message>
+        <message>
+            <source>Child session sign-in</source>
+            <translation>Inicio de sesión secundaria</translation>
+        </message>
+        <message>
+            <source>Enter your Windows account password (not the PIN). For a Microsoft account, this is the Microsoft account password. It is saved in Windows Credential Manager.</source>
+            <translation>Introduce la contraseña de tu cuenta de Windows (no el PIN). Para una cuenta Microsoft, es la contraseña de la cuenta Microsoft. Se guarda en el Administrador de credenciales de Windows.</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>Contraseña</translation>
+        </message>
+        <message>
+            <source>Child Session</source>
+            <translation>Sesión secundaria</translation>
+        </message>
+        <message>
+            <source>Child sessions in Windows</source>
+            <translation>Sesiones secundarias en Windows</translation>
+        </message>
+        <message>
+            <source>Saved password</source>
+            <translation>Contraseña guardada</translation>
+        </message>
+        <message>
+            <source>Run the agent as admin</source>
+            <translation>Ejecutar el agente como administrador</translation>
+        </message>
+        <message>
+            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
+            <translation>Necesario si el juego se ejecuta como administrador; Windows lo pregunta una vez por inicio de sesión.</translation>
+        </message>
+        <message>
+            <source>Close in the child session</source>
+            <translation>Cerrar en la sesión secundaria</translation>
+        </message>
+        <message>
+            <source>Startup apps to close in the child session only, comma separated.</source>
+            <translation>Apps de inicio que se cierran solo en la sesión secundaria, separadas por comas.</translation>
+        </message>
+        <message>
+            <source>View only</source>
+            <translation>Solo ver</translation>
+        </message>
+        <message>
+            <source>Enabled</source>
+            <translation>Activado</translation>
+        </message>
+        <message>
+            <source>Off. Needs admin once.</source>
+            <translation>Desactivado. Requiere administrador una vez.</translation>
+        </message>
+        <message>
+            <source>Not saved</source>
+            <translation>Sin guardar</translation>
+        </message>
+        <message>
+            <source>Enabling child sessions needs admin. Restart this app as admin and try again.</source>
+            <translation>Activar las sesiones secundarias requiere administrador. Reinicia esta app como administrador e inténtalo de nuevo.</translation>
+        </message>
+        <message>
+            <source>Child sessions enabled.</source>
+            <translation>Sesiones secundarias activadas.</translation>
+        </message>
+        <message>
+            <source>Windows refused to enable child sessions.</source>
+            <translation>Windows rechazó activar las sesiones secundarias.</translation>
+        </message>
+        <message>
+            <source>Sign in</source>
+            <translation>Iniciar sesión</translation>
+        </message>
+        <message>
+            <source>Windows refused to sign out the child session.</source>
+            <translation>Windows rechazó cerrar la sesión secundaria.</translation>
+        </message>
+        <message>
+            <source>Saved for {user}</source>
+            <translation>Guardada para {user}</translation>
+        </message>
+        <message>
+            <source>Sign-in failed (code {code}). If your password changed, forget the saved password and connect again.</source>
+            <translation>Error al iniciar sesión (código {code}). Si cambiaste la contraseña, olvida la guardada y vuelve a conectar.</translation>
+        </message>
+        <message>
+            <source>Forget password</source>
+            <translation>Olvidar contraseña</translation>
+        </message>
+        <message>
+            <source>admin</source>
+            <translation>administrador</translation>
+        </message>
+        <message>
+            <source>not admin</source>
+            <translation>sin administrador</translation>
+        </message>
+        <message>
+            <source>Could not start the session view: {error}</source>
+            <translation>No se pudo iniciar la vista de la sesión: {error}</translation>
+        </message>
+        <message>
+            <source>Not started</source>
+            <translation>Sin iniciar</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>Iniciar</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>Ajustes</translation>
+        </message>
+        <message>
+            <source>Runs the game in a separate Windows session, so tasks never use your mouse and keyboard. Select the ChildSession capture to use it. The session stops when ok-script exits.</source>
+            <translation>Ejecuta el juego en una sesión de Windows aparte, así las tareas nunca usan tu ratón ni tu teclado. Elige la captura ChildSession para usarla. La sesión se detiene al salir de ok-script.</translation>
+        </message>
+        <message>
+            <source>Start with ok-script</source>
+            <translation>Iniciar con ok-script</translation>
+        </message>
+        <message>
+            <source>When the ChildSession capture is selected, start the child session with ok-script.</source>
+            <translation>Con la captura ChildSession seleccionada, inicia la sesión secundaria al abrir ok-script.</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Detener</translation>
+        </message>
+        <message>
+            <source>Starting</source>
+            <translation>Iniciando</translation>
+        </message>
+        <message>
+            <source>Child sessions are off in Windows. Enable them in Settings.</source>
+            <translation>Las sesiones secundarias están desactivadas en Windows. Actívalas en Ajustes.</translation>
+        </message>
+        <message>
+            <source>Press Start to sign in the child session.</source>
+            <translation>Pulsa Iniciar para iniciar la sesión secundaria.</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>En marcha</translation>
+        </message>
+        <message>
+            <source>game: not started</source>
+            <translation>juego: sin iniciar</translation>
+        </message>
+        <message>
+            <source>agent: starting, about a minute after sign-in</source>
+            <translation>agente: iniciándose, un minuto tras el inicio de sesión</translation>
+        </message>
+        <message>
+            <source>Stop the child session?</source>
+            <translation>¿Detener la sesión secundaria?</translation>
+        </message>
+        <message>
+            <source>Closes the game in the child session. It also stops when ok-script exits.</source>
+            <translation>Cierra el juego de la sesión secundaria. También se detiene al salir de ok-script.</translation>
+        </message>
+        <message>
+            <source>Session {id}</source>
+            <translation>Sesión {id}</translation>
+        </message>
+        <message>
+            <source>agent: {admin}</source>
+            <translation>agente: {admin}</translation>
+        </message>
+        <message>
+            <source>game: {title} {width}x{height}</source>
+            <translation>juego: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>Esta cuenta de Windows no tiene contraseña, y Windows solo permite que las cuentas sin contraseña inicien sesión directamente en el equipo, no en una sesión secundaria. Establece una contraseña para tu cuenta de Windows y vuelve a iniciar.</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>El servicio de Escritorio remoto se reinició. Reconectando a la sesión secundaria...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>El servicio de Escritorio remoto no se reinició. Vuelve a iniciar la sesión secundaria más tarde.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>Servidor de descarga</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>El CD-KEY ha caducado.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>El CD-KEY no es válido.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>El CD-KEY ha alcanzado el límite de descargas de hoy.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>El CD-KEY no es para esta aplicación.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>El CD-KEY está bloqueado.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>MirrorChyan no aceptó el CD-KEY (código {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>CD-KEY de MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>Comprar CD-KEY</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>Comprobando el CD-KEY…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>No se pudo conectar con MirrorChyan: {error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CD-KEY guardado, válido hasta el {date}.</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CD-KEY guardado.</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>Descargar actualizaciones desde</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Guardar</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>Hay un CD-KEY guardado; introduce otro para reemplazarlo</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>MirrorChyan necesita un CD-KEY para descargar actualizaciones; sin él, se descargan desde la siguiente fuente.</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>Hay un CD-KEY de MirrorChyan guardado.</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>Servidor de descarga</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>El CD-KEY ha caducado.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>El CD-KEY no es válido.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>El CD-KEY ha alcanzado el límite de descargas de hoy.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>El CD-KEY no es para esta aplicación.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>El CD-KEY está bloqueado.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>MirrorChyan no aceptó el CD-KEY (código {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>CD-KEY de MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>Comprar CD-KEY</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>Comprobando el CD-KEY…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>No se pudo conectar con MirrorChyan: {error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>Elige la fuente de actualizaciones</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>¿Desde dónde se descargan las actualizaciones? Puedes cambiarlo más tarde en la página Acerca de.</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>Confirmar</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>Descargas rápidas, necesita un CD-KEY.</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>Gratis, puede ser lenta o inaccesible en algunas regiones.</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>Introduce un CD-KEY o elige otra fuente.</translation>
         </message>
     </context>
 </TS>

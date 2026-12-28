@@ -17,6 +17,8 @@ from ok.util.GlobalConfig import (
     APP_LAUNCHER_OPEN,
     APP_LAUNCHER_OPTION_NAME,
     APP_LAUNCHER_UPDATE_METHOD,
+    CREATE_DESKTOP_SHORTCUT,
+    CREATE_START_MENU_SHORTCUT,
     KILL_LAUNCHER_AFTER_START,
     GlobalConfig,
     create_app_launcher_options,
@@ -44,6 +46,37 @@ class TestBasicOptions(unittest.TestCase):
                          options.config_type['Enable Blur']['sub_configs'])
         self.assertEqual(['Blur', 'Inpaint'], options.config_type['Blur Algorithm']['options'])
         self.assertEqual(0, options.config_type['Blur Interval']['min'])
+
+    def test_resize_option_only_exists_when_the_app_offers_sizes(self):
+        self.assertNotIn('Resize Game Window To', create_basic_options().default_config)
+        options = create_basic_options(resize_to=[(1920, 1080), [1600, 900], (1920, 1080)])
+
+        self.assertEqual('Only When Unsupported', options.default_config['Resize Game Window To'])
+        self.assertEqual(['Only When Unsupported', '1920x1080', '1600x900'],
+                         options.config_type['Resize Game Window To']['options'])
+        self.assertEqual({True: ['Resize Game Window To']},
+                         options.config_type['Auto Resize Game Window']['sub_configs'])
+        self.assertEqual('Game', options.config_type['Auto Resize Game Window']['group'])
+
+    def test_resize_choice_survives_reload_and_resets_when_no_longer_offered(self):
+        original_folder = Config.config_folder
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                Config.config_folder = folder
+                config = register_basic_options(GlobalConfig([]), resize_to=[(1920, 1080), (1600, 900)])
+                config['Resize Game Window To'] = '1600x900'
+
+                config = register_basic_options(GlobalConfig([]), resize_to=[(1920, 1080), (1600, 900)])
+                self.assertEqual('1600x900', config['Resize Game Window To'])
+
+                custom = ConfigOption('Basic Options', {'Auto Resize Game Window': True,
+                                                        'Resize Game Window To': '1600x900'})
+                config = register_basic_options(GlobalConfig([custom]), resize_to=[(1920, 1080)])
+                self.assertEqual('Only When Unsupported', config['Resize Game Window To'])
+                self.assertEqual({True: ['Resize Game Window To']},
+                                 custom.config_type['Auto Resize Game Window']['sub_configs'])
+        finally:
+            Config.config_folder = original_folder
 
     def test_config_option_show_at_tab_defaults_to_false(self):
         option = ConfigOption('Custom Options')
@@ -159,6 +192,46 @@ class TestBasicOptions(unittest.TestCase):
 
         self.assertIsNone(result)
         self.assertNotIn(APP_LAUNCHER_OPTION_NAME, global_config.configs)
+
+    def test_portable_installs_hide_launcher_controls_without_disabling_shortcuts(self):
+        for marker in (None, 'pyappify-package.json', 'pyappify-portable.json'):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, 'app.json')
+                with open(path, 'w') as file:
+                    file.write('{}')
+                client = SimpleNamespace(
+                    get_app_json_path=lambda: path,
+                    get_app_config=lambda: {'auto_start': False, 'update_method': 'AUTO_UPDATE'},
+                    update_app_config=lambda **changes: changes,
+                    show_pyappify=lambda: None,
+                )
+                if marker:
+                    with open(os.path.join(folder, marker), 'w') as file:
+                        file.write('{}')
+                else:
+                    client.is_package_install = lambda: True
+                settings = GlobalConfig(None)
+                basic = create_basic_options()
+                settings.register_config(basic, dict(basic.default_config))
+                self.assertIsNone(register_app_launcher_options(settings, client))
+                self.assertNotIn(APP_LAUNCHER_OPTION_NAME, settings.configs)
+                self.assertTrue(basic.config_type[KILL_LAUNCHER_AFTER_START]['hidden'])
+                for key in (CREATE_DESKTOP_SHORTCUT, CREATE_START_MENU_SHORTCUT):
+                    self.assertFalse(basic.config_type[key].get('hidden'))
+
+    def test_setup_hides_only_the_managed_desktop_choice_and_preserves_preferences(self):
+        for version in ('2.0.0-beta.2', 'v2.0.0', '1.2.9', None):
+            with self.subTest(version=version):
+                client = SimpleNamespace(pyappify_version=version, pyappify_executable='app.exe')
+                settings = GlobalConfig(None)
+                basic = create_basic_options()
+                saved = dict(basic.default_config)
+                settings.register_config(basic, saved)
+                register_app_launcher_options(settings, client)
+                self.assertEqual(version in ('2.0.0-beta.2', 'v2.0.0'),
+                                 basic.config_type[CREATE_DESKTOP_SHORTCUT].get('hidden', False))
+                self.assertFalse(basic.config_type[CREATE_START_MENU_SHORTCUT].get('hidden'))
+                self.assertTrue(saved[CREATE_DESKTOP_SHORTCUT])
 
     def test_app_launcher_options_require_an_existing_config_file(self):
         with tempfile.TemporaryDirectory() as folder:

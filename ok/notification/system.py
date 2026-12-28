@@ -9,6 +9,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
+from ok.notification.tray import TraySystemNotifier  # noqa: F401 (old import path)
 from ok.util.logger import Logger
 
 logger = Logger.get_logger(__name__)
@@ -104,7 +105,7 @@ class WindowsSystemNotifier:
             return _show_balloon(
                 self._hwnd, self._hicon, display_title, str(message))
         except Exception as exception:
-            logger.error("Windows system notification failed", exception)
+            logger.warning(f"Windows system notification failed: {exception}")
             return False
 
     def close(self):
@@ -159,7 +160,7 @@ class WindowsSystemNotifier:
             if not self._registered:
                 raise RuntimeError("Shell_NotifyIconW(NIM_ADD) rejected the headless tray icon")
         except Exception as exception:
-            logger.error("Windows system notifier startup failed", exception)
+            logger.warning(f"Windows system notifier startup failed: {exception}")
         finally:
             self._ready.set()
         if self._hwnd:
@@ -200,20 +201,3 @@ class WindowsSystemNotifier:
             return ""
         from ok.util.file import get_path_relative_to_exe
         return str(get_path_relative_to_exe(str(app_icon)) or "")
-
-
-class TraySystemNotifier:
-    """Adapt an existing UI tray icon to the shared notification manager."""
-
-    def __init__(self, tray, information_icon, error_icon):
-        self.tray = tray
-        self.information_icon = information_icon
-        self.error_icon = error_icon
-
-    def show(self, title, message, error=False):
-        self.tray.showMessage(
-            title, message, self.error_icon if error else self.information_icon, 5000)
-        return True
-
-    def close(self):
-        pass

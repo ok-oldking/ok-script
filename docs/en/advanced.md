@@ -136,6 +136,18 @@ profiles:
 
 Each profile embeds its own update URL. A mainland China mirror can therefore coexist with a global GitHub source.
 
+### MirrorChyan update source
+
+Builds made with PyAppify's `package_update` update from update packages, without git or pip. They download from GitHub releases, an HTTP folder or [MirrorChyan](https://mirrorchyan.com). To offer MirrorChyan, set its resource id in the app config:
+
+```python
+config = {
+    'mirrorchyan_rid': 'my-app',  # MirrorChyan resource id
+}
+```
+
+In those installs the About page then gets an **Update source** section: pick the source, enter a MirrorChyan CD-KEY and open the CD-KEY purchase page (`https://mirrorchyan.com/zh/projects?rid=<rid>&source=ok-script-<rid>`). A CD-KEY is saved only after MirrorChyan accepts it, and MirrorChyan then becomes the preferred source. On the first run, when MirrorChyan and another source are available, the app asks which one to use; choosing MirrorChyan asks for the CD-KEY. A MirrorChyan source listed in `pyappify.yml` (`update.sources`) works the same without `mirrorchyan_rid`. Needs pyappify 1.0.25 or newer.
+
 ### Build artifacts
 
 A release commonly contains:

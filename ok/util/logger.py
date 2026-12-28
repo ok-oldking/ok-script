@@ -1,4 +1,5 @@
 import argparse
+import atexit
 import inspect
 import logging
 import os
@@ -25,6 +26,12 @@ _queue_handler = None
 def _ensure_default_console_logger():
     if _ok_logger.handlers:
         return
+    if sys.stdout is None:
+        # pythonw.exe: no console. NullHandler also keeps logging's
+        # last-resort handler from trying to write to a missing stderr.
+        _ok_logger.addHandler(logging.NullHandler())
+        _ok_logger.setLevel(logging.DEBUG)
+        return
     stdout_handler = logging.StreamHandler(sys.stdout)
     setattr(stdout_handler, _OK_STDOUT_HANDLER, True)
     stdout_handler.setFormatter(_ok_log_formatter)
@@ -40,10 +47,13 @@ class Logger:
         self.name = name.split('.')[-1]
 
     def debug(self, message):
-        self.logger.debug(f"{self.name}:{message}", stacklevel=2)
+        # Skip building the prefixed message when DEBUG is off.
+        if self.logger.isEnabledFor(logging.DEBUG):
+            self.logger.debug(f"{self.name}:{message}")
 
     def info(self, message):
-        self.logger.info(f"{self.name}:{message}", stacklevel=2)
+        if self.logger.isEnabledFor(logging.INFO):
+            self.logger.info(f"{self.name}:{message}")
 
     def warning(self, message):
         self.logger.warning(f"{self.name}:{message}", stacklevel=2)
@@ -77,7 +87,13 @@ class Logger:
         stack_trace_str = ""
         if exception is not None:
             try:
-                stack_trace_str = traceback.format_exc()
+                # Format the exception that was passed in, not whatever
+                # sys.exc_info() holds; outside an except block that is None.
+                if isinstance(exception, BaseException):
+                    stack_trace_str = ''.join(traceback.format_exception(
+                        type(exception), exception, exception.__traceback__))
+                else:
+                    stack_trace_str = traceback.format_exc()
             except Exception as e:
                 stack_trace_str = f"Error formatting exception: {str(e)}"
         return stack_trace_str
@@ -172,10 +188,30 @@ class CommunicateHandler(logging.Handler):
         super().__init__()
         from ok.core.events import communicate
         self.communicate = communicate
+        self.failure_handler = None
+        self._reported_failure = False
 
     def emit(self, record):
-        log_message = self.format(record)
-        self.communicate.log.emit(record.levelno, log_message)
+        try:
+            log_message = self.format(record)
+            self.communicate.log.emit(record.levelno, log_message)
+        except Exception as error:
+            # This observer must not stop the queue, or break synchronous
+            # logging when file logging is disabled.
+            if self._reported_failure:
+                return
+            self._reported_failure = True
+            if self.failure_handler is not None:
+                notice = logging.LogRecord(
+                    "ok", logging.WARNING, __file__, 0,
+                    "UI log delivery failed (%s); file logging remains active",
+                    (type(error).__name__,), None,
+                )
+                # Do not re-enter the logger or include the original record.
+                try:
+                    self.failure_handler.handle(notice)
+                except Exception:
+                    pass
 
 
 def config_logger(config=None, name='ok-script'):
@@ -183,18 +219,13 @@ def config_logger(config=None, name='ok-script'):
 
     # Stop new records entering the old queue before draining and closing its
     # listener. Other application threads may continue logging during this call.
-    if _queue_handler is not None:
-        _ok_logger.removeHandler(_queue_handler)
-        _queue_handler.close()
-        _queue_handler = None
-    if _file_listener is not None:
-        _file_listener.stop()
-        _file_listener = None
+    stop_logging()
     if _file_handler is not None:
         _file_handler.close()
         _file_handler = None
 
-    parser = argparse.ArgumentParser(description='Process some parameters.')
+    # add_help=False: -h means --headless (ok.util.process), argparse's -h/--help would exit here.
+    parser = argparse.ArgumentParser(description='Process some parameters.', add_help=False)
     parser.add_argument('--parent_pid', type=int, help='Parent process ID', default=0)
     args, _ = parser.parse_known_args()
 
@@ -205,12 +236,13 @@ def config_logger(config=None, name='ok-script'):
     else:
         _ok_logger.setLevel(logging.INFO)
 
-    communicate_handler = CommunicateHandler()
-    communicate_handler.setFormatter(_ok_log_formatter)
+    sinks = []
     existing_stdout_handler = _get_stdout_handler()
-    _ok_logger.handlers = [existing_stdout_handler] if existing_stdout_handler and args.parent_pid == 0 else []
+    _ok_logger.handlers = []
 
-    if args.parent_pid == 0:
+    # Under pythonw.exe sys.stdout and sys.stderr are None. A StreamHandler
+    # for them fails and swallows an exception on every record, so skip them.
+    if args.parent_pid == 0 and sys.stdout is not None:
         stdout_handler = existing_stdout_handler or logging.StreamHandler(sys.stdout)
         setattr(stdout_handler, _OK_STDOUT_HANDLER, True)
         stdout_handler.setFormatter(_ok_log_formatter)
@@ -220,37 +252,64 @@ def config_logger(config=None, name='ok-script'):
             stdout_handler.setLevel(logging.DEBUG)
         else:
             stdout_handler.setLevel(logging.INFO)
-        if stdout_handler not in _ok_logger.handlers:
-            _ok_logger.addHandler(stdout_handler)
+        sinks.append(stdout_handler)
 
-    stderr_handler = logging.StreamHandler(sys.stderr)
-    stderr_handler.setFormatter(_ok_log_formatter)
-    stderr_handler.setLevel(logging.ERROR)
-    _ok_logger.addHandler(stderr_handler)
+    if sys.stderr is not None:
+        stderr_handler = logging.StreamHandler(sys.stderr)
+        stderr_handler.setFormatter(_ok_log_formatter)
+        stderr_handler.setLevel(logging.ERROR)
+        sinks.append(stderr_handler)
 
-    _ok_logger.addHandler(communicate_handler)
+    communicate_handler = CommunicateHandler()
+    communicate_handler.setFormatter(_ok_log_formatter)
+    sinks.append(communicate_handler)
     logging.getLogger().handlers = []
 
     if _should_skip_file_logging(config):
+        for handler in sinks:
+            _ok_logger.addHandler(handler)
         return
 
     logger_file = get_relative_path(os.path.join('logs', name + '.log'))
     ensure_dir_for_file(logger_file)
 
-    log_queue = queue.Queue()
-    queue_handler = QueueHandler(log_queue)
-    _ok_logger.addHandler(queue_handler)
-    _queue_handler = queue_handler
-
     _file_handler = SafeFileHandler(logger_file, when="midnight", interval=1,
                                     backupCount=7, encoding='utf-8')
     _file_handler.setFormatter(_ok_log_formatter)
     _file_handler.setLevel(logging.DEBUG)
+    communicate_handler.failure_handler = _file_handler
+    sinks.insert(0, _file_handler)
 
-    os.makedirs("logs", exist_ok=True)
-
-    _file_listener = QueueListener(log_queue, _file_handler)
+    # The thread that logs only enqueues; formatting and console, file and
+    # signal output all happen on the listener thread. Console writes on
+    # Windows are slow enough to stall capture and task loops.
+    log_queue = queue.SimpleQueue()
+    _file_listener = QueueListener(log_queue, *sinks, respect_handler_level=True)
     _file_listener.start()
+    queue_handler = QueueHandler(log_queue)
+    _ok_logger.addHandler(queue_handler)
+    _queue_handler = queue_handler
+
+
+def stop_logging():
+    """Write out queued records and stop the listener thread. Safe to call twice."""
+
+    global _file_listener, _queue_handler
+    if _queue_handler is not None:
+        _ok_logger.removeHandler(_queue_handler)
+        _queue_handler.close()
+        _queue_handler = None
+    if _file_listener is not None:
+        try:
+            _file_listener.stop()
+        except Exception:
+            pass
+        _file_listener = None
+
+
+# The listener thread is a daemon; without this, records still queued when
+# the interpreter exits (often the last error before a crash) are lost.
+atexit.register(stop_logging)
 
 
 def _should_skip_file_logging(config):

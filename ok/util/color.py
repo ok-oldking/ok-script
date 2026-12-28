@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 
+from ok import _native
 from ok.feature.Box import Box
 
 black_color = {
@@ -160,8 +161,13 @@ def calculate_color_percentage(image, color_ranges, box=None):
     else:
         image = image[:, :, :3]
 
-    mask = cv2.inRange(image, (color_ranges['b'][0], color_ranges['g'][0], color_ranges['r'][0]),
-                       (color_ranges['b'][1], color_ranges['g'][1], color_ranges['r'][1]))
+    low = (color_ranges['b'][0], color_ranges['g'][0], color_ranges['r'][0])
+    high = (color_ranges['b'][1], color_ranges['g'][1], color_ranges['r'][1])
+    if (_native.count_color is not None and image.dtype == np.uint8 and image.size
+            and image.shape[2] == 3 and image.strides[1:] in ((3, 1), (4, 1))
+            and all(isinstance(v, int) and 0 <= v <= 255 for v in low + high)):
+        return _native.count_color(image, low, high) / (image.shape[0] * image.shape[1])
+    mask = cv2.inRange(image, low, high)
     target_pixels = cv2.countNonZero(mask)
     total_pixels = image.size / 3
     percentage = target_pixels / total_pixels

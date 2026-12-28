@@ -1,4 +1,9 @@
 from ok.notification.manager import NotificationManager
-from ok.notification.system import TraySystemNotifier, WindowsSystemNotifier
+from ok.notification.tray import TraySystemNotifier
+from ok.util.os_support import IS_WINDOWS
 
-__all__ = ['NotificationManager', 'TraySystemNotifier', 'WindowsSystemNotifier']
+__all__ = ['NotificationManager', 'TraySystemNotifier']
+
+if IS_WINDOWS:
+    from ok.notification.system import WindowsSystemNotifier
+    __all__.append('WindowsSystemNotifier')

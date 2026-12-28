@@ -3,7 +3,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from ok.ui.qt.kit.cards import Card, SettingRow
 from ok.ui.qt.kit.labels import Label
-from ok.ui.qt.tasks.config_editors import config_editor
+from ok.ui.qt.tasks.config_editors import ConfigEditor, config_editor
 
 
 class ConfigContentMixin:
@@ -275,6 +275,12 @@ class ConfigForm(ConfigContentMixin, QWidget):
     Sub-config rules (rows shown only for certain values of another row) and
     their ordering come from :class:`ConfigContentMixin`; actions such as
     resetting the config live with the caller, not in the form.
+
+    A field may set config_type[key]['editor_factory'] to a callable
+    (form, key, value) -> ConfigEditor | None. Use form.config for writes:
+    a form may edit a separate account or draft. Returning None keeps the
+    built-in editor. Hidden fields do not invoke the factory. The factory
+    is Qt-only and does not change headless field resolution.
     """
 
     def __init__(self, task, config, default_config, config_description, config_type, parent=None):
@@ -297,7 +303,18 @@ class ConfigForm(ConfigContentMixin, QWidget):
             # Only hidden or private keys: nothing to edit.
             self._on_empty_config_content()
 
+        for editor in self.config_widgets:
+            if isinstance(editor, ConfigEditor):
+                editor.on_form_ready(self)
+
     def _create_config_widget(self, key, value):
+        spec = self.config_type.get(key) if self.config_type else None
+        if isinstance(spec, dict) and (factory := spec.get('editor_factory')) is not None:
+            editor = factory(self, key, value)
+            if editor is not None:
+                if not isinstance(editor, ConfigEditor):
+                    raise TypeError(f'editor_factory for {key!r} must return ConfigEditor or None')
+                return editor
         return config_editor(self.config_type, self.config_description, self.config, key, value, self.task)
 
     def _mark_sub_config(self, widget):

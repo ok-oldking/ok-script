@@ -29,21 +29,21 @@ FONT_FAMILY = '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Ping
 MONO_FONT_FAMILY = '"Cascadia Mono", "JetBrains Mono", Consolas, monospace'
 
 DARK_TOKENS = {
-    "window": "#13131A",
+    "window": "#121218",
     "sidebar": "#101015",
-    "surface": "#1E1E28",
-    "surface_alt": "#252533",
-    "control": "#2B2B3A",
-    "control_hover": "#353547",
-    "control_pressed": "#232330",
-    "border": "#38384A",
-    "border_strong": "#4A4A60",
-    "separator": "#2A2A38",
+    "surface": "#17171E",
+    "surface_alt": "#1B1B23",
+    "control": "#22222B",
+    "control_hover": "#2A2A35",
+    "control_pressed": "#1D1D25",
+    "border": "#262630",
+    "border_strong": "#33333F",
+    "separator": "#22222B",
     "text": "#EDEDF2",
-    "text_secondary": "#A6A6B8",
-    "text_tertiary": "#8F8F9E",
+    "text_secondary": "#A6A6B3",
+    "text_tertiary": "#8F8F9C",
     "text_disabled": "#6E6E7A",
-    "switch_off": "#4E4E62",
+    "switch_off": "#4A4A57",
     "scrim": "rgba(0, 0, 0, 140)",
     "shadow": "#000000",
     "success": "#4ADE80",
@@ -288,6 +288,11 @@ class ThemeManager(QObject):
             palette.setColor(role, self.color(token))
         palette.setColor(QPalette.ColorRole.Highlight, self.accent())
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+        link = self.accent().lighter(125) if self.is_dark() else self.accent()
+        if contrast_ratio(link, self.color("surface_alt")) < 4.5:
+            link = self.color("text")
+        palette.setColor(QPalette.ColorRole.Link, link)
+        palette.setColor(QPalette.ColorRole.LinkVisited, link)
         palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, self.color("text_disabled"))
         palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, self.color("text_disabled"))
         palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, self.color("text_disabled"))

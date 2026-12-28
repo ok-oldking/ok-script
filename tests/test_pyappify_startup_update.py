@@ -2,7 +2,6 @@ import importlib
 import importlib.util
 import json
 import os
-import sys
 import unittest
 from types import SimpleNamespace
 from contextlib import contextmanager
@@ -10,11 +9,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-HELPER_PATH = PROJECT_ROOT / "ok" / "gui" / "util" / "pyappify_startup.py"
+# Load the helper from the ok package being tested (the checkout or an installed wheel)
+# without running ok/__init__.py.
+HELPER_PATH = Path(importlib.util.find_spec("ok").origin).parent / "gui" / "util" / "pyappify_startup.py"
 PYAPPIFY_ENV_KEYS = [
     "PYAPPIFY_APP_VERSION",
     "PYAPPIFY_APP_STARTING_VERSION",
@@ -605,7 +602,7 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
         card.deleteLater()
         app.processEvents()
 
-    def test_update_to_version_receives_exit_event(self):
+    def test_update_to_version_receives_exit_event_and_ignores_duplicate_clicks(self):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         import threading
         import time
@@ -623,6 +620,8 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
         card = UpdateCard("v1.0.0", module, exit_event=exit_event)
         card._apply_versions((True, [{"version": "v1.1.0", "update_note": ["one"]}]))
 
+        card.update_to_selected_version()
+        # A second click before the UI receives the result must not spend another MirrorChyan download.
         card.update_to_selected_version()
         for _ in range(100):
             app.processEvents()
@@ -824,6 +823,58 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
             min(current_index, target_index):max(current_index, target_index) + 1
         ]
         return [note for item in selected for note in item.get("update_note", [])]
+
+
+class TestDisablePyappifyEnv(unittest.TestCase):
+    def test_disable_pyappify_skips_startup_version_change_and_launcher_options(self):
+        from ok.util.GlobalConfig import register_app_launcher_options
+
+        global_config = SimpleNamespace(configs={}, config_options={}, register_config=Mock())
+        pyappify_mod = SimpleNamespace(
+            app_version="1.0.3",
+            app_starting_version="1.0.2",
+            is_app_updated=lambda: True,
+            is_app_downgraded=lambda: False,
+            get_app_json_path=lambda: "app.json",
+            get_app_config=lambda: {"auto_start": False, "update_method": "AUTO_UPDATE"},
+            update_app_config=lambda **kw: kw,
+        )
+
+        with patch.dict(os.environ, {"OK_DISABLE_PYAPPIFY": "1"}):
+            self.assertIsNone(load_helper().get_startup_version_change(pyappify_mod))
+            self.assertIsNone(register_app_launcher_options(global_config, pyappify_mod))
+
+        global_config.register_config.assert_not_called()
+
+    def test_disable_pyappify_skips_about_tab_update_card_and_background_checks(self):
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow, request_pyappify_shutdown
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        pyappify_mod = SimpleNamespace(
+            app_version="1.0.0",
+            get_version_list=Mock(return_value=[]),
+        )
+
+        with patch.dict(os.environ, {"OK_DISABLE_PYAPPIFY": "1"}):
+            tab = AboutTab({"version": "1.0.0", "links": {}}, pyappify_module=pyappify_mod)
+            self.assertIsNone(tab.update_card)
+            tab.deleteLater()
+            app.processEvents()
+
+            with patch("ok.ui.qt.MainWindow.pyappify.kill_pyappify") as kill_mock:
+                self.assertIsNone(request_pyappify_shutdown())
+                kill_mock.assert_not_called()
+
+            fake_window = SimpleNamespace(
+                _startup_update_check=Mock(),
+                basic_global_config={},
+            )
+            with patch("ok.ui.qt.MainWindow.create_app_shortcut") as shortcut_mock:
+                MainWindow._start_background_checks(fake_window)
+                fake_window._startup_update_check.assert_not_called()
+                shortcut_mock.assert_not_called()
 
 
 if __name__ == "__main__":

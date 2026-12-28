@@ -208,8 +208,8 @@ class Recorder:
         if device is not None:
             dm = og.device_manager
             current_device_type = device.get('device')
-            interaction = dm.config.get('interaction')
-            capture = dm.config.get('capture')
+            interaction = dm.get_preferred_interaction()
+            capture = dm.get_preferred_capture()
             resolution = (dm.width, dm.height)
             
             init_lines.append("self.capture_config = {")

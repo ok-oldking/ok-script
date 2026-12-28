@@ -1,12 +1,17 @@
+import os
 import threading
 import time
+from concurrent.futures import Future
+
+import psutil
 
 from ok import Handler, og
 from ok import Logger
 from ok.device.capture import BaseWindowsCaptureMethod, BrowserCaptureMethod
 from ok.core.events import communicate
 from ok.core.notifications import alert_error, alert_info
-from ok.util.process import is_admin, execute, WINDOWS_START_METHOD_START
+from ok.util.os_support import IS_WINDOWS
+from ok.util.process import is_admin, execute, parse_resize_size, WINDOWS_START_METHOD_START
 
 logger = Logger.get_logger(__name__)
 
@@ -15,6 +20,7 @@ class StartController:
     STARTED_WINDOW_MIN_SIZE = (100, 100)
     STARTED_WINDOW_STABLE_SECONDS = 5
     STARTED_WINDOW_POLL_INTERVAL = 0.2
+    RESTART_GRACE_SECONDS = 10
 
     def __init__(self, app_config, exit_event):
         self.config = app_config
@@ -26,6 +32,9 @@ class StartController:
             'window_stable_seconds', self.STARTED_WINDOW_STABLE_SECONDS)
         self.start_exe = windows_config.get('start_exe', True)
         self.start_method = windows_config.get('start_method', WINDOWS_START_METHOD_START)
+        self._launch_lock = threading.Lock()
+        self._windows_launches = {}
+        self._last_windows_launch = (None, 0)
         self.starting = False
 
     @property
@@ -153,6 +162,11 @@ class StartController:
         if from_queue and task is not None and not isinstance(task, int) and not self.is_task_pending(task):
             logger.info(f'do_start skipped, {task} was cancelled or already started')
             return False
+        if not from_queue:
+            # Direct callers (headless run_task) skip start(), so track the task here;
+            # otherwise _do_start would treat it as cancelled once the game is up.
+            task = self._resolve_task(task)
+            self._add_pending(task)
         self.starting = True
         self._cancel_requested.clear()
         self.__dict__['_active_task'] = task
@@ -213,8 +227,9 @@ class StartController:
                     return False
             else:
                 logger.info('windows.start_exe is False, skip start_device')
+                self.resize_to_requested_size()
             self.check_auto_hdr()
-            self.check_gpu_driver_post_processing()
+            self._start_gpu_driver_post_processing_check()
 
             def add_task_to_enable(enable_task):
                 if enable_task and enable_task not in tasks_to_enable:
@@ -264,9 +279,10 @@ class StartController:
             error = self.check_device_error()
             if error is None:
                 return True
-            logger.error(f'waiting for game to start error {error}')
+            logger.warning(f'waiting for game to start: {error}')
             remaining_time = wait_until - time.time()
             if remaining_time <= 0:
+                logger.error(f'waiting for game to start timed out: {error}')
                 communicate.starting_emulator.emit(True, self.tr('Start game timeout!'), 0)
                 return False
             communicate.starting_emulator.emit(False, None, int(remaining_time))
@@ -286,7 +302,9 @@ class StartController:
             if hwnd_window is not None:
                 hwnd_window.do_update_window_size()
                 size = (hwnd_window.width, hwnd_window.height)
-                if hwnd_window.hwnd and size[0] >= min_width and size[1] >= min_height:
+                # A child-session window has no host handle; it reports existence instead.
+                found = hwnd_window.hwnd or (getattr(hwnd_window, 'is_child_session', False) and hwnd_window.exists)
+                if found and size[0] >= min_width and size[1] >= min_height:
                     now = time.monotonic()
                     if size != stable_size:
                         logger.info(f'waiting for started window to stabilize, current size {size[0]}x{size[1]}')
@@ -306,9 +324,148 @@ class StartController:
             time.sleep(self.STARTED_WINDOW_POLL_INTERVAL)
         return False
 
+    def _launch_arguments(self, device):
+        args = None
+        dx11_config = og.global_config.get_config('Launch with DX11')
+        if dx11_config and dx11_config.get('Launch with DX11'):
+            args = "-dx11 -d3d11 -force-d3d11"
+        if device['device'] == "windows":
+            launch_arguments = (self.config.get('windows') or {}).get('launch_arguments')
+            if callable(launch_arguments):
+                launch_arguments = launch_arguments()
+            if launch_arguments:
+                args = f'{args or ""} {launch_arguments}'.strip()
+        return args
+
+    def _start_child_session(self, device, initial_refresh_done=False):
+        """Make sure the agent in the child session is reachable, then launch the game there."""
+        from ok.child_session.protocol import AgentError
+        client = og.device_manager.child_session_client()
+        if client.try_call('ping') is None:
+            logger.info('child session agent not reachable, asking the UI to connect')
+            communicate.child_session_connect.emit()
+            communicate.starting_emulator.emit(False, None, int(self.start_timeout))
+            if not client.wait_until_reachable(self.start_timeout, self.exit_event, self._cancelled):
+                communicate.starting_emulator.emit(
+                    True, self.tr('Child session is not ready. Open the Child Session tab and connect.'), 0)
+                return False
+        og.device_manager.do_refresh(True)
+        window = og.device_manager.hwnd_window
+        if window is None or not window.exists:
+            path = og.device_manager.get_exe_path(device)
+            if not path:
+                communicate.starting_emulator.emit(
+                    True, self.tr('Game path does not exist, Please open game manually!'), 0)
+                return False
+            args = self._launch_arguments(device)
+            logger.info(f'starting game in the child session {path} {args or ""}')
+            try:
+                client.call('launch', path=path, args=args or '', cwd=os.path.dirname(path))
+            except AgentError as e:
+                logger.error(f'child session launch failed: {e}')
+                communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
+                return False
+            if not self._wait_until_started_window_stable():
+                return False
+        if not self._wait_until_device_ready(refresh_first=not initial_refresh_done):
+            return False
+        # Popups in the child session (from Windows or other apps) can take the foreground;
+        # tasks start with the game in front.
+        window = og.device_manager.hwnd_window
+        if window is not None and getattr(window, 'is_child_session', False) and not window.bring_to_front():
+            logger.warning('could not bring the game window in front in the child session')
+        communicate.starting_emulator.emit(True, None, 0)
+        return True
+
+    @staticmethod
+    def _game_running(full_path):
+        # full_path belongs to the captured game. The launch command may instead
+        # point at a persistent storefront or a URL.
+        if not IS_WINDOWS or not full_path or not os.path.isabs(full_path):
+            return False
+        from ok.child_session.win_api import current_session_id, process_session_id
+
+        session = current_session_id()
+        target = os.path.normcase(full_path)
+        return any(os.path.normcase(proc.info['exe']) == target and process_session_id(proc.pid) == session
+                   for proc in psutil.process_iter(['exe']) if proc.info['exe'])
+
+    def _windows_target_present(self, device, path):
+        full_path = device.get('full_path')
+        # Updates can briefly leave neither a window nor a process between
+        # clients. Give the replacement a chance to appear before dispatching.
+        last_path, last_time = self._last_windows_launch
+        restarting = device.get('real_hwnd') or (
+            last_path == path and time.monotonic() - last_time <= self.start_timeout)
+        grace = min(self.RESTART_GRACE_SECONDS, self.start_timeout) if restarting else 0
+        deadline = time.monotonic() + grace
+        while True:
+            window = getattr(og.device_manager, 'hwnd_window', None)
+            if window is not None:
+                window.do_update_window_size()
+                if window.hwnd:
+                    return True
+            if self._game_running(full_path):
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self.exit_event.is_set() or self._cancel_requested.is_set():
+                return False
+            time.sleep(min(1, remaining))
+
+    def _start_windows(self, device, path):
+        # The task executor and the UI can both request a start while the
+        # launcher is still updating. Share the outcome, including failures.
+        key = os.path.normcase(path) if os.path.isabs(path) else path
+        with self._launch_lock:
+            pending = self._windows_launches.get(key)
+            if pending is None:
+                launch = self._windows_launches[key] = Future()
+        if pending is not None:
+            # The owner can wait for a restart, a stable window, then a usable frame.
+            timeout = min(self.RESTART_GRACE_SECONDS, self.start_timeout) + 2 * self.start_timeout
+            try:
+                return pending.result(timeout=timeout)
+            except TimeoutError:
+                if pending.done():
+                    return pending.result()
+                communicate.starting_emulator.emit(True, self.tr('Start game timeout!'), 0)
+                return False
+        try:
+            result = self._ensure_windows_ready(device, path, key)
+            launch.set_result(result)
+            return result
+        except BaseException as error:
+            launch.set_exception(error)
+            raise
+        finally:
+            with self._launch_lock:
+                del self._windows_launches[key]
+
+    def _ensure_windows_ready(self, device, path, key):
+        present = self._windows_target_present(device, key)
+        if self.exit_event.is_set() or self._cancelled():
+            return False
+        if present:
+            logger.info('game already running, waiting for the window and capture')
+        elif not self._launch_device(device, path):
+            return False
+        ready = self._wait_until_started_window_stable() and self._wait_until_device_ready()
+        self._last_windows_launch = (key, time.monotonic())
+        return ready
+
+    def _launch_device(self, device, path):
+        logger.info(f"starting game {path}")
+        if execute(path, arguments=self._launch_arguments(device), start_method=self.start_method):
+            return True
+        communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
+        return False
+
     def start_device(self, initial_refresh_done=False):
         device = og.device_manager.get_preferred_device()
         logger.info(f'start_device: {device}')
+
+        if device and device['device'] == 'windows' and og.device_manager.uses_child_session():
+            return self._start_child_session(device, initial_refresh_done)
 
         if device and not device['connected']:
             if device['device'] == "windows" and not is_admin():
@@ -318,36 +475,24 @@ class StartController:
                 communicate.restart_admin.emit()
                 return False
             path = og.device_manager.get_exe_path(device)
-            if path:
-                logger.info(f"starting game {path}")
-                args = None
-                dx11_config = og.global_config.get_config('Launch with DX11')
-                if dx11_config and dx11_config.get('Launch with DX11'):
-                    args = "-dx11 -d3d11 -force-d3d11"
-                if device['device'] == "windows":
-                    launch_arguments = (self.config.get('windows') or {}).get('launch_arguments')
-                    if callable(launch_arguments):
-                        launch_arguments = launch_arguments()
-                    if launch_arguments:
-                        args = f'{args or ""} {launch_arguments}'.strip()
-                if not execute(path, arguments=args, start_method=self.start_method):
-                    communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)
-                    return False
-                if device['device'] == "windows" and not self._wait_until_started_window_stable():
-                    return False
-                if not self._wait_until_device_ready():
-                    return False
-            else:
+            if not path:
                 communicate.starting_emulator.emit(True,
                                                    self.tr('Game path does not exist, Please open game manually!'), 0)
                 return False
+            if device['device'] == 'windows':
+                if not self._start_windows(device, path):
+                    return False
+            elif not self._launch_device(device, path) or not self._wait_until_device_ready():
+                return False
         elif not self._wait_until_device_ready(refresh_first=not initial_refresh_done):
             return False
+        # Here rather than in _do_start: tasks that restart the game call start_device directly.
+        self.resize_to_requested_size()
         communicate.starting_emulator.emit(True, None, 0)
         return True
 
     def check_auto_hdr(self):
-        if not (self.config.get('windows') or {}).get('check_auto_hdr', False):
+        if not IS_WINDOWS or not (self.config.get('windows') or {}).get('check_auto_hdr', False):
             return
         try:
             from ok.util.gpu_driver_settings import is_auto_hdr_enabled
@@ -369,7 +514,25 @@ class StartController:
         except Exception as e:
             logger.error(f'check_auto_hdr exception: {e}', e)
 
+    def _start_gpu_driver_post_processing_check(self):
+        if not IS_WINDOWS:
+            return
+        thread = self.__dict__.get('_gpu_driver_check_thread')
+        if thread is not None and thread.is_alive():
+            logger.debug('gpu driver post-processing check already running; skipping duplicate check')
+            return
+        thread = threading.Thread(
+            target=self.check_gpu_driver_post_processing,
+            name='gpu-driver-check',
+            daemon=True,
+        )
+        self.__dict__['_gpu_driver_check_thread'] = thread
+        thread.start()
+
     def check_gpu_driver_post_processing(self):
+        if not IS_WINDOWS:
+            # The checks read Windows display and NVIDIA driver settings.
+            return
         try:
             from ok.util.gpu_driver_settings import get_enabled_gpu_driver_post_processing
             device_manager = getattr(og, 'device_manager', None)
@@ -406,7 +569,60 @@ class StartController:
                 None,
             )
 
-    def check_resolution(self):
+    def configured_resize_size(self):
+        """The size chosen in "Resize Game Window To", or None for "Only When Unsupported".
+
+        The choice applies only while "Auto Resize Game Window" is on, and only when it is
+        one of the app's ``supported_resolution['resize_to']`` sizes.
+        """
+        from ok.util.GlobalConfig import RESIZE_GAME_WINDOW_TO, resize_size_options
+        supported_resolution = (getattr(self, 'config', None) or {}).get('supported_resolution') or {}
+        choices = resize_size_options(supported_resolution.get('resize_to'))
+        global_config = getattr(og, 'global_config', None)
+        if not choices or global_config is None:
+            return None
+        try:
+            basic_options = global_config.get_config('Basic Options') or {}
+        except Exception as e:
+            logger.warning(f'read Basic Options failed: {e}')
+            return None
+        if not basic_options.get('Auto Resize Game Window', True):
+            return None
+        value = basic_options.get(RESIZE_GAME_WINDOW_TO)
+        if value not in choices:
+            return None
+        return parse_resize_size(value)
+
+    def requested_resize_size(self):
+        """``--resize WIDTHxHEIGHT`` if given; it overrides the "Resize Game Window To" setting."""
+        args = getattr(getattr(og, 'ok', None), 'args', None) or {}
+        return args.get('resize') or self.configured_resize_size()
+
+    def resize_to_requested_size(self):
+        """Resize to :meth:`requested_resize_size` once the game is ready."""
+        size = self.requested_resize_size()
+        if not size:
+            return None
+        capture_method = og.device_manager.capture_method
+        if not isinstance(capture_method, BaseWindowsCaptureMethod) or capture_method.hwnd_window is None:
+            logger.warning(f'resize to {size[0]}x{size[1]} ignored, the capture method is not a Windows window')
+            return False
+        hwnd_window = capture_method.hwnd_window
+        # A game resets its own resolution at times (a few seconds after launch, after login),
+        # so keep the requested size in force for the whole run, not only now.
+        hwnd_window.enforce_size(size)
+        if hwnd_window.width == size[0] and hwnd_window.height == size[1]:
+            logger.info(f'resize: window is already {size[0]}x{size[1]}')
+            return True
+        logger.info(f'resize: resizing game window from {hwnd_window.width}x{hwnd_window.height} '
+                    f'to {size[0]}x{size[1]}')
+        success = bool(hwnd_window.try_resize_to([size], force=True))
+        if not success:
+            alert_error(self.tr('Resize game window to {size} failed!').format(size=f'{size[0]}x{size[1]}'),
+                        tray=True)
+        return success
+
+    def check_resolution(self, frame=None):
         error = None
         supported_resolution = self.config.get(
             'supported_resolution', {})
@@ -420,10 +636,13 @@ class StartController:
             not is_windows_capture
             or og.global_config.get_config('Basic Options').get('Auto Resize Game Window', True)
         )
-        supported, resolution = og.executor.check_frame_and_resolution(supported_ratio, min_size)
+        supported, resolution = og.executor.check_frame_and_resolution(supported_ratio, min_size, frame=frame)
         if not supported:
             resize_success = False
             if resize_to and is_windows_capture and auto_resize_enabled:
+                if chosen := self.configured_resize_size():
+                    # Try the size chosen in settings first.
+                    resize_to = [chosen] + [size for size in resize_to if tuple(size) != chosen]
                 resize_success = capture_method.hwnd_window.try_resize_to(resize_to)
             if not resize_success:
                 error = self.tr(
@@ -447,22 +666,22 @@ class StartController:
     def check_device_error(self):
         try:
             device = og.device_manager.get_preferred_device()
-            error_msg = self.tr("{} is not connected, please select the game window.").format(
-                device['nick'])
-            logger.info(f'test check_device_error msg: {error_msg}')
             if not device:
                 return self.tr('No game selected!')
+            error_msg = self.tr("{} is not connected, please select the game window.").format(
+                device.get('nick', ''))
+            logger.info(f'test check_device_error msg: {error_msg}')
             if og.device_manager.capture_method is None:
                 return self.tr("Selected capture method is not supported by the game or your system!")
             if not og.device_manager.device_connected():
-                logger.error(f'Emulator is not connected {og.device_manager.device}')
+                logger.warning(f'Emulator is not connected {og.device_manager.device}')
                 return self.tr("Emulator is not connected, start the emulator first!")
             if isinstance(og.device_manager.capture_method,
                           BrowserCaptureMethod) and not og.device_manager.capture_method.connected():
                 logger.info(f"start browser")
                 og.device_manager.capture_method.start_browser()
             if not og.device_manager.capture_method.connected():
-                logger.error(f'Game window is not connected {og.device_manager.capture_method}')
+                logger.warning(f'Game window is not connected {og.device_manager.capture_method}')
                 return error_msg
             if isinstance(og.device_manager.capture_method, BaseWindowsCaptureMethod):
 
@@ -492,7 +711,9 @@ class StartController:
                 logger.info(f'check_device_error: feature_set is None')
 
             logger.info(f'check_device_error: checking resolution')
-            resolution_error = self.check_resolution()
+            # A static WGC target may not produce another frame. Validate the
+            # successful capture above instead of timing out and reporting 0x0.
+            resolution_error = self.check_resolution(frame=frame)
             if resolution_error:
                 logger.error(f'check_device_error: resolution_error: {resolution_error}')
                 return resolution_error

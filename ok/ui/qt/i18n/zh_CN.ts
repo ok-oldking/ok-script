@@ -101,6 +101,10 @@
             <source>Azur Promilia</source>
             <translation>蓝色星原：旅谣</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>更新源</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -535,6 +539,10 @@
             <source>Version {version} is available.</source>
             <translation>版本 {version} 已发布。</translation>
         </message>
+        <message>
+            <source>Child Session</source>
+            <translation>子会话</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -697,6 +705,10 @@
         <message>
             <source>Only use when using AutoHDR (Not Recommended)</source>
             <translation>仅在使用 AutoHDR 时使用（不推荐）</translation>
+        </message>
+        <message>
+            <source>ChildSession - Game in the child session, your mouse and keyboard stay free</source>
+            <translation>ChildSession - 游戏在子会话中运行，不占用你的鼠标键盘</translation>
         </message>
     </context>
     <context>
@@ -1751,6 +1763,54 @@
             <translation>接收通知的 QQ 频道 ID</translation>
         </message>
         <message>
+            <source>PushPlus Notification</source>
+            <translation>PushPlus 通知</translation>
+        </message>
+        <message>
+            <source>PushPlus Token</source>
+            <translation>PushPlus 令牌</translation>
+        </message>
+        <message>
+            <source>PushPlus Topic</source>
+            <translation>PushPlus 群组编码</translation>
+        </message>
+        <message>
+            <source>Send notifications through PushPlus (pushplus.plus)</source>
+            <translation>通过 PushPlus（pushplus.plus）发送通知</translation>
+        </message>
+        <message>
+            <source>User or message token from pushplus.plus</source>
+            <translation>在 pushplus.plus 获取的用户令牌或消息令牌</translation>
+        </message>
+        <message>
+            <source>Optional group code; leave empty to send only to yourself</source>
+            <translation>可选的群组编码，留空则仅发送给自己</translation>
+        </message>
+        <message>
+            <source>ntfy Notification</source>
+            <translation>ntfy 通知</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>ntfy 主题网址</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>ntfy 访问令牌</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>通过 ntfy（ntfy.sh 或自建服务器）发送通知</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>完整主题网址，例如 https://ntfy.sh/your-topic</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>选填访问令牌，公开主题请留空</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>选择通知的发送位置。通知始终会显示在应用内；请启用您希望额外接收通知的服务。</translation>
         </message>
@@ -2017,6 +2077,128 @@
         <message>
             <source>Created or updated shortcuts: {paths}</source>
             <translation>已创建或更新快捷方式：{paths}</translation>
+        </message>
+        <message>
+            <source>Bark Notification</source>
+            <translation>Bark 通知</translation>
+        </message>
+        <message>
+            <source>Bark Server URL</source>
+            <translation>Bark 服务地址</translation>
+        </message>
+        <message>
+            <source>Bark Device Key</source>
+            <translation>Bark 设备密钥</translation>
+        </message>
+        <message>
+            <source>Bark Group</source>
+            <translation>Bark 消息分组</translation>
+        </message>
+        <message>
+            <source>Bark Sound</source>
+            <translation>Bark 铃声</translation>
+        </message>
+        <message>
+            <source>Bark Level</source>
+            <translation>Bark 提醒级别</translation>
+        </message>
+        <message>
+            <source>Bark Archive</source>
+            <translation>Bark 历史保存</translation>
+        </message>
+        <message>
+            <source>Send notifications through the Bark iOS app</source>
+            <translation>通过 Bark iOS App 发送通知</translation>
+        </message>
+        <message>
+            <source>Bark server URL; do not change unless needed</source>
+            <translation>Bark 服务地址 URL，无特殊需求请勿更改</translation>
+        </message>
+        <message>
+            <source>Device key registered in the Bark app</source>
+            <translation>在 Bark App 中注册的设备密钥</translation>
+        </message>
+        <message>
+            <source>Notification group; leave empty to send without a group</source>
+            <translation>消息分组；留空不设置分组</translation>
+        </message>
+        <message>
+            <source>Ringtone name; leave empty to use the app default</source>
+            <translation>铃声名称；留空使用 App 默认铃声</translation>
+        </message>
+        <message>
+            <source>Normal: display immediately and wake the screen
+Passive: notification list only
+Time Sensitive: show during Focus
+Critical: sound even in silent mode</source>
+            <translation>普通：立即亮屏显示通知
+静默：仅将通知添加到通知列表
+时效性：专注模式下也能显示
+重要警告：静音模式下也会响铃</translation>
+        </message>
+        <message>
+            <source>Whether to save notifications in Bark history</source>
+            <translation>是否将通知保存到 Bark 历史记录</translation>
+        </message>
+        <message>
+            <source>App Default</source>
+            <translation>跟随 App</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>Do Not Save</source>
+            <translation>不保存</translation>
+        </message>
+        <message>
+            <source>active</source>
+            <translation>普通</translation>
+        </message>
+        <message>
+            <source>passive</source>
+            <translation>静默</translation>
+        </message>
+        <message>
+            <source>timeSensitive</source>
+            <translation>时效性</translation>
+        </message>
+        <message>
+            <source>Bark Icon</source>
+            <translation>Bark 图标</translation>
+        </message>
+        <message>
+            <source>Bark URL</source>
+            <translation>Bark 跳转链接</translation>
+        </message>
+        <message>
+            <source>Notification icon URL; leave empty to use the app default icon</source>
+            <translation>通知图标 URL；留空使用 App 默认图标</translation>
+        </message>
+        <message>
+            <source>Link to open when the notification is tapped</source>
+            <translation>点击通知时打开的链接</translation>
+        </message>
+        <message>
+            <source>critical</source>
+            <translation>重要警告</translation>
+        </message>
+        <message>
+            <source>Child session is not ready. Open the Child Session tab and connect.</source>
+            <translation>子会话未就绪。请打开“子会话”页面并连接。</translation>
+        </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>游戏窗口调整为</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>仅在分辨率不支持时</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>游戏启动后将游戏窗口调整并保持为此尺寸。命令行参数 --resize 优先于此设置</translation>
         </message>
     </context>
     <context>
@@ -3370,6 +3552,10 @@
             <source>WindowsInteraction</source>
             <translation>Windows 交互</translation>
         </message>
+        <message>
+            <source>ChildSession</source>
+            <translation>ChildSession - 在子会话中操作鼠标键盘</translation>
+        </message>
     </context>
     <context>
         <name>ImportWarningDialog</name>
@@ -3914,6 +4100,355 @@
         <message>
             <source>Close</source>
             <translation>关闭</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChildSessionTab</name>
+        <message>
+            <source>Enable</source>
+            <translation>启用</translation>
+        </message>
+        <message>
+            <source>Forget</source>
+            <translation>忘记</translation>
+        </message>
+        <message>
+            <source>Child session sign-in</source>
+            <translation>子会话登录</translation>
+        </message>
+        <message>
+            <source>Enter your Windows account password (not the PIN). For a Microsoft account, this is the Microsoft account password. It is saved in Windows Credential Manager.</source>
+            <translation>请输入 Windows 账户密码（不是 PIN）。微软账户请输入微软账户密码。密码保存在 Windows 凭据管理器中。</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>密码</translation>
+        </message>
+        <message>
+            <source>Child Session</source>
+            <translation>子会话</translation>
+        </message>
+        <message>
+            <source>Child sessions in Windows</source>
+            <translation>Windows 子会话功能</translation>
+        </message>
+        <message>
+            <source>Saved password</source>
+            <translation>已保存的密码</translation>
+        </message>
+        <message>
+            <source>Run the agent as admin</source>
+            <translation>以管理员身份运行代理程序</translation>
+        </message>
+        <message>
+            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
+            <translation>游戏以管理员身份运行时需要；每次会话登录时 Windows 会询问一次。</translation>
+        </message>
+        <message>
+            <source>Close in the child session</source>
+            <translation>在子会话中关闭</translation>
+        </message>
+        <message>
+            <source>Startup apps to close in the child session only, comma separated.</source>
+            <translation>仅在子会话中关闭的开机启动程序，用逗号分隔。</translation>
+        </message>
+        <message>
+            <source>View only</source>
+            <translation>仅查看</translation>
+        </message>
+        <message>
+            <source>Enabled</source>
+            <translation>已启用</translation>
+        </message>
+        <message>
+            <source>Off. Needs admin once.</source>
+            <translation>未启用。需要一次管理员权限。</translation>
+        </message>
+        <message>
+            <source>Not saved</source>
+            <translation>未保存</translation>
+        </message>
+        <message>
+            <source>Enabling child sessions needs admin. Restart this app as admin and try again.</source>
+            <translation>启用子会话需要管理员权限。请以管理员身份重启本程序后重试。</translation>
+        </message>
+        <message>
+            <source>Child sessions enabled.</source>
+            <translation>已启用子会话。</translation>
+        </message>
+        <message>
+            <source>Windows refused to enable child sessions.</source>
+            <translation>Windows 拒绝启用子会话。</translation>
+        </message>
+        <message>
+            <source>Sign in</source>
+            <translation>登录</translation>
+        </message>
+        <message>
+            <source>Windows refused to sign out the child session.</source>
+            <translation>Windows 拒绝注销子会话。</translation>
+        </message>
+        <message>
+            <source>Saved for {user}</source>
+            <translation>已为 {user} 保存</translation>
+        </message>
+        <message>
+            <source>Sign-in failed (code {code}). If your password changed, forget the saved password and connect again.</source>
+            <translation>登录失败（代码 {code}）。如果密码已更改，请忘记已保存的密码后重新连接。</translation>
+        </message>
+        <message>
+            <source>Forget password</source>
+            <translation>忘记密码</translation>
+        </message>
+        <message>
+            <source>admin</source>
+            <translation>管理员</translation>
+        </message>
+        <message>
+            <source>not admin</source>
+            <translation>非管理员</translation>
+        </message>
+        <message>
+            <source>Could not start the session view: {error}</source>
+            <translation>无法启动会话画面：{error}</translation>
+        </message>
+        <message>
+            <source>Not started</source>
+            <translation>未启动</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>启动</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>设置</translation>
+        </message>
+        <message>
+            <source>Runs the game in a separate Windows session, so tasks never use your mouse and keyboard. Select the ChildSession capture to use it. The session stops when ok-script exits.</source>
+            <translation>在独立的 Windows 会话中运行游戏，任务不会占用你的鼠标和键盘。选择 ChildSession 截图方式即可使用。ok-script 退出时会话也会结束。</translation>
+        </message>
+        <message>
+            <source>Start with ok-script</source>
+            <translation>随 ok-script 启动</translation>
+        </message>
+        <message>
+            <source>When the ChildSession capture is selected, start the child session with ok-script.</source>
+            <translation>选择 ChildSession 截图方式时，ok-script 启动后自动启动子会话。</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Starting</source>
+            <translation>启动中</translation>
+        </message>
+        <message>
+            <source>Child sessions are off in Windows. Enable them in Settings.</source>
+            <translation>Windows 未启用子会话，请在设置中启用。</translation>
+        </message>
+        <message>
+            <source>Press Start to sign in the child session.</source>
+            <translation>点击“启动”登录子会话。</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>运行中</translation>
+        </message>
+        <message>
+            <source>game: not started</source>
+            <translation>游戏：未启动</translation>
+        </message>
+        <message>
+            <source>agent: starting, about a minute after sign-in</source>
+            <translation>代理程序：启动中，约在登录一分钟后</translation>
+        </message>
+        <message>
+            <source>Stop the child session?</source>
+            <translation>停止子会话？</translation>
+        </message>
+        <message>
+            <source>Closes the game in the child session. It also stops when ok-script exits.</source>
+            <translation>会关闭子会话中的游戏。ok-script 退出时子会话也会停止。</translation>
+        </message>
+        <message>
+            <source>Session {id}</source>
+            <translation>会话 {id}</translation>
+        </message>
+        <message>
+            <source>agent: {admin}</source>
+            <translation>代理程序：{admin}</translation>
+        </message>
+        <message>
+            <source>game: {title} {width}x{height}</source>
+            <translation>游戏：{title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>此 Windows 账户没有密码，Windows 只允许无密码账户在本机直接登录，不能登录子会话。请为 Windows 账户设置密码后再启动。</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>远程桌面服务已重启，正在重新连接子会话...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>远程桌面服务没有重新启动，请稍后再次启动子会话。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>下载服务器</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK 已过期。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK 无效。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK 已达到今日下载次数上限。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>该 CDK 不适用于此应用。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK 已被封禁。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱未接受该 CDK（错误码 {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>购买 CDK</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>正在验证 CDK…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>无法连接 Mirror酱：{error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CDK 已保存，有效期至 {date}。</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CDK 已保存。</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>更新下载源</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>已保存 CDK，输入新的 CDK 可替换</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>Mirror酱需要 CDK 才能下载更新；没有 CDK 时将从下一个下载源下载。</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>已保存 Mirror酱 CDK。</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>下载服务器</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK 已过期。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK 无效。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK 已达到今日下载次数上限。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>该 CDK 不适用于此应用。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK 已被封禁。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱未接受该 CDK（错误码 {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>购买 CDK</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>正在验证 CDK…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>无法连接 Mirror酱：{error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>选择更新源</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>从哪里下载更新？之后可以在“关于”页面中更改。</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>确定</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>下载速度快，需要 CDK。</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>免费，在部分地区可能较慢或无法访问。</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>请输入 CDK，或选择其他更新源。</translation>
         </message>
     </context>
 </TS>

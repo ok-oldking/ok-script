@@ -40,6 +40,9 @@ class BitBltCaptureMethod(BaseWindowsCaptureMethod):
         self.contexts = {}
 
     def do_get_frame(self):
+        if not self.hwnd_window.hwnd:
+            # No window yet (game starting or closed): nothing to capture.
+            return None
         with self.lock:
             if self.hwnd_window.real_x_offset != 0 or self.hwnd_window.real_y_offset != 0:
                 x = self.hwnd_window.real_x_offset
@@ -95,6 +98,7 @@ class BitBltCaptureMethod(BaseWindowsCaptureMethod):
 
 class ForegroundBitBltCaptureMethod(BaseWindowsCaptureMethod):
     name = "ForegroundBitBlt"
+    foreground_only = True
     short_description = "fastest, foreground only"
     description = (
             "\nCaptures the desktop pixels at the game window position. "

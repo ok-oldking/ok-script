@@ -140,7 +140,11 @@ class Analytics:
 
 
 def get_screen_resolution():
-    user32 = ctypes.windll.user32
+    try:
+        user32 = ctypes.windll.user32
+    except AttributeError:
+        # ctypes.windll exists only on Windows.
+        return "0x0"
     screensize = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
     return f"{screensize[0]}x{screensize[1]}"
 

@@ -15,7 +15,7 @@ from qt_helpers import mouse_click, wait
 from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 
 from ok.core.icons import Icon
-from ok.ui.qt.kit import KitWindow, NavigationView, OptionGroup, Popover, theme
+from ok.ui.qt.kit import ContentLayer, KitWindow, NavigationView, OptionGroup, Popover, theme
 from ok.ui.qt.shell.connection import capture_options, device_details, device_label, interaction_options, \
     split_label
 from ok.ui.qt.shell.nav_icons import FALLBACK, nav_icon
@@ -32,12 +32,18 @@ def make_executor(**overrides):
 
 
 def make_device_manager(device=None, capture=None, interaction=None, methods=None):
-    return SimpleNamespace(
+    from ok.device.DeviceManager import DeviceManager
+
+    manager = SimpleNamespace(
         get_preferred_device=lambda: device,
         get_preferred_capture=lambda: capture,
         windows_capture_config=methods or {},
+        child_session_config=None,
         config={"interaction": interaction, "capture": capture},
     )
+    manager.available_capture_methods = lambda d=None: DeviceManager.available_capture_methods(manager, d)
+    manager.available_interaction_methods = lambda d=None: DeviceManager.available_interaction_methods(manager, d)
+    return manager
 
 
 class TestRunState(unittest.TestCase):
@@ -220,6 +226,23 @@ class TestStartControllerCancel(unittest.TestCase):
         # The run bar's Cancel drops every waiting task.
         controller.cancel_start()
         self.assertFalse(controller.is_task_pending(other))
+
+    def test_direct_do_start_keeps_the_task_pending_until_launch_finishes(self):
+        from ok.core import start_controller as module
+        controller = module.StartController.__new__(module.StartController)
+        task = SimpleNamespace(name="demo")
+        seen = []
+
+        def fake_do_start(started_task, exit_after):
+            seen.append((started_task, controller.is_task_pending(started_task)))
+            return True
+
+        # Headless run_task calls do_start directly; the task must be pending while
+        # the game launches, or _do_start drops it as "cancelled".
+        with patch.object(controller, "_do_start", side_effect=fake_do_start):
+            self.assertTrue(controller.do_start(task))
+        self.assertEqual([(task, True)], seen)
+        self.assertFalse(controller.is_task_pending(task))
 
     def test_task_index_is_tracked_while_the_game_starts(self):
         from ok.core import start_controller as module
@@ -444,6 +467,16 @@ class TestKitWindow(ShellWidgetTestCase):
         self.assertEqual("App", bar.title_label.text())
         self.assertTrue(bar.is_drag_area(QPoint(300, 10)))
         self.assertFalse(bar.is_drag_area(bar.close_button.geometry().center()))
+
+    def test_page_content_does_not_set_the_window_height(self):
+        window = KitWindow()
+        layer = ContentLayer()
+        text = QLabel("word " * 2000)
+        text.setWordWrap(True)
+        QVBoxLayout(layer).addWidget(text)
+        QVBoxLayout(window.body).addWidget(layer)
+        self.assertTrue(layer.layout().hasHeightForWidth())
+        self.assertFalse(window.layout().hasHeightForWidth())
 
 
 if __name__ == "__main__":

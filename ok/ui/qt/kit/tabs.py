@@ -10,26 +10,67 @@ from ok.ui.qt.kit.theme import set_style_property, theme
 
 LOOKS = ("pill", "underline")
 UNDERLINE_HEIGHT = 2
+QWIDGETSIZE_MAX = (1 << 24) - 1  # Qt's maximum widget size; PySide6 does not export it
 
 
 class _TabText(QLabel):
     """A label sized for its selected (semibold) text, so selecting a tab never
-    changes its width and shifts its neighbors."""
+    changes its width and shifts its neighbors. Given less room than that, as
+    in a strip too narrow for all its tabs, it elides the text and shows the
+    full text as a tooltip, instead of cutting the glyphs off."""
 
-    def sizeHint(self) -> QSize:
-        hint = super().sizeHint()
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self._full_text = text
+
+    def full_text(self) -> str:
+        return self._full_text
+
+    def _selected_font(self) -> QFont:
         font = QFont(self.font())
         font.setWeight(QFont.Weight.DemiBold)
-        margins = self.contentsMargins()
+        return font
+
+    def _text_width(self, text: str) -> int:
         # Measured like QLabel measures its own text, plus the fractional advance.
-        metrics = QFontMetrics(font)
-        text_width = max(metrics.boundingRect(QRect(0, 0, 4000, 4000), int(self.alignment()), self.text()).width(),
-                         math.ceil(QFontMetricsF(font).horizontalAdvance(self.text())))
-        width = text_width + margins.left() + margins.right()
-        return QSize(max(hint.width(), width), hint.height())
+        font = self._selected_font()
+        bounds = QFontMetrics(font).boundingRect(QRect(0, 0, 4000, 4000), int(self.alignment()), text)
+        margins = self.contentsMargins()
+        return (max(bounds.width(), math.ceil(QFontMetricsF(font).horizontalAdvance(text)))
+                + margins.left() + margins.right())
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._text_width(self._full_text), super().sizeHint().height())
 
     def minimumSizeHint(self) -> QSize:
-        return self.sizeHint()
+        # Room for the first character and an ellipsis.
+        shortest = self._full_text[:1] + "\u2026" if len(self._full_text) > 1 else self._full_text
+        return QSize(min(self._text_width(shortest), self.sizeHint().width()), super().minimumSizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._elide()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self.updateGeometry()
+            self._elide()
+
+    def _elide(self) -> None:
+        margins = self.contentsMargins()
+        available = self.width() - margins.left() - margins.right()
+        if self._text_width(self._full_text) <= self.width():
+            text = self._full_text
+        else:
+            # Elided in the font it is drawn in, so regular-weight text fills its room.
+            text = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, available)
+        if text != self.text():
+            self.setText(text)
+        tooltip = "" if text == self._full_text else self._full_text
+        parent = self.parentWidget()
+        if parent is not None and parent.toolTip() != tooltip:
+            parent.setToolTip(tooltip)
 
 
 class TabItem(QPushButton):
@@ -67,7 +108,7 @@ class TabItem(QPushButton):
         theme.changed.connect(self._refresh_icon)
 
     def text(self) -> str:
-        return self.text_label.text()
+        return self.text_label.full_text()
 
     def set_count(self, count) -> None:
         self.count_label.setText("" if count is None else str(count))
@@ -89,11 +130,24 @@ class TabItem(QPushButton):
         set_style_property(self.count_label, "selected", checked)
         self._refresh_icon()
 
+    def _chrome_width(self) -> int:
+        """Margins, spacing, icon and count: everything but the text."""
+        layout = self.layout()
+        margins = layout.contentsMargins()
+        parts = [label.sizeHint().width() for label in (self.icon_label, self.count_label) if not label.isHidden()]
+        return margins.left() + margins.right() + sum(parts) + layout.spacing() * len(parts)
+
+    def natural_width(self) -> int:
+        """The width with the full text, whatever cap the strip set on the label."""
+        return self._chrome_width() + self.text_label.sizeHint().width()
+
     def sizeHint(self) -> QSize:
-        return QSize(self.layout().sizeHint().width(), self.height())
+        label = self.text_label
+        return QSize(self._chrome_width() + min(label.sizeHint().width(), label.maximumWidth()), self.height())
 
     def minimumSizeHint(self) -> QSize:
-        return self.sizeHint()
+        # The text elides, so a strip short of room shrinks its tabs instead of clipping them.
+        return QSize(self._chrome_width() + self.text_label.minimumSizeHint().width(), self.height())
 
 
 class TabStrip(QFrame):
@@ -126,6 +180,73 @@ class TabStrip(QFrame):
         self._group.buttonToggled.connect(self._on_toggled)
         self._indicator = SlidingIndicator(self, self._indicator_rect)
         theme.changed.connect(self.update)
+
+    def _natural_width(self) -> int:
+        """The width the tabs take with their full text."""
+        layout = self.layout()
+        margins = layout.contentsMargins()
+        widths = []
+        for index in range(layout.count()):
+            entry = layout.itemAt(index)
+            widget = entry.widget()
+            if widget is None or widget.isHidden():
+                continue
+            if isinstance(widget, TabItem):
+                widths.append(widget.natural_width())
+            else:
+                # The layout item bounds the hint by the widget's fixed size, as a separator has.
+                widths.append(entry.sizeHint().width())
+        frame = self.contentsMargins()  # A QFrame's border, inside which the layout runs
+        return (frame.left() + frame.right() + margins.left() + margins.right() + sum(widths)
+                + layout.spacing() * max(0, len(widths) - 1))
+
+    def sizeHint(self) -> QSize:
+        # As wide as the tabs with their full text, so a parent with room gives it back.
+        return QSize(self._natural_width(), super().sizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_labels()
+
+    def event(self, event) -> bool:
+        result = super().event(event)
+        # Tabs added, removed or re-measured without the strip changing size.
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._fit_labels()
+        return result
+
+    def _fit_labels(self) -> None:
+        """Short of room, cap the longest labels at one width so they elide and the
+        short ones keep their full text, instead of every tab shrinking."""
+        items = [item for item in self._items.values() if not item.isHidden()]
+        labels = [item.text_label for item in items]
+        hints = [label.sizeHint().width() for label in labels]
+        room = self.width() - (self._natural_width() - sum(hints))
+        cap = None
+        if sum(hints) > room:
+            # The largest cap at which the capped labels fit the room.
+            remaining, count = room, len(hints)
+            for hint in sorted(hints):
+                share = remaining // count
+                if hint > share:
+                    cap = share
+                    break
+                remaining -= hint
+                count -= 1
+        changed = False
+        for label, hint in zip(labels, hints):
+            limit = QWIDGETSIZE_MAX if cap is None or hint <= cap else max(cap, label.minimumSizeHint().width())
+            if label.maximumWidth() != limit:
+                label.setMaximumWidth(limit)
+                changed = True
+        if changed:
+            # The layout placed the tabs for the old caps before this resize event ran.
+            for item in items:
+                item.layout().invalidate()
+            self.layout().invalidate()
+            self.layout().activate()
+            for item in items:
+                item.layout().activate()
 
     def _indicator_rect(self, item) -> QRectF:
         rect = QRectF(item.geometry())

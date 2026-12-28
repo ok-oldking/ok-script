@@ -10,12 +10,15 @@ import tempfile
 import threading
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
+from ok import _native
 from ok.feature.Box import Box, sort_boxes
 from ok.feature.Feature import Feature
 from ok.core.events import communicate
@@ -54,6 +57,52 @@ def join_list_elements(input_object) -> str:
         return str(input_object)
 from ok.util.clazz import generate_label_enum
 logger = Logger.get_logger(__name__)
+
+
+# OpenCV and the optional native score filters release the GIL. Keep a
+# process-wide limit on concurrent score maps, including across tasks.
+_match_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ok-match")
+
+
+@dataclass
+class _Match:
+    name: str
+    search: np.ndarray
+    template: np.ndarray
+    mask: np.ndarray | None
+    method: int
+    threshold: float
+    limit: int
+    scale: float
+    size: tuple
+    bounds: tuple
+
+    def run(self):
+        start = time.perf_counter()
+        scores = cv2.matchTemplate(self.search, self.template, self.method, mask=self.mask)
+        matched = time.perf_counter()
+        single = self.limit == 1 and self.method == cv2.TM_CCOEFF_NORMED
+        if single and _native.best_match is not None:
+            locations = _native.best_match(scores, self.threshold)
+        else:
+            np.nan_to_num(scores, copy=False, nan=0, posinf=0, neginf=0)
+            if single:
+                _, value, _, point = cv2.minMaxLoc(scores)
+                locations = [(point, value)] if value >= self.threshold else []
+            else:
+                h, w = self.template.shape[:2]
+                locations = filter_and_sort_matches(scores, self.threshold, w, h)
+        left, top, _, _ = self.bounds
+        boxes = [Box(round(x / self.scale) + left, round(y / self.scale) + top,
+                     *self.size, confidence, self.name) for (x, y), confidence in locations]
+        if not single:
+            sort_boxes(boxes)
+        end = time.perf_counter()
+        if end - start > 0.1:
+            logger.info(f"find_one_feature {self.name} match {(matched - start) * 1000:.2f}ms, "
+                        f"post {(end - matched) * 1000:.2f}ms")
+        return boxes[:self.limit] if self.limit > 0 else boxes
+
 
 class FeatureSet:
     width: int
@@ -109,6 +158,9 @@ class FeatureSet:
 
     def check_size(self, frame) -> bool:
         height, width = frame.shape[:2]
+        return self._check_dimensions(width, height)
+
+    def _check_dimensions(self, width, height) -> bool:
         if self.width == width and self.height == height:
             return self.load_success
         with self.lock:
@@ -213,7 +265,11 @@ class FeatureSet:
     def get_box_by_name(self, mat, category_name):
         if mat is None:
             return None
-        self.check_size(mat)
+        return self.get_box_for_size(mat.shape[1], mat.shape[0], category_name)
+
+    def get_box_for_size(self, width, height, category_name):
+        """Resolve a named feature without requiring a full frame of pixels."""
+        self._check_dimensions(width, height)
         self.ensure_feature(category_name)
         return self.box_dict.get(category_name)
 
@@ -238,11 +294,23 @@ class FeatureSet:
                          to_x=-1, to_y=-1, width=-1, height=-1, box=None, canny_lower=0, canny_higher=0,
                          frame_processor=None, template=None, mask_function=None, match_method=cv2.TM_CCOEFF_NORMED,
                          screenshot=False, limit=0, target_height=0):
-        if mat is None:
+        job = self._prepare_match(mat, category_name, horizontal_variance, vertical_variance,
+                                  threshold, use_gray_scale, x, y, to_x, to_y, width, height, box,
+                                  canny_lower, canny_higher, frame_processor, template, mask_function,
+                                  match_method, screenshot, limit, target_height)
+        if job is None:
             return []
-        start_time = time.time()
+        boxes = job.run()
+        self._draw_matches(job, boxes)
+        return boxes
+
+    def _prepare_match(self, mat, category_name, horizontal_variance, vertical_variance,
+                       threshold, use_gray_scale, x, y, to_x, to_y, width, height, box,
+                       canny_lower, canny_higher, frame_processor, template, mask_function,
+                       match_method, screenshot, limit, target_height, cache=None):
+        if mat is None:
+            return None
         self.check_size(mat)
-        check_size_time = time.time()
 
         if threshold == 0:
             threshold = self.default_threshold
@@ -294,7 +362,6 @@ class FeatureSet:
             search_y2 = min(self.height, round(feature.y + feature_height + y_offset))
 
         search_area = mat[search_y1:search_y2, search_x1:search_x2, :3]
-        prepare_time = time.time()
 
         feature_height, feature_width = template.shape[:2]
         preprocess_key = None
@@ -306,17 +373,21 @@ class FeatureSet:
 
         if cached_template is not None:
             template = cached_template
-        if use_gray_scale:
-            search_area = cv2.cvtColor(search_area, cv2.COLOR_BGR2GRAY)
-            if cached_template is None and len(template.shape) != 2:
-                template = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY)
-        if canny_lower != 0 and canny_higher != 0:
-            if len(search_area.shape) != 2:
+        bounds = (search_x1, search_y1, search_x2, search_y2)
+        # One cache lives only for this invocation, where all options and
+        # the source frame are shared. Different search rectangles stay separate.
+        if preprocess_key is not None:
+            if cache is not None and bounds in cache:
+                search_area = cache[bounds]
+            else:
                 search_area = cv2.cvtColor(search_area, cv2.COLOR_BGR2GRAY)
-            search_area = cv2.Canny(search_area, canny_lower, canny_higher)
+                if canny_lower and canny_higher:
+                    search_area = cv2.Canny(search_area, canny_lower, canny_higher)
+                if cache is not None:
+                    cache[bounds] = search_area
             if cached_template is None and len(template.shape) != 2:
                 template = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY)
-            if cached_template is None:
+            if cached_template is None and canny_lower and canny_higher:
                 template = cv2.Canny(template, canny_lower, canny_higher)
         if feature is not None and preprocess_key is not None and cached_template is None:
             feature.template_cache[preprocess_key] = template
@@ -335,11 +406,17 @@ class FeatureSet:
         if template.shape[1] > search_area.shape[1] or template.shape[0] > search_area.shape[0]:
             logger.error(
                 f'feature template {category_name} {box.name if box else ""} size greater than search area {template.shape} > {search_area.shape}')
-            return []
+            return None
 
         scale_factor = 1.0
         if target_height > 0:
-            search_area, scale_factor = resize_image(search_area, mat.shape[0], target_height)
+            key = ('scaled', bounds)
+            if cache is not None and key in cache:
+                search_area, scale_factor = cache[key]
+            else:
+                search_area, scale_factor = resize_image(search_area, mat.shape[0], target_height)
+                if cache is not None:
+                    cache[key] = search_area, scale_factor
             if scale_factor != 1:
                 resize_key = ('resize', preprocess_key, scale_factor, mask is not None)
                 cached = feature.template_cache.get(resize_key) if feature is not None else None
@@ -366,46 +443,19 @@ class FeatureSet:
             elif search_area.ndim == 2 and template.ndim == 3:
                 search_area = cv2.cvtColor(search_area, cv2.COLOR_GRAY2BGR)
 
-        result = cv2.matchTemplate(search_area, template, match_method,
-                                   mask=mask)
-        np.nan_to_num(result, copy=False, nan=0, posinf=0, neginf=0)
-        match_time = time.time()
-
         if screenshot:
-            logger.info(f'template matching screenshot match_method:{match_method} canny:{canny_lower, canny_higher}')
             communicate.screenshot.emit(mat, "mat", True, None)
             communicate.screenshot.emit(search_area, "search_area", False, box)
             communicate.screenshot.emit(template, "template", False, None)
+        return _Match(category_name, search_area, template, mask, match_method, threshold,
+                      limit, scale_factor, (feature_width, feature_height), bounds)
 
-        boxes = []
-        if limit == 1 and match_method == cv2.TM_CCOEFF_NORMED:
-            min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
-            if max_val >= threshold:
-                x, y = round(max_loc[0] / scale_factor) + search_x1, round(max_loc[1] / scale_factor) + search_y1
-                boxes.append(Box(x, y, feature_width, feature_height, max_val, category_name))
-        else:
-            locations = filter_and_sort_matches(result, threshold, template.shape[1], template.shape[0])
-            for loc in locations:
-                x, y = round(loc[0][0] / scale_factor) + search_x1, round(loc[0][1] / scale_factor) + search_y1
-                confidence = 1.0 if math.isinf(loc[1]) and loc[1] > 0 else loc[1]
-                boxes.append(Box(x, y, feature_width, feature_height, confidence, category_name))
-            boxes = sort_boxes(boxes)
-            if limit > 0:
-                boxes = boxes[:limit]
-        end_time = time.time()
-        if end_time - start_time > 0.1:
-            logger.info(f"find_one_feature {category_name} took {(end_time - start_time) * 1000:.2f}ms "
-                        f"(check_size: {(check_size_time - start_time) * 1000:.2f}ms, "
-                        f"prepare: {(prepare_time - check_size_time) * 1000:.2f}ms, "
-                        f"match: {(match_time - prepare_time) * 1000:.2f}ms, "
-                        f"post: {(end_time - match_time) * 1000:.2f}ms)")
-        if category_name and self._draw_boxes_enabled():
-            communicate.emit_draw_box(category_name, boxes, "red")
-            search_name = "search_" + category_name
-            communicate.emit_draw_box(search_name,
-                                      Box(search_x1, search_y1, search_x2 - search_x1, search_y2 - search_y1,
-                                          name=search_name), "blue")
-        return boxes
+    def _draw_matches(self, job, boxes):
+        if job.name and self._draw_boxes_enabled():
+            communicate.emit_draw_box(job.name, boxes, "red")
+            name = "search_" + job.name
+            x, y, right, bottom = job.bounds
+            communicate.emit_draw_box(name, Box(x, y, right - x, bottom - y, name=name), "blue")
 
     def _draw_boxes_enabled(self):
         if self.debug:
@@ -430,18 +480,29 @@ class FeatureSet:
             return []
         is_list = type(category_name) is list
         names = category_name if is_list else [category_name]
+        options = dict(horizontal_variance=horizontal_variance, vertical_variance=vertical_variance,
+                       threshold=threshold, use_gray_scale=use_gray_scale, x=x, y=y, to_x=to_x, to_y=to_y,
+                       width=width, height=height, box=box, canny_lower=canny_lower, canny_higher=canny_higher,
+                       frame_processor=frame_processor, template=template, mask_function=mask_function,
+                       match_method=match_method, screenshot=screenshot, limit=limit, target_height=target_height)
         results = []
-        for name in names:
-            results += self.find_one_feature(mat=mat, category_name=name,
-                                             horizontal_variance=horizontal_variance,
-                                             vertical_variance=vertical_variance, threshold=threshold,
-                                             use_gray_scale=use_gray_scale, x=x, y=y,
-                                             to_x=to_x, to_y=to_y, width=width, height=height, box=box,
-                                             canny_lower=canny_lower, canny_higher=canny_higher,
-                                             frame_processor=frame_processor,
-                                             template=template, mask_function=mask_function,
-                                             match_method=match_method, screenshot=screenshot, limit=limit,
-                                             target_height=target_height)
+        if (len(names) > 1 and frame_processor is None and mask_function is None and not screenshot
+                and type(self).find_one_feature is FeatureSet.find_one_feature):
+            cache = {}
+            jobs = [job for name in names
+                    if (job := self._prepare_match(mat, name, **options, cache=cache)) is not None]
+            # Tiny searches cost less than dispatching a worker. Resolve feature
+            # metadata and emit overlays on the caller thread in input order.
+            if len(jobs) > 1 and sum(job.search.size for job in jobs) >= 32768:
+                matches = _match_workers.map(_Match.run, jobs)
+            else:
+                matches = map(_Match.run, jobs)
+            for job, boxes in zip(jobs, matches):
+                self._draw_matches(job, boxes)
+                results.extend(boxes)
+        else:
+            for name in names:
+                results.extend(self.find_one_feature(mat, name, **options))
         return sort_boxes(results) if is_list else results
 
 def read_from_json(coco_json, width=-1, height=-1, hcenter_features=None, vcenter_features=None, adjust=True,
@@ -584,6 +645,9 @@ def scale_by_anchor(val, image_dim, screen_dim, scale, center=False):
 
 def filter_and_sort_matches(result, threshold, w, h):
     """Greedy non-maximum suppression: keep the best matches whose w*h boxes do not overlap."""
+    if (_native.filter_matches is not None and result.dtype == np.float32
+            and result.flags.c_contiguous and w > 0 and h > 0):
+        return _native.filter_matches(result, threshold, w, h)
     ys, xs = np.nonzero(result >= threshold)
     if xs.size == 0:
         return []

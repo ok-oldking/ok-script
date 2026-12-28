@@ -2,7 +2,7 @@
 
 import os
 import threading
-import zipfile
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication
@@ -36,27 +36,68 @@ def open_log_folder() -> None:
     open_explorer_folder(Path.cwd() / "logs")
 
 
-def export_logs() -> None:
+_export_lock = threading.Lock()
+
+
+def _export_sources():
+    """(log folders, image folders) as ``(folder, name_in_archive)`` pairs."""
+
+    from ok import og
+    logs = [(Path.cwd() / "logs", "logs")]
+    screenshot = getattr(og.ok, 'screenshot', None)
+    folders = [getattr(screenshot, 'screenshot_folder', None) or Path.cwd() / "screenshots"]
+    click_folder = getattr(screenshot, 'click_screenshot_folder', None)
+    if click_folder:
+        folders.append(click_folder)
+    images = []
+    for folder in folders:
+        name = Path(folder).name or "screenshots"
+        if any(existing == name for _folder, existing in images):
+            name = f"{name}_{len(images)}"
+        images.append((Path(folder), name))
+    return logs, images
+
+
+def _export_logs(zip_path: Path, log_folders, image_folders, info_lines) -> None:
     from ok import og
     from ok.ui.qt.util.Alert import alert_error
-    from ok.util.file import get_downloads_folder
-    app_name = og.config.get('gui_title')
-    downloads_path = Path(get_downloads_folder())
-    zip_path = downloads_path / f"{app_name}-log.zip"
+    from ok.util.log_export import build_log_archive
     try:
-        downloads_path.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
-            for folder in ("screenshots", "logs"):
-                source_dir = Path.cwd() / folder
-                if not source_dir.is_dir():
-                    continue
-                for file_path in source_dir.rglob("*"):
-                    if file_path.is_file():
-                        archive.write(file_path, file_path.relative_to(Path.cwd()))
+        started = time.perf_counter()
+        result = build_log_archive(zip_path, log_folders, image_folders, info_lines=info_lines)
+        logger.info(f'export_logs {zip_path} size={result.size} files={len(result.included)} '
+                    f'left_out_for_size={len(result.skipped_too_large)} truncated={result.truncated} '
+                    f'took={time.perf_counter() - started:.2f}s')
         reveal_in_explorer(zip_path)
     except Exception as e:
-        alert_error(f"{og.app.tr('Export failed')}: {e}", tray=True)
         logger.error('export_logs exception', e)
+        alert_error(f"{og.app.tr('Export failed')}: {e}", tray=True)
+    finally:
+        _export_lock.release()
+
+
+def export_logs() -> None:
+    """Zip the last day of logs and screenshots, at most 20 MB, into Downloads.
+
+    The work runs off the GUI thread; a second click while it runs is ignored.
+    """
+
+    from ok import og
+    from ok.util.file import get_downloads_folder, sanitize_filename
+    if not _export_lock.acquire(blocking=False):
+        logger.info('export_logs already running')
+        return
+    try:
+        app_name = sanitize_filename(str(og.config.get('gui_title') or 'ok-script'))
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        zip_path = Path(get_downloads_folder()) / f"{app_name}-log-{stamp}.zip"
+        log_folders, image_folders = _export_sources()
+        info_lines = [f"app: {og.config.get('gui_title')} {og.config.get('version', '')}".rstrip()]
+        threading.Thread(target=_export_logs, args=(zip_path, log_folders, image_folders, info_lines),
+                         name="ExportLogs", daemon=True).start()
+    except Exception:
+        _export_lock.release()
+        raise
 
 
 def _ocr_log() -> None:

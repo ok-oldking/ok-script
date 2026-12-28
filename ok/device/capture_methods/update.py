@@ -27,6 +27,9 @@ def update_capture_method(config, capture_method, hwnd, exit_event=None, selecte
                     logger.info(f'use WGC capture')
                     return win_graphic
             elif method_name == 'WGC_HDR':
+                if method_name != method_preferences[0] and not _hdr_fallback_allowed(hwnd):
+                    logger.warning('skip WGC_HDR fallback: Windows HDR and Auto HDR are not both enabled')
+                    continue
                 if win_graphic := get_win_graphics_capture(capture_method, hwnd, exit_event, hdr=True):
                     logger.info('use WGC_HDR capture')
                     return win_graphic
@@ -49,6 +52,15 @@ def update_capture_method(config, capture_method, hwnd, exit_event=None, selecte
         logger.error(f'update_capture_method exception, return None: {e}')
         return None
 
+
+def _hdr_fallback_allowed(hwnd):
+    # WGC_HDR darkens an SDR picture, so it may only replace another method
+    # when the game is really shown in HDR.
+    from ok.util.gpu_driver_settings import is_auto_hdr_enabled, is_windows_hdr_enabled
+    return bool(is_windows_hdr_enabled(getattr(hwnd, 'hwnd', None))
+                and is_auto_hdr_enabled(getattr(hwnd, 'exe_full_path', None)))
+
+
 def get_win_graphics_capture(capture_method, hwnd, exit_event, hdr=False):
     if not windows_graphics_available():
         return None
@@ -59,6 +71,7 @@ def get_win_graphics_capture(capture_method, hwnd, exit_event, hdr=False):
     if not hdr and isinstance(capture_method, WindowsGraphicsCaptureHDRMethod):
         capture_method.close()
         capture_method = None
+    reused = isinstance(capture_method, target_method) and getattr(capture_method, "session", None) is not None
     capture_method = get_capture(capture_method, target_method, hwnd, exit_event)
 
     try:
@@ -74,6 +87,14 @@ def get_win_graphics_capture(capture_method, hwnd, exit_event, hdr=False):
         try:
             if _capture_can_produce_frame(capture_method, WGC_FIRST_FRAME_TIMEOUT):
                 return capture_method
+            # WGC only delivers a frame when the window changes, so a reused
+            # session times out on a static window. A new session gets one at once.
+            if reused:
+                logger.info(f'reopen {capture_method.get_name()} after the reused session timed out')
+                capture_method.close()
+                if (capture_method.start_or_stop()
+                        and _capture_can_produce_frame(capture_method, WGC_FIRST_FRAME_TIMEOUT)):
+                    return capture_method
         except CaptureBusyException:
             # Do not close or cache a WGC instance merely because another
             # caller occupied its request lock for the probe interval.

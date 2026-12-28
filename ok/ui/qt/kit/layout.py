@@ -3,12 +3,13 @@ from PySide6.QtWidgets import QLayout
 
 
 class FlowLayout(QLayout):
-    """Lays widgets out left to right and wraps them onto new lines."""
+    """Wraps widgets left to right, with an optional cap on the preferred width."""
 
-    def __init__(self, parent=None, spacing: int = 8):
+    def __init__(self, parent=None, spacing: int = 8, preferred_width: int = None):
         super().__init__(parent)
         self._items = []
         self._spacing = spacing
+        self._preferred_width = preferred_width
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item) -> None:
@@ -44,12 +45,22 @@ class FlowLayout(QLayout):
         self._arrange(rect, apply=True)
 
     def sizeHint(self) -> QSize:
-        return self.minimumSize()
+        minimum = self.minimumSize()
+        if self._preferred_width is None:
+            return minimum
+
+        widths = [item.sizeHint().width() for item in self._items if not item.isEmpty()]
+        margins = self.contentsMargins()
+        single_row_width = sum(widths) + max(0, len(widths) - 1) * self._spacing
+        single_row_width += margins.left() + margins.right()
+        width = max(minimum.width(), min(single_row_width, self._preferred_width))
+        return QSize(width, self.heightForWidth(width))
 
     def minimumSize(self) -> QSize:
         size = QSize()
         for item in self._items:
-            size = size.expandedTo(item.minimumSize())
+            if not item.isEmpty():
+                size = size.expandedTo(item.minimumSize())
         margins = self.contentsMargins()
         return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
 
@@ -58,8 +69,8 @@ class FlowLayout(QLayout):
         area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
         x, y, line_height = area.x(), area.y(), 0
         for item in self._items:
-            if item.widget() is not None and not item.widget().isVisible() and item.widget().parentWidget() \
-                    and item.widget().parentWidget().isVisible():
+            # Layout activation can precede the widget's show event.
+            if item.isEmpty():
                 continue
             hint = item.sizeHint()
             if x + hint.width() > area.right() + 1 and line_height > 0:

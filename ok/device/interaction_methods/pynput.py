@@ -2,6 +2,7 @@ import time
 
 from ok.device.capture_methods.base import BaseCaptureMethod
 from ok.device.interaction_methods.base import BaseInteraction
+from ok.device.interaction_methods.drag import perform_drag
 from ok.device.interaction_methods.keys import is_mouse_button, get_mouse_button, XBUTTON1
 from ok.util.logger import Logger
 from ok.util.process import is_admin
@@ -30,16 +31,43 @@ class PynputInteraction(BaseInteraction):
         'command': 'cmd',
         'meta': 'cmd'
     }
-    def __init__(self, capture: BaseCaptureMethod, hwnd_window):
+    BRING_TO_FRONT_COOLDOWN = 0.5
+    keep_on_top = False
+    _last_bring_to_front = -BRING_TO_FRONT_COOLDOWN
+
+    def __init__(self, capture: BaseCaptureMethod, hwnd_window, keep_on_top=None):
         super().__init__(capture)
         self.hwnd_window = hwnd_window
         self.check_clickable = True
+        if keep_on_top is None:
+            device_manager = getattr(hwnd_window, 'device_manager', None)
+            keep_on_top = bool(getattr(device_manager, 'in_child_session', False))
+        self.keep_on_top = bool(keep_on_top)
+        self._last_bring_to_front = -self.BRING_TO_FRONT_COOLDOWN
         if not is_admin():
             logger.error(f"You must be an admin to use PynputInteraction")
 
+    def _ensure_on_top(self):
+        if self.hwnd_window is None:
+            return False
+        if self.hwnd_window.is_foreground():
+            return True
+        if not getattr(self.hwnd_window, 'exists', True):
+            return False
+        now = time.monotonic()
+        if now - self._last_bring_to_front < self.BRING_TO_FRONT_COOLDOWN:
+            return self.hwnd_window.is_foreground()
+        self._last_bring_to_front = now
+        self.hwnd_window.bring_to_front()
+        return self.hwnd_window.is_foreground()
+
     def clickable(self):
         if self.check_clickable:
-            return self.hwnd_window.is_foreground()
+            if self.hwnd_window.is_foreground():
+                return True
+            if self.keep_on_top:
+                return self._ensure_on_top()
+            return False
         else:
             return True
 
@@ -115,32 +143,19 @@ class PynputInteraction(BaseInteraction):
         controller.position = (abs_x, abs_y)
 
     def swipe(self, x1, y1, x2, y2, duration, settle_time=0):
+        """Drag with the left button; duration in milliseconds. See interaction_methods.drag."""
         from pynput import mouse
-        x1, y1 = self.capture.get_abs_cords(x1, y1)
-        x2, y2 = self.capture.get_abs_cords(x2, y2)
-
+        if not self.clickable():
+            logger.info(f"window in background, not swipeable")
+            return
         controller = mouse.Controller()
-        controller.position = (x1, y1)
-        time.sleep(0.1)
 
-        controller.press(mouse.Button.left)
+        def move(x, y):
+            controller.position = self.capture.get_abs_cords(x, y)
 
-        dx = x2 - x1
-        dy = y2 - y1
-
-        steps = int(duration / 100)
-        if steps <= 0:
-            steps = 1
-
-        step_dx = dx / steps
-        step_dy = dy / steps
-
-        for i in range(steps):
-            controller.position = (x1 + int(i * step_dx), y1 + int(i * step_dy))
-            time.sleep(0.01)
-        controller.position = (x2, y2)
-
-        controller.release(mouse.Button.left)
+        perform_drag(x1, y1, x2, y2, duration / 1000, settle_time=settle_time, move_held=move,
+                     down=lambda x, y: controller.press(mouse.Button.left),
+                     up=lambda x, y: controller.release(mouse.Button.left))
 
     def click(self, x=-1, y=-1, move_back=False, name=None, down_time=0.01, move=False, key="left"):
         from pynput import mouse
@@ -205,6 +220,11 @@ class PynputInteraction(BaseInteraction):
         controller.release(button)
 
     def should_capture(self):
+        # In a child session the game is raised right before input (clickable), not to take a
+        # frame: WGC and BitBlt_RenderFull capture it while another window covers it, so the user
+        # can work in the app's own window while tasks only watch the screen.
+        if self.keep_on_top and not getattr(self.capture, 'foreground_only', False):
+            return True
         return self.clickable()
 
     def on_run(self):

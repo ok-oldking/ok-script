@@ -101,6 +101,10 @@
             <source>Azur Promilia</source>
             <translation>アズールプロミリア</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>アップデートの取得元</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -545,6 +549,10 @@
             <source>Version {version} is available.</source>
             <translation>バージョン {version} が利用可能です。</translation>
         </message>
+        <message>
+            <source>Child Session</source>
+            <translation>子セッション</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -695,6 +703,10 @@
         <message>
             <source>Only use when using AutoHDR (Not Recommended)</source>
             <translation>AutoHDR 使用時のみ使用（非推奨）</translation>
+        </message>
+        <message>
+            <source>ChildSession - Game in the child session, your mouse and keyboard stay free</source>
+            <translation>ChildSession - ゲームを子セッションで実行し、マウスとキーボードを占有しません</translation>
         </message>
     </context>
     <context>
@@ -1749,6 +1761,54 @@
             <translation>通知先の QQ チャンネル ID</translation>
         </message>
         <message>
+            <source>PushPlus Notification</source>
+            <translation>PushPlus 通知</translation>
+        </message>
+        <message>
+            <source>PushPlus Token</source>
+            <translation>PushPlus トークン</translation>
+        </message>
+        <message>
+            <source>PushPlus Topic</source>
+            <translation>PushPlus グループコード</translation>
+        </message>
+        <message>
+            <source>Send notifications through PushPlus (pushplus.plus)</source>
+            <translation>PushPlus（pushplus.plus）で通知を送信</translation>
+        </message>
+        <message>
+            <source>User or message token from pushplus.plus</source>
+            <translation>pushplus.plus のユーザートークンまたはメッセージトークン</translation>
+        </message>
+        <message>
+            <source>Optional group code; leave empty to send only to yourself</source>
+            <translation>任意のグループコード。空の場合は自分のみに送信します</translation>
+        </message>
+        <message>
+            <source>ntfy Notification</source>
+            <translation>ntfy 通知</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>ntfy トピック URL</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>ntfy アクセストークン</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>ntfy（ntfy.sh またはセルフホストサーバー）で通知を送信します</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>トピックの完全な URL（例：https://ntfy.sh/your-topic）</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>任意のアクセストークン。公開トピックの場合は空のままにします</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>通知の配信先を選択します。通知は常にアプリ内に表示されます。追加で受け取りたいプロバイダーを有効にしてください。</translation>
         </message>
@@ -2015,6 +2075,128 @@
         <message>
             <source>Created or updated shortcuts: {paths}</source>
             <translation>ショートカットを作成または更新しました: {paths}</translation>
+        </message>
+        <message>
+            <source>Bark Notification</source>
+            <translation>Bark 通知</translation>
+        </message>
+        <message>
+            <source>Bark Server URL</source>
+            <translation>Bark サーバー URL</translation>
+        </message>
+        <message>
+            <source>Bark Device Key</source>
+            <translation>Bark デバイスキー</translation>
+        </message>
+        <message>
+            <source>Bark Group</source>
+            <translation>Bark グループ</translation>
+        </message>
+        <message>
+            <source>Bark Sound</source>
+            <translation>Bark 通知音</translation>
+        </message>
+        <message>
+            <source>Bark Level</source>
+            <translation>Bark 通知レベル</translation>
+        </message>
+        <message>
+            <source>Bark Archive</source>
+            <translation>Bark 履歴保存</translation>
+        </message>
+        <message>
+            <source>Send notifications through the Bark iOS app</source>
+            <translation>Bark iOS App 経由で通知を送信</translation>
+        </message>
+        <message>
+            <source>Bark server URL; do not change unless needed</source>
+            <translation>Bark サーバーの URL; 必要な場合のみ変更してください</translation>
+        </message>
+        <message>
+            <source>Device key registered in the Bark app</source>
+            <translation>Bark App に登録したデバイスキー</translation>
+        </message>
+        <message>
+            <source>Notification group; leave empty to send without a group</source>
+            <translation>通知グループ; 空欄の場合はグループを指定しません</translation>
+        </message>
+        <message>
+            <source>Ringtone name; leave empty to use the app default</source>
+            <translation>着信音名; 空欄の場合は App の既定音を使用</translation>
+        </message>
+        <message>
+            <source>Normal: display immediately and wake the screen
+Passive: notification list only
+Time Sensitive: show during Focus
+Critical: sound even in silent mode</source>
+            <translation>通常: 画面を点灯してすぐに表示
+サイレント: 通知リストにのみ追加
+即時通知: 集中モードでも表示
+重大な警告: 消音モードでも音を鳴らす</translation>
+        </message>
+        <message>
+            <source>Whether to save notifications in Bark history</source>
+            <translation>Bark の履歴に通知を保存するか選択</translation>
+        </message>
+        <message>
+            <source>App Default</source>
+            <translation>アプリの既定値</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存する</translation>
+        </message>
+        <message>
+            <source>Do Not Save</source>
+            <translation>保存しない</translation>
+        </message>
+        <message>
+            <source>active</source>
+            <translation>通常</translation>
+        </message>
+        <message>
+            <source>passive</source>
+            <translation>サイレント</translation>
+        </message>
+        <message>
+            <source>timeSensitive</source>
+            <translation>即時通知</translation>
+        </message>
+        <message>
+            <source>Bark Icon</source>
+            <translation>Bark アイコン</translation>
+        </message>
+        <message>
+            <source>Bark URL</source>
+            <translation>Bark リンク</translation>
+        </message>
+        <message>
+            <source>Notification icon URL; leave empty to use the app default icon</source>
+            <translation>通知アイコンの URL; 空欄の場合は App の既定アイコンを使用</translation>
+        </message>
+        <message>
+            <source>Link to open when the notification is tapped</source>
+            <translation>通知をタップしたときに開くリンク</translation>
+        </message>
+        <message>
+            <source>critical</source>
+            <translation>重大な警告</translation>
+        </message>
+        <message>
+            <source>Child session is not ready. Open the Child Session tab and connect.</source>
+            <translation>子セッションの準備ができていません。「子セッション」ページを開いて接続してください。</translation>
+        </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>ゲームウィンドウのサイズ</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>非対応の解像度のときのみ</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>ゲーム起動後、ゲームウィンドウをこのサイズに変更して維持します。コマンドライン引数 --resize が優先されます</translation>
         </message>
     </context>
     <context>
@@ -3368,6 +3550,10 @@
             <source>WindowsInteraction</source>
             <translation>Windows 操作</translation>
         </message>
+        <message>
+            <source>ChildSession</source>
+            <translation>ChildSession - 子セッション内でマウスとキーボードを操作</translation>
+        </message>
     </context>
     <context>
         <name>ImportWarningDialog</name>
@@ -3912,6 +4098,355 @@
         <message>
             <source>Close</source>
             <translation>閉じる</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChildSessionTab</name>
+        <message>
+            <source>Enable</source>
+            <translation>有効にする</translation>
+        </message>
+        <message>
+            <source>Forget</source>
+            <translation>削除</translation>
+        </message>
+        <message>
+            <source>Child session sign-in</source>
+            <translation>子セッションのサインイン</translation>
+        </message>
+        <message>
+            <source>Enter your Windows account password (not the PIN). For a Microsoft account, this is the Microsoft account password. It is saved in Windows Credential Manager.</source>
+            <translation>Windows アカウントのパスワードを入力してください（PIN ではありません）。Microsoft アカウントの場合は Microsoft アカウントのパスワードです。Windows 資格情報マネージャーに保存されます。</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>パスワード</translation>
+        </message>
+        <message>
+            <source>Child Session</source>
+            <translation>子セッション</translation>
+        </message>
+        <message>
+            <source>Child sessions in Windows</source>
+            <translation>Windows の子セッション</translation>
+        </message>
+        <message>
+            <source>Saved password</source>
+            <translation>保存済みのパスワード</translation>
+        </message>
+        <message>
+            <source>Run the agent as admin</source>
+            <translation>エージェントを管理者として実行</translation>
+        </message>
+        <message>
+            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
+            <translation>ゲームが管理者として実行される場合に必要です。セッションのサインインごとに Windows が一度確認します。</translation>
+        </message>
+        <message>
+            <source>Close in the child session</source>
+            <translation>子セッションで閉じる</translation>
+        </message>
+        <message>
+            <source>Startup apps to close in the child session only, comma separated.</source>
+            <translation>子セッションでのみ閉じるスタートアップアプリ（カンマ区切り）。</translation>
+        </message>
+        <message>
+            <source>View only</source>
+            <translation>表示のみ</translation>
+        </message>
+        <message>
+            <source>Enabled</source>
+            <translation>有効</translation>
+        </message>
+        <message>
+            <source>Off. Needs admin once.</source>
+            <translation>オフです。一度だけ管理者権限が必要です。</translation>
+        </message>
+        <message>
+            <source>Not saved</source>
+            <translation>未保存</translation>
+        </message>
+        <message>
+            <source>Enabling child sessions needs admin. Restart this app as admin and try again.</source>
+            <translation>子セッションを有効にするには管理者権限が必要です。このアプリを管理者として再起動してから再試行してください。</translation>
+        </message>
+        <message>
+            <source>Child sessions enabled.</source>
+            <translation>子セッションを有効にしました。</translation>
+        </message>
+        <message>
+            <source>Windows refused to enable child sessions.</source>
+            <translation>Windows が子セッションの有効化を拒否しました。</translation>
+        </message>
+        <message>
+            <source>Sign in</source>
+            <translation>サインイン</translation>
+        </message>
+        <message>
+            <source>Windows refused to sign out the child session.</source>
+            <translation>Windows が子セッションのサインアウトを拒否しました。</translation>
+        </message>
+        <message>
+            <source>Saved for {user}</source>
+            <translation>{user} 用に保存済み</translation>
+        </message>
+        <message>
+            <source>Sign-in failed (code {code}). If your password changed, forget the saved password and connect again.</source>
+            <translation>サインインに失敗しました（コード {code}）。パスワードを変更した場合は、保存済みのパスワードを削除して再接続してください。</translation>
+        </message>
+        <message>
+            <source>Forget password</source>
+            <translation>パスワードを削除</translation>
+        </message>
+        <message>
+            <source>admin</source>
+            <translation>管理者</translation>
+        </message>
+        <message>
+            <source>not admin</source>
+            <translation>管理者ではない</translation>
+        </message>
+        <message>
+            <source>Could not start the session view: {error}</source>
+            <translation>セッション画面を開始できません: {error}</translation>
+        </message>
+        <message>
+            <source>Not started</source>
+            <translation>未起動</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>開始</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>設定</translation>
+        </message>
+        <message>
+            <source>Runs the game in a separate Windows session, so tasks never use your mouse and keyboard. Select the ChildSession capture to use it. The session stops when ok-script exits.</source>
+            <translation>別の Windows セッションでゲームを実行するため、タスクがあなたのマウスとキーボードを使うことはありません。ChildSession キャプチャを選ぶと使えます。ok-script を終了するとセッションも終了します。</translation>
+        </message>
+        <message>
+            <source>Start with ok-script</source>
+            <translation>ok-script と一緒に開始</translation>
+        </message>
+        <message>
+            <source>When the ChildSession capture is selected, start the child session with ok-script.</source>
+            <translation>ChildSession キャプチャを選択している場合、ok-script の起動時に子セッションを開始します。</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Starting</source>
+            <translation>開始中</translation>
+        </message>
+        <message>
+            <source>Child sessions are off in Windows. Enable them in Settings.</source>
+            <translation>Windows の子セッションがオフです。設定で有効にしてください。</translation>
+        </message>
+        <message>
+            <source>Press Start to sign in the child session.</source>
+            <translation>「開始」を押すと子セッションにサインインします。</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>実行中</translation>
+        </message>
+        <message>
+            <source>game: not started</source>
+            <translation>ゲーム: 未起動</translation>
+        </message>
+        <message>
+            <source>agent: starting, about a minute after sign-in</source>
+            <translation>エージェント: 起動中（サインインから約 1 分後）</translation>
+        </message>
+        <message>
+            <source>Stop the child session?</source>
+            <translation>子セッションを停止しますか？</translation>
+        </message>
+        <message>
+            <source>Closes the game in the child session. It also stops when ok-script exits.</source>
+            <translation>子セッションのゲームを終了します。ok-script を終了したときも停止します。</translation>
+        </message>
+        <message>
+            <source>Session {id}</source>
+            <translation>セッション {id}</translation>
+        </message>
+        <message>
+            <source>agent: {admin}</source>
+            <translation>エージェント: {admin}</translation>
+        </message>
+        <message>
+            <source>game: {title} {width}x{height}</source>
+            <translation>ゲーム: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>この Windows アカウントにはパスワードがありません。Windows はパスワードのないアカウントに、このコンピューターでの直接サインインのみを許可し、子セッションへのサインインは許可しません。Windows アカウントにパスワードを設定してから、もう一度開始してください。</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>リモート デスクトップ サービスが再起動しました。子セッションに再接続しています...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>リモート デスクトップ サービスが再起動しませんでした。後でもう一度子セッションを開始してください。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>ダウンロードサーバー</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK の有効期限が切れています。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK が無効です。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK は本日のダウンロード上限に達しました。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>この CDK はこのアプリ用ではありません。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK はブロックされています。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱は CDK を受け付けませんでした（コード {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>CDK を購入</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>CDK を確認しています…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Mirror酱に接続できません：{error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CDK を保存しました。有効期限は {date} です。</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CDK を保存しました。</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>アップデートの取得元</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>CDK は保存済みです。新しい CDK を入力すると置き換えます</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>Mirror酱からアップデートをダウンロードするには CDK が必要です。CDK がない場合は次の取得元からダウンロードします。</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>Mirror酱の CDK は保存済みです。</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>Mirror酱</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>ダウンロードサーバー</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>CDK の有効期限が切れています。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>CDK が無効です。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>CDK は本日のダウンロード上限に達しました。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>この CDK はこのアプリ用ではありません。</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>CDK はブロックされています。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>Mirror酱は CDK を受け付けませんでした（コード {code}）。</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>Mirror酱 CDK</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>CDK を購入</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>CDK を確認しています…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Mirror酱に接続できません：{error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>アップデートの取得元を選択</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>アップデートをどこからダウンロードしますか？後で「情報」ページで変更できます。</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>確定</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>高速ダウンロード、CDK が必要です。</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>無料。地域によっては遅い、または接続できない場合があります。</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>CDK を入力するか、別の取得元を選択してください。</translation>
         </message>
     </context>
 </TS>

@@ -66,7 +66,7 @@ def test_http_connection_and_tools_end_to_end(development, mode, monkeypatch):
             async with Client(transport, mode=mode) as client:
                 listing = await client.list_tools()
                 assert {tool.name for tool in listing.tools} == {
-                    'run_task', 'get_run_status', 'stop_task', 'screenshot',
+                    'run_task', 'run_code', 'get_run_status', 'stop_task', 'screenshot',
                     'list_skills', 'get_skill', 'list_tasks', 'reload_tasks', 'exit_process'}
                 skills = await client.call_tool('list_skills')
                 assert not skills.is_error, skills
@@ -121,6 +121,15 @@ def test_http_connection_and_tools_end_to_end(development, mode, monkeypatch):
                         break
                     await asyncio.sleep(0.01)
                 assert status.structured_content['state'] == 'succeeded', status
+                code = await client.call_tool('run_code', {'source': 'self.frame.shape'})
+                assert not code.is_error, code
+                for _ in range(100):
+                    status = await client.call_tool('get_run_status', {'run_id': code.structured_content['run_id']})
+                    if status.structured_content['state'] in {'succeeded', 'failed', 'cancelled'}:
+                        break
+                    await asyncio.sleep(0.01)
+                assert status.structured_content['state'] == 'succeeded', status
+                assert status.structured_content['operation'] == 'run_code'
                 image = await client.call_tool('screenshot')
                 assert not image.is_error, image
                 assert image.structured_content['cached'] is False
@@ -305,7 +314,21 @@ def test_fallback_increments_past_each_occupied_port(occupied_ports):
         assert listener.getsockname() == ('127.0.0.1', occupied_ports + 2)
 
 
-@pytest.mark.parametrize('error', [PermissionError(errno.EACCES, 'denied'),
+def test_fallback_increments_past_eacces_port_conflict(monkeypatch):
+    seen = []
+
+    def bind_or_eacces(address):
+        seen.append(address[1])
+        if address[1] == 8765:
+            raise PermissionError(errno.EACCES, 'denied')
+        return 'bound-socket'
+
+    monkeypatch.setattr(socket, 'create_server', bind_or_eacces)
+    assert bind_mcp_socket(8765) == 'bound-socket'
+    assert seen == [8765, 8766]
+
+
+@pytest.mark.parametrize('error', [OSError(errno.EADDRNOTAVAIL, 'unavailable'),
                                  OSError(errno.EAFNOSUPPORT, 'unsupported')])
 def test_fallback_does_not_hide_other_bind_errors(monkeypatch, error):
     def fail(address):

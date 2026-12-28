@@ -11,9 +11,11 @@ __pycache__/
 *$py.class
 
 # C extensions
+/ok/_bin/
 *.so
 *.c
 *.cpp
+!native/*.cpp
 # Distribution / packaging
 .Python
 ./config/

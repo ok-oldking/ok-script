@@ -46,6 +46,11 @@ class IGraphicsCaptureSession3(IInspectable):
     pass
 
 
+@GUID('67C0EA62-1F85-5061-925A-239BE0AC09CB')
+class IGraphicsCaptureSession5(IInspectable):
+    pass
+
+
 @GUID('3628E81B-3CAC-4C60-B7F4-23CE0E0C3356')
 class IGraphicsCaptureItemInterop(IUnknown):
     pass
@@ -103,6 +108,9 @@ define_winrt_com_method(IGraphicsCaptureSession2, 'put_IsCursorCaptureEnabled', 
 
 define_winrt_com_method(IGraphicsCaptureSession3, 'get_IsBorderRequired', propget=c_bool)
 define_winrt_com_method(IGraphicsCaptureSession3, 'put_IsBorderRequired', propput=c_bool)
+
+define_winrt_com_method(IGraphicsCaptureSession5, 'get_MinUpdateInterval', propget=c_int64)
+define_winrt_com_method(IGraphicsCaptureSession5, 'put_MinUpdateInterval', propput=c_int64)
 
 define_winrt_com_method(IGraphicsCaptureItemInterop, 'CreateForWindow', HWND, REFGUID, retval=GraphicsCaptureItem)
 define_winrt_com_method(IGraphicsCaptureItemInterop, 'CreateForMonitor', HMONITOR, REFGUID, retval=GraphicsCaptureItem)

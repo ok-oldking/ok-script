@@ -1,4 +1,6 @@
 recursive-include ok *
+prune ok/_bin
+include native/setup.py native/*.cpp native/*.h
 recursive-include .agents/skills *
 include docs/mcp.md
 include docs/agent-setup.md

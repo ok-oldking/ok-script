@@ -103,6 +103,12 @@ class TestGpuDriverSettings(unittest.TestCase):
             self.assertIsNone(gpu_settings.is_nvidia_rtx_hdr_enabled(r"C:\Game\game.exe"))
         read_db.assert_not_called()
 
+    def test_rtx_dynamic_vibrance_does_not_fall_back_to_unscoped_database(self):
+        with patch.object(gpu_settings, "_scan_nvapi_profiles", return_value=[]), \
+                patch.object(gpu_settings, "_read_nv_drs_db_values", return_value=[1, 1, 1, 1]) as read_db:
+            self.assertIsNone(gpu_settings.is_nvidia_rtx_dynamic_vibrance_enabled())
+        read_db.assert_not_called()
+
     def test_unknown_nvidia_filter_profile_does_not_block_detected_features(self):
         with patch.object(gpu_settings, "os") as fake_os, \
                 patch.object(gpu_settings, "is_windows_hdr_enabled", return_value=None), \
@@ -256,6 +262,47 @@ class TestGpuDriverSettings(unittest.TestCase):
             '"drsName": "othergame.exe"\nGameFilter  current active slot =  1\n', r'C:\Game\game.exe',
         )
         self.assertIsNone(slot)
+
+    def test_get_enabled_skips_in_remote_session(self):
+        with patch.object(gpu_settings, "os") as fake_os, \
+                patch.object(gpu_settings, "_is_remote_session", return_value=True), \
+                patch.object(gpu_settings, "is_windows_hdr_enabled") as hdr_enabled, \
+                patch.object(gpu_settings, "is_nvidia_image_sharpening_enabled") as nv_sharpening, \
+                patch.object(gpu_settings, "is_amd_image_sharpening_enabled") as amd_sharpening:
+            fake_os.name = "nt"
+            result = gpu_settings.get_enabled_gpu_driver_post_processing(r"C:\Game\game.exe", 100)
+
+        self.assertEqual([], result)
+        hdr_enabled.assert_not_called()
+        nv_sharpening.assert_not_called()
+        amd_sharpening.assert_not_called()
+
+    def test_is_remote_session_detects_rdp_env_and_system_metrics(self):
+        with patch.object(gpu_settings, "os") as fake_os, \
+                patch.object(gpu_settings.ctypes, "WinDLL") as windll:
+            fake_os.name = "nt"
+            fake_os.environ = {"SESSIONNAME": "RDP-Tcp#3"}
+            self.assertTrue(gpu_settings._is_remote_session())
+            windll.assert_not_called()
+
+        for metric_value, expected in ((1, True), (0, False)):
+            with self.subTest(metric_value=metric_value):
+                fake_user32 = MagicMock()
+                fake_user32.GetSystemMetrics.return_value = metric_value
+                with patch.object(gpu_settings, "os") as fake_os, \
+                        patch.object(gpu_settings.ctypes, "WinDLL", return_value=fake_user32):
+                    fake_os.name = "nt"
+                    fake_os.environ = {"SESSIONNAME": "Console"}
+                    self.assertIs(expected, gpu_settings._is_remote_session())
+                fake_user32.GetSystemMetrics.assert_called_once_with(gpu_settings.SM_REMOTESESSION)
+
+    def test_nvapi_drs_session_skips_in_remote_session(self):
+        with patch.object(gpu_settings, "_is_remote_session", return_value=True), \
+                patch.object(gpu_settings, "_NvApi") as nvapi_cls:
+            with self.assertRaises(gpu_settings.NvApiUnavailable):
+                with gpu_settings._nvapi_drs_session():
+                    pass
+        nvapi_cls.assert_not_called()
 
 
 if __name__ == "__main__":

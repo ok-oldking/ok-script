@@ -8,6 +8,8 @@ CAPTURE_BUSY_WAIT = 5.0
 class BaseCaptureMethod:
     name = "None"
     description = ""
+    # Frames only come while the game window is in front (it reads the screen, not the window).
+    foreground_only = False
 
     def __init__(self):
         self._size = (0, 0)
@@ -62,7 +64,8 @@ class BaseCaptureMethod:
             raise CaptureException(str(e)) from e
 
     def __str__(self):
-        return f'{self.get_name()}_{self.width}x{self.height}'
+        # Use the last measured size: formatting for a log line must not capture a frame.
+        return f'{self.get_name()}_{self._size[0]}x{self._size[1]}'
 
     def do_get_frame(self):
         pass
@@ -96,6 +99,14 @@ class BaseWindowsCaptureMethod(BaseCaptureMethod):
     @hwnd_window.setter
     def hwnd_window(self, hwnd_window):
         self._hwnd_window = hwnd_window
+
+    def get_frame(self, busy_wait=0):
+        frame = super().get_frame(busy_wait)
+        report = getattr(self._hwnd_window, 'report_frame_size', None)
+        if frame is not None and report is not None:
+            # Lets a --resize size be restored when the game changes its window size.
+            report(frame.shape[1], frame.shape[0])
+        return frame
 
     def connected(self):
         return self._hwnd_window is not None and self._hwnd_window.exists and self._hwnd_window.hwnd > 0

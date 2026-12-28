@@ -5,6 +5,7 @@ import pydirectinput
 
 from ok.device.capture_methods.base import BaseCaptureMethod
 from ok.device.interaction_methods.base import BaseInteraction
+from ok.device.interaction_methods.drag import perform_drag
 from ok.device.interaction_methods.keys import (
     normalize_pydirect_key, is_mouse_button, get_mouse_button,
     MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP
@@ -95,26 +96,17 @@ class PyDirectInteraction(BaseInteraction):
         mouse.move(x, y)
 
     def swipe(self, x1, y1, x2, y2, duration, settle_time=0):
-        x1, y1 = self.capture.get_abs_cords(x1, y1)
-        x2, y2 = self.capture.get_abs_cords(x2, y2)
+        """Drag with the left button; duration in milliseconds. See interaction_methods.drag."""
+        if not self.clickable():
+            logger.info(f"window in background, not swipeable")
+            return
 
-        pydirectinput.moveTo(x1, y1)
-        time.sleep(0.1)
+        def move(x, y):  # _pause=False: pydirectinput.PAUSE would add 0.1 s per move
+            pydirectinput.moveTo(*self.capture.get_abs_cords(x, y), _pause=False)
 
-        pydirectinput.mouseDown()
-
-        dx = x2 - x1
-        dy = y2 - y1
-
-        steps = int(duration / 100)
-
-        step_dx = dx / steps
-        step_dy = dy / steps
-
-        for i in range(steps):
-            pydirectinput.moveTo(x1 + int(i * step_dx), y1 + int(i * step_dy))
-            time.sleep(0.01)
-        pydirectinput.mouseUp()
+        perform_drag(x1, y1, x2, y2, duration / 1000, settle_time=settle_time, move_held=move,
+                     down=lambda x, y: pydirectinput.mouseDown(_pause=False),
+                     up=lambda x, y: pydirectinput.mouseUp(_pause=False))
 
     def click(self, x=-1, y=-1, move_back=False, name=None, down_time=0.01, move=False, key="left"):
         super().click(x, y, name=name)

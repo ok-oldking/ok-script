@@ -101,6 +101,10 @@
             <source>Azur Promilia</source>
             <translation>Azur Promilia</translation>
         </message>
+        <message>
+            <source>Update source</source>
+            <translation>Update source</translation>
+        </message>
     </context>
     <context>
         <name>ActWindow</name>
@@ -535,6 +539,10 @@
             <source>Version {version} is available.</source>
             <translation>Version {version} is available.</translation>
         </message>
+        <message>
+            <source>Child Session</source>
+            <translation>Child Session</translation>
+        </message>
     </context>
     <context>
         <name>MessageWindow</name>
@@ -697,6 +705,10 @@
         <message>
             <source>Only use when using AutoHDR (Not Recommended)</source>
             <translation>Only use when using AutoHDR (Not Recommended)</translation>
+        </message>
+        <message>
+            <source>ChildSession - Game in the child session, your mouse and keyboard stay free</source>
+            <translation>ChildSession - Game in the child session, your mouse and keyboard stay free</translation>
         </message>
     </context>
     <context>
@@ -1755,6 +1767,54 @@
             <translation>QQ channel ID to receive notifications</translation>
         </message>
         <message>
+            <source>PushPlus Notification</source>
+            <translation>PushPlus Notification</translation>
+        </message>
+        <message>
+            <source>PushPlus Token</source>
+            <translation>PushPlus Token</translation>
+        </message>
+        <message>
+            <source>PushPlus Topic</source>
+            <translation>PushPlus Topic</translation>
+        </message>
+        <message>
+            <source>Send notifications through PushPlus (pushplus.plus)</source>
+            <translation>Send notifications through PushPlus (pushplus.plus)</translation>
+        </message>
+        <message>
+            <source>User or message token from pushplus.plus</source>
+            <translation>User or message token from pushplus.plus</translation>
+        </message>
+        <message>
+            <source>Optional group code; leave empty to send only to yourself</source>
+            <translation>Optional group code; leave empty to send only to yourself</translation>
+        </message>
+        <message>
+            <source>ntfy Notification</source>
+            <translation>ntfy Notification</translation>
+        </message>
+        <message>
+            <source>ntfy Topic URL</source>
+            <translation>ntfy Topic URL</translation>
+        </message>
+        <message>
+            <source>ntfy Access Token</source>
+            <translation>ntfy Access Token</translation>
+        </message>
+        <message>
+            <source>Send notifications through ntfy (ntfy.sh or a self-hosted server)</source>
+            <translation>Send notifications through ntfy (ntfy.sh or a self-hosted server)</translation>
+        </message>
+        <message>
+            <source>Full topic URL, e.g. https://ntfy.sh/your-topic</source>
+            <translation>Full topic URL, e.g. https://ntfy.sh/your-topic</translation>
+        </message>
+        <message>
+            <source>Optional access token; leave empty for public topics</source>
+            <translation>Optional access token; leave empty for public topics</translation>
+        </message>
+        <message>
             <source>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</source>
             <translation>Choose where notifications are delivered. Notifications always appear in the app; enable any additional providers you want to receive them.</translation>
         </message>
@@ -2021,6 +2081,128 @@
         <message>
             <source>Created or updated shortcuts: {paths}</source>
             <translation>Created or updated shortcuts: {paths}</translation>
+        </message>
+        <message>
+            <source>Bark Notification</source>
+            <translation>Bark Notification</translation>
+        </message>
+        <message>
+            <source>Bark Server URL</source>
+            <translation>Bark Server URL</translation>
+        </message>
+        <message>
+            <source>Bark Device Key</source>
+            <translation>Bark Device Key</translation>
+        </message>
+        <message>
+            <source>Bark Group</source>
+            <translation>Bark Group</translation>
+        </message>
+        <message>
+            <source>Bark Sound</source>
+            <translation>Bark Sound</translation>
+        </message>
+        <message>
+            <source>Bark Level</source>
+            <translation>Bark Level</translation>
+        </message>
+        <message>
+            <source>Bark Archive</source>
+            <translation>Bark Archive</translation>
+        </message>
+        <message>
+            <source>Send notifications through the Bark iOS app</source>
+            <translation>Send notifications through the Bark iOS app</translation>
+        </message>
+        <message>
+            <source>Bark server URL; do not change unless needed</source>
+            <translation>Bark server URL; do not change unless needed</translation>
+        </message>
+        <message>
+            <source>Device key registered in the Bark app</source>
+            <translation>Device key registered in the Bark app</translation>
+        </message>
+        <message>
+            <source>Notification group; leave empty to send without a group</source>
+            <translation>Notification group; leave empty to send without a group</translation>
+        </message>
+        <message>
+            <source>Ringtone name; leave empty to use the app default</source>
+            <translation>Ringtone name; leave empty to use the app default</translation>
+        </message>
+        <message>
+            <source>Normal: display immediately and wake the screen
+Passive: notification list only
+Time Sensitive: show during Focus
+Critical: sound even in silent mode</source>
+            <translation>Normal: display immediately and wake the screen
+Passive: notification list only
+Time Sensitive: show during Focus
+Critical: sound even in silent mode</translation>
+        </message>
+        <message>
+            <source>Whether to save notifications in Bark history</source>
+            <translation>Whether to save notifications in Bark history</translation>
+        </message>
+        <message>
+            <source>App Default</source>
+            <translation>App Default</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Save</translation>
+        </message>
+        <message>
+            <source>Do Not Save</source>
+            <translation>Do Not Save</translation>
+        </message>
+        <message>
+            <source>active</source>
+            <translation>active</translation>
+        </message>
+        <message>
+            <source>passive</source>
+            <translation>passive</translation>
+        </message>
+        <message>
+            <source>timeSensitive</source>
+            <translation>timeSensitive</translation>
+        </message>
+        <message>
+            <source>Bark Icon</source>
+            <translation>Bark Icon</translation>
+        </message>
+        <message>
+            <source>Bark URL</source>
+            <translation>Bark URL</translation>
+        </message>
+        <message>
+            <source>Notification icon URL; leave empty to use the app default icon</source>
+            <translation>Notification icon URL; leave empty to use the app default icon</translation>
+        </message>
+        <message>
+            <source>Link to open when the notification is tapped</source>
+            <translation>Link to open when the notification is tapped</translation>
+        </message>
+        <message>
+            <source>critical</source>
+            <translation>Critical alert</translation>
+        </message>
+        <message>
+            <source>Child session is not ready. Open the Child Session tab and connect.</source>
+            <translation>Child session is not ready. Open the Child Session tab and connect.</translation>
+        </message>
+        <message>
+            <source>Resize Game Window To</source>
+            <translation>Resize Game Window To</translation>
+        </message>
+        <message>
+            <source>Only When Unsupported</source>
+            <translation>Only When Unsupported</translation>
+        </message>
+        <message>
+            <source>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</source>
+            <translation>Size the game window is resized to and kept at after the game starts. The --resize command line argument overrides it</translation>
         </message>
     </context>
     <context>
@@ -3374,6 +3556,10 @@
             <source>WindowsInteraction</source>
             <translation>WindowsInteraction</translation>
         </message>
+        <message>
+            <source>ChildSession</source>
+            <translation>ChildSession</translation>
+        </message>
     </context>
     <context>
         <name>ImportWarningDialog</name>
@@ -3918,6 +4104,355 @@
         <message>
             <source>Close</source>
             <translation>Close</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChildSessionTab</name>
+        <message>
+            <source>Enable</source>
+            <translation>Enable</translation>
+        </message>
+        <message>
+            <source>Forget</source>
+            <translation>Forget</translation>
+        </message>
+        <message>
+            <source>Child session sign-in</source>
+            <translation>Child session sign-in</translation>
+        </message>
+        <message>
+            <source>Enter your Windows account password (not the PIN). For a Microsoft account, this is the Microsoft account password. It is saved in Windows Credential Manager.</source>
+            <translation>Enter your Windows account password (not the PIN). For a Microsoft account, this is the Microsoft account password. It is saved in Windows Credential Manager.</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>Password</translation>
+        </message>
+        <message>
+            <source>Child Session</source>
+            <translation>Child Session</translation>
+        </message>
+        <message>
+            <source>Child sessions in Windows</source>
+            <translation>Child sessions in Windows</translation>
+        </message>
+        <message>
+            <source>Saved password</source>
+            <translation>Saved password</translation>
+        </message>
+        <message>
+            <source>Run the agent as admin</source>
+            <translation>Run the agent as admin</translation>
+        </message>
+        <message>
+            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
+            <translation>Needed when the game runs as admin; Windows asks once per session sign-in.</translation>
+        </message>
+        <message>
+            <source>Close in the child session</source>
+            <translation>Close in the child session</translation>
+        </message>
+        <message>
+            <source>Startup apps to close in the child session only, comma separated.</source>
+            <translation>Startup apps to close in the child session only, comma separated.</translation>
+        </message>
+        <message>
+            <source>View only</source>
+            <translation>View only</translation>
+        </message>
+        <message>
+            <source>Enabled</source>
+            <translation>Enabled</translation>
+        </message>
+        <message>
+            <source>Off. Needs admin once.</source>
+            <translation>Off. Needs admin once.</translation>
+        </message>
+        <message>
+            <source>Not saved</source>
+            <translation>Not saved</translation>
+        </message>
+        <message>
+            <source>Enabling child sessions needs admin. Restart this app as admin and try again.</source>
+            <translation>Enabling child sessions needs admin. Restart this app as admin and try again.</translation>
+        </message>
+        <message>
+            <source>Child sessions enabled.</source>
+            <translation>Child sessions enabled.</translation>
+        </message>
+        <message>
+            <source>Windows refused to enable child sessions.</source>
+            <translation>Windows refused to enable child sessions.</translation>
+        </message>
+        <message>
+            <source>Sign in</source>
+            <translation>Sign in</translation>
+        </message>
+        <message>
+            <source>Windows refused to sign out the child session.</source>
+            <translation>Windows refused to sign out the child session.</translation>
+        </message>
+        <message>
+            <source>Saved for {user}</source>
+            <translation>Saved for {user}</translation>
+        </message>
+        <message>
+            <source>Sign-in failed (code {code}). If your password changed, forget the saved password and connect again.</source>
+            <translation>Sign-in failed (code {code}). If your password changed, forget the saved password and connect again.</translation>
+        </message>
+        <message>
+            <source>Forget password</source>
+            <translation>Forget password</translation>
+        </message>
+        <message>
+            <source>admin</source>
+            <translation>admin</translation>
+        </message>
+        <message>
+            <source>not admin</source>
+            <translation>not admin</translation>
+        </message>
+        <message>
+            <source>Could not start the session view: {error}</source>
+            <translation>Could not start the session view: {error}</translation>
+        </message>
+        <message>
+            <source>Not started</source>
+            <translation>Not started</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>Start</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>Settings</translation>
+        </message>
+        <message>
+            <source>Runs the game in a separate Windows session, so tasks never use your mouse and keyboard. Select the ChildSession capture to use it. The session stops when ok-script exits.</source>
+            <translation>Runs the game in a separate Windows session, so tasks never use your mouse and keyboard. Select the ChildSession capture to use it. The session stops when ok-script exits.</translation>
+        </message>
+        <message>
+            <source>Start with ok-script</source>
+            <translation>Start with ok-script</translation>
+        </message>
+        <message>
+            <source>When the ChildSession capture is selected, start the child session with ok-script.</source>
+            <translation>When the ChildSession capture is selected, start the child session with ok-script.</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Stop</translation>
+        </message>
+        <message>
+            <source>Starting</source>
+            <translation>Starting</translation>
+        </message>
+        <message>
+            <source>Child sessions are off in Windows. Enable them in Settings.</source>
+            <translation>Child sessions are off in Windows. Enable them in Settings.</translation>
+        </message>
+        <message>
+            <source>Press Start to sign in the child session.</source>
+            <translation>Press Start to sign in the child session.</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>Running</translation>
+        </message>
+        <message>
+            <source>game: not started</source>
+            <translation>game: not started</translation>
+        </message>
+        <message>
+            <source>agent: starting, about a minute after sign-in</source>
+            <translation>agent: starting, about a minute after sign-in</translation>
+        </message>
+        <message>
+            <source>Stop the child session?</source>
+            <translation>Stop the child session?</translation>
+        </message>
+        <message>
+            <source>Closes the game in the child session. It also stops when ok-script exits.</source>
+            <translation>Closes the game in the child session. It also stops when ok-script exits.</translation>
+        </message>
+        <message>
+            <source>Session {id}</source>
+            <translation>Session {id}</translation>
+        </message>
+        <message>
+            <source>agent: {admin}</source>
+            <translation>agent: {admin}</translation>
+        </message>
+        <message>
+            <source>game: {title} {width}x{height}</source>
+            <translation>game: {title} {width}x{height}</translation>
+        </message>
+        <message>
+            <source>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</source>
+            <translation>This Windows account has no password, and Windows lets accounts without a password sign in only at the computer itself, not to a child session. Set a password for your Windows account, then start again.</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service restarted. Reconnecting to the child session...</source>
+            <translation>The Remote Desktop service restarted. Reconnecting to the child session...</translation>
+        </message>
+        <message>
+            <source>The Remote Desktop service did not restart. Start the child session again later.</source>
+            <translation>The Remote Desktop service did not restart. Start the child session again later.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MirrorChyanCard</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>Download server</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>The CD-KEY has expired.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>The CD-KEY is invalid.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>The CD-KEY has reached today's download limit.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>The CD-KEY is not for this app.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>The CD-KEY is blocked.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>MirrorChyan did not accept the CD-KEY (code {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>MirrorChyan CD-KEY</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>Buy CD-KEY</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>Checking the CD-KEY…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Could not reach MirrorChyan: {error}</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved, valid until {date}.</source>
+            <translation>CD-KEY saved, valid until {date}.</translation>
+        </message>
+        <message>
+            <source>CD-KEY saved.</source>
+            <translation>CD-KEY saved.</translation>
+        </message>
+        <message>
+            <source>Download updates from</source>
+            <translation>Download updates from</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Save</translation>
+        </message>
+        <message>
+            <source>A CD-KEY is saved; enter another to replace it</source>
+            <translation>A CD-KEY is saved; enter another to replace it</translation>
+        </message>
+        <message>
+            <source>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</source>
+            <translation>MirrorChyan needs a CD-KEY to download updates; without one, updates download from the next source.</translation>
+        </message>
+        <message>
+            <source>A MirrorChyan CD-KEY is saved.</source>
+            <translation>A MirrorChyan CD-KEY is saved.</translation>
+        </message>
+    </context>
+    <context>
+        <name>UpdateSourceDialog</name>
+        <message>
+            <source>MirrorChyan</source>
+            <translation>MirrorChyan</translation>
+        </message>
+        <message>
+            <source>Download server</source>
+            <translation>Download server</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has expired.</source>
+            <translation>The CD-KEY has expired.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is invalid.</source>
+            <translation>The CD-KEY is invalid.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY has reached today's download limit.</source>
+            <translation>The CD-KEY has reached today's download limit.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is not for this app.</source>
+            <translation>The CD-KEY is not for this app.</translation>
+        </message>
+        <message>
+            <source>The CD-KEY is blocked.</source>
+            <translation>The CD-KEY is blocked.</translation>
+        </message>
+        <message>
+            <source>MirrorChyan did not accept the CD-KEY (code {code}).</source>
+            <translation>MirrorChyan did not accept the CD-KEY (code {code}).</translation>
+        </message>
+        <message>
+            <source>MirrorChyan CD-KEY</source>
+            <translation>MirrorChyan CD-KEY</translation>
+        </message>
+        <message>
+            <source>Buy CD-KEY</source>
+            <translation>Buy CD-KEY</translation>
+        </message>
+        <message>
+            <source>Checking the CD-KEY…</source>
+            <translation>Checking the CD-KEY…</translation>
+        </message>
+        <message>
+            <source>Could not reach MirrorChyan: {error}</source>
+            <translation>Could not reach MirrorChyan: {error}</translation>
+        </message>
+        <message>
+            <source>Choose the update source</source>
+            <translation>Choose the update source</translation>
+        </message>
+        <message>
+            <source>Where should updates be downloaded from? You can change this later on the About page.</source>
+            <translation>Where should updates be downloaded from? You can change this later on the About page.</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>Confirm</translation>
+        </message>
+        <message>
+            <source>Fast downloads, needs a CD-KEY.</source>
+            <translation>Fast downloads, needs a CD-KEY.</translation>
+        </message>
+        <message>
+            <source>Free, may be slow or unreachable in some regions.</source>
+            <translation>Free, may be slow or unreachable in some regions.</translation>
+        </message>
+        <message>
+            <source>Enter a CD-KEY, or choose another source.</source>
+            <translation>Enter a CD-KEY, or choose another source.</translation>
         </message>
     </context>
 </TS>

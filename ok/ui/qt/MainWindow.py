@@ -11,6 +11,8 @@ _pyappify_stop_lock = threading.Lock()
 
 def request_pyappify_shutdown():
     """Terminate the launcher without ever blocking Qt's GUI thread."""
+    if is_pyappify_disabled() or is_portable_install(pyappify):
+        return None
     def stop_launcher():
         if not _pyappify_stop_lock.acquire(blocking=False):
             return
@@ -39,8 +41,8 @@ from ok.ui.qt.shell.lazy_page import LazyPage
 from ok.ui.qt.shell.nav_icons import nav_icon
 from ok.ui.qt.shell.run_bar import RunBar
 from ok.ui.qt.util.Alert import alert_error
-from ok.ui.qt.util.pyappify_startup import display_version, get_startup_version_change
-from ok.util.GlobalConfig import basic_options, KILL_LAUNCHER_AFTER_START, NOTIFICATION_OPTION_NAME
+from ok.ui.qt.util.pyappify_startup import display_version, get_startup_version_change, is_pyappify_disabled
+from ok.util.GlobalConfig import basic_options, is_portable_install, KILL_LAUNCHER_AFTER_START, NOTIFICATION_OPTION_NAME
 from ok.util.clazz import init_class_by_name
 from ok.util.process import restart_as_admin
 from ok.util.shortcut import create_app_shortcut
@@ -230,6 +232,13 @@ class MainWindow(KitWindow):
             self.notification_tab = notification_tab
             self.add_page(notification_tab, "bell", self.app.tr(NOTIFICATION_OPTION_NAME), SECTION_GAME)
 
+        # Optional: run the Windows game in a child session (apps opt in with 'child_session').
+        self.child_session_tab = None
+        if config.get('child_session') and config.get('windows') and og.device_manager.child_session_config:
+            from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
+            self.child_session_tab = ChildSessionTab(config, og.device_manager)
+            self.add_page(self.child_session_tab, "monitor", self.tr('Child Session'), SECTION_RUN)
+
         def settings_page():
             from ok.ui.qt.settings.settings_page import SettingsPage
             return SettingsPage()
@@ -336,6 +345,12 @@ class MainWindow(KitWindow):
             start_controller=getattr(getattr(og, 'app', None), 'start_controller', None),
             executor=self.executor or getattr(og, 'executor', None),
         )
+
+    def _choose_update_source(self):
+        try:
+            self.about_tab.choose_update_source()
+        except Exception as error:
+            logger.error(f'choosing the update source failed: {error}', error)
 
     def _startup_update_check(self):
         if self.about_tab.update_card is None:
@@ -545,14 +560,15 @@ class MainWindow(KitWindow):
         first_show = event.type() == QEvent.Show and not self.shown
         if first_show:
             self.shown = True
-            pyappify.hide_pyappify()
-            if update_pyappify := self.config.get("update_pyappify"):
-                pyappify.upgrade(
-                    update_pyappify.get('to_version'),
-                    update_pyappify.get('sha256'),
-                    [update_pyappify.get('zip_url')],
-                    exit_event=self.exit_event,
-                )
+            if not is_pyappify_disabled() and not is_portable_install(pyappify):
+                pyappify.hide_pyappify()
+                if update_pyappify := self.config.get("update_pyappify"):
+                    pyappify.upgrade(
+                        update_pyappify.get('to_version'),
+                        update_pyappify.get('sha256'),
+                        [update_pyappify.get('zip_url')],
+                        exit_event=self.exit_event,
+                    )
             logger.info("Window has fully displayed")
             from ok import og
             og.ok.start_runtime()
@@ -586,6 +602,9 @@ class MainWindow(KitWindow):
             self._start_background_checks()
 
     def _start_background_checks(self):
+        if is_pyappify_disabled():
+            return
+        self._choose_update_source()
         self._startup_update_check()
         create_app_shortcut(self.basic_global_config)
 
@@ -726,6 +745,8 @@ class MainWindow(KitWindow):
             self.switch_to(self.diagnosis_page)
         elif index == "about" and self.about_tab is not None:
             self.switch_to(self.about_tab)
+        elif index == "child_session" and self.child_session_tab is not None:
+            self.switch_to(self.child_session_tab)
 
     def startup_task_tab(self):
         """Return the Tasks page, falling back to imported plugin pages."""
