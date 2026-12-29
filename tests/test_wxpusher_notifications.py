@@ -7,7 +7,9 @@ import pytest
 
 from ok.notification.manager import NotificationManager
 from ok.notification.providers import WxPusherProvider
-from ok.util.GlobalConfig import WXPUSHER_NOTIFICATION_ENABLED, create_notification_options
+from ok.util.GlobalConfig import (
+    SYSTEM_NOTIFICATION_ENABLED, WXPUSHER_NOTIFICATION_ENABLED, create_notification_options,
+)
 
 
 TOKEN = 'SPT_placeholder'
@@ -35,6 +37,21 @@ def test_wxpusher_is_opt_in_and_keeps_token_out_of_settings(monkeypatch):
         manager.pipeline.submit.assert_not_called()
         manager._send('Title', 'Message', [])
         post.assert_not_called()
+
+
+def test_wxpusher_only_dispatches_once_without_notification_details():
+    manager = _manager()
+    manager.config[SYSTEM_NOTIFICATION_ENABLED] = False
+    manager.config[WXPUSHER_NOTIFICATION_ENABLED] = True
+    manager.pipeline.submit.side_effect = manager._send
+    image = object()
+
+    with patch('ok.notification.manager.WxPusherProvider') as provider:
+        manager.submit('Private title', 'Private message', [image])
+
+    manager.pipeline.submit.assert_called_once()
+    provider.assert_called_once_with()
+    provider.return_value.send.assert_called_once_with()
 
 
 def test_wxpusher_manager_sends_only_a_fixed_reminder(monkeypatch):

@@ -376,7 +376,7 @@ def create_notification_options():
         NTFY_TOKEN: 'Optional access token; leave empty for public topics',
         WXPUSHER_NOTIFICATION_ENABLED: (
             'Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. '
-            'Only a fixed reminder is sent.'),
+            'The fixed reminder does not indicate whether the task succeeded or failed.'),
         SMTP_NOTIFICATION_ENABLED: 'Send notifications through an SMTP email server',
         SMTP_HOST: 'SMTP server address (e.g. smtp.qq.com)',
         SMTP_PORT: 'SMTP server port (587 or 465)',

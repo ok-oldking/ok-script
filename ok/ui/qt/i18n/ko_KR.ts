@@ -1838,8 +1838,8 @@
             <translation>WxPusher 알림</translation>
         </message>
         <message>
-            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
-            <translation>실행 전에 환경 변수 OK_SCRIPT_WXPUSHER_SPT에 개인 토큰을 설정하세요. 고정된 알림 문구만 전송합니다.</translation>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. The fixed reminder does not indicate whether the task succeeded or failed.</source>
+            <translation>실행 전에 환경 변수 OK_SCRIPT_WXPUSHER_SPT에 개인 토큰을 설정하세요. 고정된 알림 문구만 전송하며 작업의 성공 여부는 표시하지 않습니다.</translation>
         </message>
         <message>
             <source>SMTP Notification</source>

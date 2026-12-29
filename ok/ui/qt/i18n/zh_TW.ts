@@ -1833,8 +1833,8 @@
             <translation>WxPusher 通知</translation>
         </message>
         <message>
-            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
-            <translation>啟動前將環境變數 OK_SCRIPT_WXPUSHER_SPT 設為個人推播權杖。僅傳送固定提醒。</translation>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. The fixed reminder does not indicate whether the task succeeded or failed.</source>
+            <translation>啟動前將環境變數 OK_SCRIPT_WXPUSHER_SPT 設為個人推播權杖。僅傳送固定提醒，不區分工作成功或失敗。</translation>
         </message>
         <message>
             <source>SMTP Notification</source>

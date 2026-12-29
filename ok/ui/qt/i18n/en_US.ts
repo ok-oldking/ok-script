@@ -1839,8 +1839,8 @@
             <translation>WxPusher Notification</translation>
         </message>
         <message>
-            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
-            <translation>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</translation>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. The fixed reminder does not indicate whether the task succeeded or failed.</source>
+            <translation>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. The fixed reminder does not indicate whether the task succeeded or failed.</translation>
         </message>
         <message>
             <source>SMTP Notification</source>
