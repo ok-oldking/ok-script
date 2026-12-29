@@ -65,6 +65,14 @@ _match_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ok-match"
 
 
 @dataclass
+class FeatureRegion:
+    """One fresh readback shared by all templates in a search."""
+    pixels: np.ndarray
+    box: Box
+    client_size: tuple[int, int]
+
+
+@dataclass
 class _Match:
     name: str
     search: np.ndarray
@@ -304,48 +312,30 @@ class FeatureSet:
         self._draw_matches(job, boxes)
         return boxes
 
-    def _prepare_match(self, mat, category_name, horizontal_variance, vertical_variance,
-                       threshold, use_gray_scale, x, y, to_x, to_y, width, height, box,
-                       canny_lower, canny_higher, frame_processor, template, mask_function,
-                       match_method, screenshot, limit, target_height, cache=None):
-        if mat is None:
-            return None
-        self.check_size(mat)
-
-        if threshold == 0:
-            threshold = self.default_threshold
+    def _search_bounds(self, feature, horizontal_variance, vertical_variance,
+                       box, x, y, to_x, to_y, width, height):
         if horizontal_variance == 0:
             horizontal_variance = self.default_horizontal_variance
         if vertical_variance == 0:
             vertical_variance = self.default_vertical_variance
-        if template is None:
-            self.ensure_feature(category_name)
-        if template is None and category_name not in self.feature_dict:
-            raise ValueError(f"FeatureSet: {category_name} not found in featureDict")
-        if template is None:
-            feature = self.feature_dict[category_name]
-            template = feature.mat
-        else:
-            feature = None
         if box is not None:
             search_x1 = max(box.x, 0)
             search_y1 = max(box.y, 0)
-            search_x2 = min(box.x + box.width, mat.shape[1])
-            search_y2 = min(box.y + box.height, mat.shape[0])
+            search_x2 = min(box.x + box.width, self.width)
+            search_y2 = min(box.y + box.height, self.height)
         elif x != -1 and y != -1:
-            frame_height, frame_width, *_ = mat.shape
             if width == -1:
                 width = to_x - x
             if height == -1:
                 height = to_y - y
-            search_x1 = round(x * frame_width)
-            search_y1 = round(y * frame_height)
-            search_x2 = round((x + width) * frame_width)
-            search_y2 = round((y + height) * frame_height)
+            search_x1 = round(x * self.width)
+            search_y1 = round(y * self.height)
+            search_x2 = round((x + width) * self.width)
+            search_y2 = round((y + height) * self.height)
         elif feature is None:
             search_x1 = 0
             search_y1 = 0
-            search_y2, search_x2 = mat.shape[:2]
+            search_y2, search_x2 = self.height, self.width
         else:
             x_offset = self.width * horizontal_variance
             y_offset = self.height * vertical_variance
@@ -361,7 +351,61 @@ class FeatureSet:
             search_x2 = min(self.width, round(feature.x + feature_width + x_offset))
             search_y2 = min(self.height, round(feature.y + feature_height + y_offset))
 
-        search_area = mat[search_y1:search_y2, search_x1:search_x2, :3]
+        return search_x1, search_y1, search_x2, search_y2
+
+    def _require_feature(self, name):
+        self.ensure_feature(name)
+        if name not in self.feature_dict:
+            raise ValueError(f"FeatureSet: {name} not found in featureDict")
+        return self.feature_dict[name]
+
+    def search_region(self, size, names, horizontal_variance, vertical_variance,
+                      box, x, y, to_x, to_y, width, height, template):
+        """Read the union once, retaining each template's own search bounds."""
+        if type(self).find_one_feature is not FeatureSet.find_one_feature:
+            return None
+        self._check_dimensions(*size)
+        if box is not None or (x != -1 and y != -1) or template is not None:
+            features = [None]
+        else:
+            names = names if isinstance(names, list) else [names]
+            features = [self._require_feature(name) for name in names]
+        if not features:
+            return None
+        bounds = [self._search_bounds(feature, horizontal_variance, vertical_variance,
+                                      box, x, y, to_x, to_y, width, height) for feature in features]
+        left, top, right, bottom = zip(*bounds)
+        x1, y1, x2, y2 = min(left), min(top), max(right), max(bottom)
+        if 0 <= x1 < x2 <= self.width and 0 <= y1 < y2 <= self.height:
+            return Box(x1, y1, x2 - x1, y2 - y1)
+
+    def _prepare_match(self, mat, category_name, horizontal_variance, vertical_variance,
+                       threshold, use_gray_scale, x, y, to_x, to_y, width, height, box,
+                       canny_lower, canny_higher, frame_processor, template, mask_function,
+                       match_method, screenshot, limit, target_height, cache=None):
+        if mat is None:
+            return None
+        region = isinstance(mat, FeatureRegion)
+        if region:
+            self._check_dimensions(*mat.client_size)
+            frame_height = mat.client_size[1]
+        else:
+            self.check_size(mat)
+            frame_height = mat.shape[0]
+        if threshold == 0:
+            threshold = self.default_threshold
+        feature = None
+        if template is None:
+            feature = self._require_feature(category_name)
+            template = feature.mat
+        bounds = self._search_bounds(feature, horizontal_variance, vertical_variance,
+                                     box, x, y, to_x, to_y, width, height)
+        x1, y1, x2, y2 = bounds
+        if region:
+            dx, dy = mat.box.x, mat.box.y
+            search_area = mat.pixels[y1 - dy:y2 - dy, x1 - dx:x2 - dx, :3]
+        else:
+            search_area = mat[y1:y2, x1:x2, :3]
 
         feature_height, feature_width = template.shape[:2]
         preprocess_key = None
@@ -373,7 +417,6 @@ class FeatureSet:
 
         if cached_template is not None:
             template = cached_template
-        bounds = (search_x1, search_y1, search_x2, search_y2)
         # One cache lives only for this invocation, where all options and
         # the source frame are shared. Different search rectangles stay separate.
         if preprocess_key is not None:
@@ -414,7 +457,7 @@ class FeatureSet:
             if cache is not None and key in cache:
                 search_area, scale_factor = cache[key]
             else:
-                search_area, scale_factor = resize_image(search_area, mat.shape[0], target_height)
+                search_area, scale_factor = resize_image(search_area, frame_height, target_height)
                 if cache is not None:
                     cache[key] = search_area, scale_factor
             if scale_factor != 1:

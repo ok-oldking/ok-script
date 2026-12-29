@@ -10,7 +10,7 @@ from ok.core.icons import Icon
 from ok.core.notifications import alert_error
 from ok.feature.Box import find_boxes_by_name, find_boxes_within_boundary, Box, find_box_by_name, relative_box, \
     sort_boxes, find_highest_confidence_box
-from ok.feature.FeatureSet import adjust_coordinates, resize_image, scale_box, join_list_elements
+from ok.feature.FeatureSet import FeatureRegion, adjust_coordinates, resize_image, scale_box, join_list_elements
 from ok.task.exceptions import HotkeyConfigException
 from ok.util.color import calculate_color_percentage
 from ok.util.config import Config
@@ -606,16 +606,67 @@ class FindFeature(ExecutorOperation):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+    def _named_box_for_size(self, box, w, h):
+        if box in SCREEN_REGIONS:
+            ratio = self.executor.device_manager.supported_ratio
+            if ratio and abs(w / h - ratio) > 0.01:
+                return self.box_of_screen(*SCREEN_REGIONS[box], name=box)
+            return relative_box(w, h, *SCREEN_REGIONS[box], name=box)
+        features = self.executor.feature_set
+        named = features.get_box_for_size(w, h, box) if features else None
+        if named is None:
+            raise ValueError(f"No box found for category {box}")
+        return named.copy()
+
+    def _fresh_capture(self, resolve):
+        """Return pixels, optional crop and client dimensions without changing the scene cache."""
+        self.executor.check_enabled()
+        method = self.executor.method
+        if method is None or not self.executor.can_capture():
+            return None
+        size = getattr(method, 'region_size', None)
+        if size and min(size) > 0:
+            region = resolve(*size)
+            if region is not None and (region.width, region.height) != size:
+                pixels = method.get_region(region, size)
+                if pixels is None:
+                    return None
+                if pixels is not NotImplemented:
+                    return pixels, region, size
+        # A timeout or cancellation above must never trigger a second capture.
+        from ok.task.TaskExecutor import NEXT_FRAME_BUSY_WAIT
+        frame = method.get_frame(busy_wait=NEXT_FRAME_BUSY_WAIT)
+        if frame is not None:
+            return frame, None, (frame.shape[1], frame.shape[0])
+
     def find_feature(self, feature_name=None, horizontal_variance=0, vertical_variance=0, threshold=0,
                      use_gray_scale=False, x=-1, y=-1, to_x=-1, to_y=-1, width=-1, height=-1, box=None, canny_lower=0,
                      canny_higher=0, frame_processor=None, template=None, match_method=cv2.TM_CCOEFF_NORMED,
                      screenshot=False,
-                     mask_function=None, frame=None, limit=0, target_height=0) -> List[Box]:
-        image = frame if frame is not None else self.executor.frame
-        if image is None:
-            return []
-        if box and isinstance(box, str):
-            box = self.get_box_by_name(box)
+                     mask_function=None, frame=None, limit=0, target_height=0, fresh_region=False) -> List[Box]:
+        if fresh_region and frame is None:
+            def resolve(w, h):
+                if screenshot:
+                    return None
+                area = self._named_box_for_size(box, w, h) if isinstance(box, str) else box
+                return self.executor.feature_set.search_region(
+                    (w, h), feature_name, horizontal_variance, vertical_variance,
+                    area, x, y, to_x, to_y, width, height, template)
+
+            captured = self._fresh_capture(resolve)
+            if captured is None:
+                return []
+            image, region, size = captured
+            if region is not None:
+                image = FeatureRegion(image, region, size)
+            if isinstance(box, str):
+                box = region or self._named_box_for_size(box, *size)
+        else:
+            image = frame if frame is not None else self.executor.frame
+            if image is None:
+                return []
+            if box and isinstance(box, str):
+                box = self.get_box_by_name(box)
         return self.executor.feature_set.find_feature(image, feature_name,
                                                       horizontal_variance,
                                                       vertical_variance,
@@ -658,30 +709,33 @@ class FindFeature(ExecutorOperation):
     def wait_feature(self, feature, horizontal_variance=0, vertical_variance=0, threshold=0,
                      time_out=0, pre_action=None, post_action=None, use_gray_scale=False, box=None,
                      raise_if_not_found=False, canny_lower=0, canny_higher=0, settle_time=-1,
-                     frame_processor=None, target_height=0):
+                     frame_processor=None, target_height=0, fresh_region=False):
+        options = {'fresh_region': True} if fresh_region else {}
         return self.wait_until(
             lambda: self.find_one(feature, horizontal_variance, vertical_variance, threshold,
                                   use_gray_scale=use_gray_scale, box=box,
                                   canny_lower=canny_lower, canny_higher=canny_higher,
-                                  frame_processor=frame_processor, target_height=target_height),
+                                  frame_processor=frame_processor, target_height=target_height, **options),
             time_out=time_out,
             pre_action=pre_action,
             post_action=post_action,
-            raise_if_not_found=raise_if_not_found, settle_time=settle_time)
+            raise_if_not_found=raise_if_not_found, settle_time=settle_time,
+            **({'refresh_frame': False} if fresh_region else {}))
 
     def wait_click_feature(self, feature, horizontal_variance=0, vertical_variance=0, threshold=0, relative_x=0.5,
                            relative_y=0.5,
                            time_out=0, pre_action=None, post_action=None, box=None, raise_if_not_found=True,
                            use_gray_scale=False, canny_lower=0, canny_higher=0, click_after_delay=0, settle_time=-1,
-                           after_sleep=0, target_height=0):
+                           after_sleep=0, target_height=0, fresh_region=False):
+        options = {'fresh_region': True} if fresh_region else {}
         box = self.wait_until(
             lambda: self.find_one(feature, horizontal_variance, vertical_variance, threshold, box=box,
                                   use_gray_scale=use_gray_scale, canny_lower=canny_lower, canny_higher=canny_higher,
-                                  target_height=target_height),
+                                  target_height=target_height, **options),
             time_out=time_out,
             pre_action=pre_action,
             post_action=post_action, raise_if_not_found=raise_if_not_found,
-            settle_time=settle_time)
+            settle_time=settle_time, **({'refresh_frame': False} if fresh_region else {}))
         if box is not None:
             if click_after_delay > 0:
                 self.sleep(click_after_delay)
@@ -693,14 +747,15 @@ class FindFeature(ExecutorOperation):
                  use_gray_scale=False, box=None, canny_lower=0, canny_higher=0,
                  frame_processor=None, template=None, mask_function=None, frame=None, match_method=cv2.TM_CCOEFF_NORMED,
                  screenshot=False, limit=1, target_height=0, x=-1, y=-1, to_x=-1, to_y=-1, width=-1,
-                 height=-1) -> Box:
+                 height=-1, fresh_region=False) -> Box:
         boxes = self.find_feature(feature_name=feature_name, horizontal_variance=horizontal_variance,
                                   vertical_variance=vertical_variance, threshold=threshold,
                                   use_gray_scale=use_gray_scale, box=box, canny_lower=canny_lower,
                                   canny_higher=canny_higher, match_method=match_method, screenshot=screenshot,
                                   frame_processor=frame_processor, template=template, mask_function=mask_function,
                                   frame=frame, limit=limit, target_height=target_height,
-                                  x=x, y=y, to_x=to_x, to_y=to_y, width=width, height=height)
+                                  x=x, y=y, to_x=to_x, to_y=to_y, width=width, height=height,
+                                  **({'fresh_region': True} if fresh_region else {}))
         if len(boxes) > 0:
             if len(boxes) > 1:
                 logger.warning(f"find_one:found {feature_name} too many {len(boxes)}")
@@ -756,18 +811,6 @@ class OCR(FindFeature):
         self.ocr_default_threshold = 0.2
         self.ocr_target_height = 0
 
-    def _ocr_named_box(self, box, w, h):
-        if box in SCREEN_REGIONS:
-            ratio = self.executor.device_manager.supported_ratio
-            if ratio and abs(w / h - ratio) > 0.01:
-                return self.box_of_screen(*SCREEN_REGIONS[box], name=box)
-            return relative_box(w, h, *SCREEN_REGIONS[box], name=box)
-        features = self.executor.feature_set
-        named = features.get_box_for_size(w, h, box) if features else None
-        if named is None:
-            raise ValueError(f"No box found for category {box}")
-        return named.copy()
-
     def _ocr_input(self, frame, fresh_region, box, x, y, to_x, to_y, width, height, name):
         """Return pixels, client-relative box and full height for the same capture."""
         fresh = fresh_region and frame is None
@@ -779,26 +822,15 @@ class OCR(FindFeature):
                 return box
             if not fresh:
                 return self.get_box_by_name(box)
-            return self._ocr_named_box(box, w, h)
+            return self._named_box_for_size(box, w, h)
 
         if fresh:
-            self.executor.check_enabled()
-            method = self.executor.method
-            if method is None or not self.executor.can_capture():
+            captured = self._fresh_capture(resolve)
+            if captured is None:
                 return None
-            size = getattr(method, 'region_size', None)
-            if size and min(size) > 0:
-                region = resolve(*size)
-                if (region.width, region.height) != size:
-                    pixels = method.get_region(region, size)
-                    if pixels is None:
-                        return None
-                    if pixels is not NotImplemented:
-                        return pixels, region, size[1]
-            # Like next_frame(), wait briefly for a one-off capture on another
-            # thread instead of reporting no text while the request is busy.
-            from ok.task.TaskExecutor import NEXT_FRAME_BUSY_WAIT
-            frame = method.get_frame(busy_wait=NEXT_FRAME_BUSY_WAIT)
+            frame, region, size = captured
+            if region is not None:
+                return frame, region, size[1]
         elif frame is None:
             frame = self.executor.frame
         if frame is None:
@@ -992,7 +1024,7 @@ class OCR(FindFeature):
         regions, crops = [], []
         h, w = image.shape[:2]
         for box in boxes:
-            region = self._ocr_named_box(box, w, h) if isinstance(box, str) else box
+            region = self._named_box_for_size(box, w, h) if isinstance(box, str) else box
             if not (0 <= region.x < region.x + region.width <= w
                     and 0 <= region.y < region.y + region.height <= h):
                 raise ValueError(f'OCR region outside the frame: {region}')

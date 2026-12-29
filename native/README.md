@@ -121,6 +121,21 @@ Windows cannot interrupt. It cannot prevent a game or driver hang.
 
 Both counters are per session and available via `session.stats()`.
 
+## Capturing a fresh template search region
+
+Pass `fresh_region=True` to `find_feature`, `find_one`, `wait_feature` or
+`wait_click_feature` when the search can use its own frame.
+
+```python
+hit = self.wait_feature(['accept', 'continue'], box=panel, fresh_region=True)
+```
+
+Each attempt requests one region covering all search bounds, including template
+variance when no box is supplied. Matches keep their client coordinates.
+Unsupported captures and full-screen searches read a fresh full frame.
+An explicit `frame` takes precedence. Leave the option off for checks or
+actions that need to reuse the same task frame.
+
 ## Reading fixed text regions with OnnxOCR
 
 Version 0.5.0 keeps capture and vision in the native wheel. OnnxOCR handles
