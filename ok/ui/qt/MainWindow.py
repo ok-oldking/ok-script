@@ -421,6 +421,21 @@ class MainWindow(KitWindow):
         return self._get_dwm_accent_color()
 
     def _system_accent(self, color_type_name='Accent'):
+        if sys.platform == 'darwin':
+            try:
+                import AppKit
+                color = AppKit.NSColor.controlAccentColor().colorUsingColorSpace_(
+                    AppKit.NSColorSpace.sRGBColorSpace()
+                )
+                if color is not None:
+                    return QColor.fromRgbF(
+                        float(color.redComponent()),
+                        float(color.greenComponent()),
+                        float(color.blueComponent()),
+                    )
+            except Exception:
+                return None
+            return None
         if sys.platform != 'win32':
             return None
         try:
@@ -430,6 +445,11 @@ class MainWindow(KitWindow):
         except (ImportError, OSError, TypeError, AttributeError):
             logger.exception('Failed to read the Windows accent color palette')
             return self.get_system_accent_color()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if sys.platform == 'darwin' and event.type() == QEvent.Type.ApplicationPaletteChange:
+            self._schedule_system_theme_change()
 
     def _sync_kit_theme(self):
         """Apply the saved theme mode, window backdrop and the Windows accent color."""
@@ -455,6 +475,8 @@ class MainWindow(KitWindow):
         QTimer.singleShot(250, self._apply_system_theme_change)
 
     def nativeEvent(self, event_type, message):
+        if sys.platform != 'win32':
+            return super().nativeEvent(event_type, message)
         try:
             import ctypes
             from ctypes import wintypes

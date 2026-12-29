@@ -25,8 +25,16 @@ class Theme(Enum):
 
 DEFAULT_ACCENT = "#7C5CFF"
 
-FONT_FAMILY = '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif'
-MONO_FONT_FAMILY = '"Cascadia Mono", "JetBrains Mono", Consolas, monospace'
+FONT_FAMILY = (
+    '"PingFang SC", ".AppleSystemUIFont", sans-serif'
+    if sys.platform == "darwin"
+    else '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif'
+)
+MONO_FONT_FAMILY = (
+    '"Menlo", "Monaco", monospace'
+    if sys.platform == "darwin"
+    else '"Cascadia Mono", "JetBrains Mono", Consolas, monospace'
+)
 
 DARK_TOKENS = {
     "window": "#121218",
@@ -102,10 +110,12 @@ def _windows_build() -> int:
 
 
 def backdrop_supported(backdrop) -> bool:
-    """Whether DWM on this system can draw ``backdrop``."""
+    """Whether DWM (Windows 11) or AppKit vibrancy (macOS) can draw ``backdrop``."""
 
     backdrop = Backdrop(backdrop)
     if backdrop == Backdrop.NONE:
+        return True
+    if sys.platform == "darwin":
         return True
     if backdrop == Backdrop.MICA:
         return _windows_build() >= MICA_MIN_BUILD

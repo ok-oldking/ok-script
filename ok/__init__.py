@@ -408,7 +408,27 @@ class App(_OverlayConfigMixin):
 
         self.loading_window = None
         self.main_window = None
-        self.icon = QIcon(get_path_relative_to_exe(resolve_gui_icon(config)))
+        icon_path = get_path_relative_to_exe(resolve_gui_icon(config))
+        self.icon = QIcon(icon_path)
+        if not self.icon.isNull():
+            self.app.setWindowIcon(self.icon)
+        if sys.platform == 'darwin' and self.app.platformName().lower() == 'cocoa':
+            try:
+                import AppKit
+                icns_candidates = []
+                env_icon = os.environ.get('OK_MACOS_APP_ICON', '').strip()
+                if env_icon:
+                    icns_candidates.append(env_icon)
+                if icon_path and os.path.isfile(icon_path):
+                    icns_candidates.append(icon_path)
+                for cand in icns_candidates:
+                    if os.path.isfile(cand):
+                        ns_img = AppKit.NSImage.alloc().initWithContentsOfFile_(cand)
+                        if ns_img is not None:
+                            AppKit.NSApplication.sharedApplication().setApplicationIconImage_(ns_img)
+                            break
+            except Exception as exc:
+                logger.debug(f'macOS Dock icon override skipped: {exc}')
 
         from ok.core.start_controller import StartController
         self.start_controller = StartController(self.config, exit_event)

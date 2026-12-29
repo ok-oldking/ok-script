@@ -1,15 +1,19 @@
 """Stylesheet for kit roots, generated from the current theme tokens."""
 
+import sys
+
 from PySide6.QtGui import QColor
 
 from ok.ui.qt.kit.icons import icon_file
 from ok.ui.qt.kit.theme import FONT_FAMILY, MONO_FONT_FAMILY, Backdrop, rgba
 
+_IS_MACOS = sys.platform == "darwin"
+
 _TEMPLATE = """
 QWidget {{
     color: {text};
     font-family: {font};
-    font-size: 13px;
+    font-size: {font_base};
 }}
 QWidget#kitRoot, KitWindow {{
     background: {window_bg};
@@ -20,13 +24,13 @@ QWidget#kitSidebar {{
 }}
 
 QLabel {{ background: transparent; }}
-QLabel[role="display"] {{ font-size: 24px; font-weight: 700; }}
-QLabel[role="title"] {{ font-size: 20px; font-weight: 700; }}
-QLabel[role="subtitle"] {{ font-size: 15px; font-weight: 600; }}
+QLabel[role="display"] {{ font-size: {font_display}; font-weight: 700; }}
+QLabel[role="title"] {{ font-size: {font_title}; font-weight: 700; }}
+QLabel[role="subtitle"] {{ font-size: {font_subtitle}; font-weight: 600; }}
 QLabel[role="strong"] {{ font-weight: 600; }}
-QLabel[role="secondary"] {{ color: {text_secondary}; font-size: 12.5px; }}
-QLabel[role="caption"] {{ color: {text_tertiary}; font-size: 12px; }}
-QLabel[role="section"] {{ color: {text_tertiary}; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; }}
+QLabel[role="secondary"] {{ color: {text_secondary}; font-size: {font_secondary}; }}
+QLabel[role="caption"] {{ color: {text_tertiary}; font-size: {font_caption}; }}
+QLabel[role="section"] {{ color: {text_tertiary}; font-size: {font_section}; font-weight: 600; letter-spacing: 0.6px; }}
 QLabel[tone="danger"] {{ color: {danger}; }}
 QLabel[tone="warning"] {{ color: {warning}; }}
 QLabel[tone="success"] {{ color: {success}; }}
@@ -282,7 +286,7 @@ NavItem {{
 NavItem:hover {{ background: {control_hover}; }}
 /* NavigationView paints the selection highlight so it can travel between items. */
 NavItem:checked {{ background: transparent; border-color: transparent; }}
-NavItem QLabel#navText {{ color: {text_nav}; font-size: 13.5px; }}
+NavItem QLabel#navText {{ color: {text_nav}; font-size: {font_nav}; }}
 NavItem QLabel#navText[selected="true"] {{ color: {text}; font-weight: 600; }}
 NavItem QLabel#navDot {{ background: {accent}; border-radius: 3px; }}
 Popover {{
@@ -467,6 +471,16 @@ def build_stylesheet(manager) -> str:
         frame_separator=tokens["separator"] if manager.backdrop() == Backdrop.NONE else "transparent",
         font=FONT_FAMILY,
         mono=MONO_FONT_FAMILY,
+        # Keep official v4.0.2 typography scale on macOS with crisp PingFang SC
+        # and spacious sidebar legibility.
+        font_base="13.5px" if _IS_MACOS else "13px",
+        font_display="24px",
+        font_title="20px",
+        font_subtitle="15px",
+        font_secondary="12.5px",
+        font_caption="12px",
+        font_section="12px" if _IS_MACOS else "11.5px",
+        font_nav="15px" if _IS_MACOS else "13.5px",
         accent=accent.name(),
         accent_hover=_shift(accent, 0.06 if dark else -0.05),
         accent_pressed=_shift(accent, -0.05 if dark else -0.1),

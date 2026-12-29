@@ -37,8 +37,12 @@ def display_version(version, pyappify_module=pyappify):
 
     A checkout's own version is only a placeholder such as "dev", so it is
     dropped. A version tag at the checked-out commit is real and follows the
-    branch.
+    branch. ``OK_APP_VERSION`` allows packaged local launchers to display an
+    explicit release version badge.
     """
+    override = os.environ.get("OK_APP_VERSION", "").strip()
+    if override:
+        return override
     ref = getattr(pyappify_module, "app_ref", None)
     if not ref:
         return version or ""

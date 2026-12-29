@@ -1,3 +1,5 @@
+import sys
+
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRect, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy,
@@ -48,15 +50,19 @@ def _diagonal_blend(base: QPixmap, top: QPixmap, progress: float) -> QPixmap:
     pixmap.setDevicePixelRatio(top.devicePixelRatio())
     return pixmap
 
-EXPANDED_WIDTH = 216
+_IS_MACOS = sys.platform == "darwin"
+EXPANDED_WIDTH = 224 if _IS_MACOS else 216
 COMPACT_WIDTH = 60
-ICON_TEXT_SPACING = 8
+ICON_SIZE = 18
+ITEM_HEIGHT = 40 if _IS_MACOS else 36
+ICON_TEXT_SPACING = 12 if _IS_MACOS else 8
+SECTION_GAP = 14 if _IS_MACOS else 10
 COLLAPSE_DURATION = 180
 # The sidebar highlight often travels far, so it moves faster than tab indicators.
 NAV_INDICATOR_DURATION = 150
-SIDEBAR_PADDING = 10
-# Centers the 18px icon in a COMPACT_WIDTH rail, so the icon never moves.
-ICON_LEFT = (COMPACT_WIDTH - 2 * SIDEBAR_PADDING - 18) // 2
+SIDEBAR_PADDING = 12 if _IS_MACOS else 10
+# Centers the icon in a COMPACT_WIDTH rail, so the icon never moves.
+ICON_LEFT = (COMPACT_WIDTH - 2 * SIDEBAR_PADDING - ICON_SIZE) // 2
 
 
 class NavItem(QPushButton):
@@ -72,12 +78,12 @@ class NavItem(QPushButton):
         self._set_source(icon)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(36)
+        self.setFixedHeight(ITEM_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setToolTip(text)
 
         self.icon_label = QLabel(self)
-        self.icon_label.setFixedSize(18, 18)
+        self.icon_label.setFixedSize(ICON_SIZE, ICON_SIZE)
         self.text_label = QLabel(text, self)
         self.text_label.setObjectName("navText")
         self.dot = QLabel(self)
@@ -154,7 +160,7 @@ class NavItem(QPushButton):
             qicon = tinted_icon(source, color)
         else:
             qicon = source
-        return qicon.pixmap(QSize(18, 18), self.devicePixelRatioF())
+        return qicon.pixmap(QSize(ICON_SIZE, ICON_SIZE), self.devicePixelRatioF())
 
     def _refresh_icon(self) -> None:
         self._fill.stop()
@@ -246,10 +252,10 @@ class NavigationView(QWidget):
             return
         box = QWidget()
         box_layout = QVBoxLayout(box)
-        box_layout.setContentsMargins(0, 0, 0, 10)
-        box_layout.setSpacing(2)
+        box_layout.setContentsMargins(0, 0, 0, SECTION_GAP)
+        box_layout.setSpacing(4 if _IS_MACOS else 2)
         header = Label(title or "", "section", box)
-        header.setContentsMargins(12, 6, 0, 6)
+        header.setContentsMargins(ICON_LEFT, 4, 0, 6)
         header.setProperty("fullText", header.text())
         header.setVisible(bool(title))
         if title:

@@ -570,3 +570,20 @@ def test_macos_host_mouse_guard_pauses_when_no_game_running():
         assert guard.level2_count >= 1
     finally:
         guard.stop()
+
+
+def test_macos_native_window_chrome_helpers(monkeypatch):
+    import sys
+    import types
+    from ok.ui.qt.kit.theme import Backdrop, backdrop_supported
+    from ok.ui.qt.util.pyappify_startup import display_version
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert backdrop_supported(Backdrop.MICA) is True
+    assert backdrop_supported(Backdrop.ACRYLIC) is True
+    assert backdrop_supported(Backdrop.NONE) is True
+
+    monkeypatch.setenv("OK_APP_VERSION", "v4.0.2")
+    assert display_version("dev", types.SimpleNamespace(app_ref="pr/macos-child-session")) == "v4.0.2"
+    monkeypatch.delenv("OK_APP_VERSION", raising=False)
+    assert display_version("dev", types.SimpleNamespace(app_ref="pr/macos-child-session")) == "pr/macos-child-session"

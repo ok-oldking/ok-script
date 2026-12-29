@@ -13,13 +13,21 @@ import sys
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QPainter, QPen, QRegion
-from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.mica import paint_mica
 from ok.ui.qt.kit.theme import SYSTEMBACKDROP_MIN_BUILD, Backdrop, theme
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+
+
+def _is_macos_cocoa() -> bool:
+    if not IS_MACOS:
+        return False
+    app = QApplication.instance()
+    return app is not None and app.platformName().lower() == "cocoa"
 
 WM_NCCALCSIZE = 0x0083
 WM_NCHITTEST = 0x0084
@@ -136,7 +144,7 @@ class TitleBar(QWidget):
         super().__init__(window)
         self.setObjectName("kitTitleBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(TITLE_BAR_HEIGHT)
+        self.setFixedHeight(38 if IS_MACOS else TITLE_BAR_HEIGHT)
         self._window = window
 
         self.icon_label = QLabel(self)
@@ -158,7 +166,7 @@ class TitleBar(QWidget):
         self.close_button.clicked.connect(window.close)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 0, 0, 0)
+        layout.setContentsMargins(78 if IS_MACOS else 14, 0, 14 if IS_MACOS else 0, 0)
         layout.setSpacing(10)
         layout.addWidget(self.icon_label)
         layout.addWidget(self.title_label)
@@ -255,6 +263,10 @@ class KitWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         if IS_WINDOWS:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
+        elif _is_macos_cocoa():
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            if hasattr(Qt.WidgetAttribute, "WA_ContentsMarginsRespectsSafeArea"):
+                self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
         self.title_bar = TitleBar(self)
         self.body = QWidget(self)
         self.body.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -266,6 +278,8 @@ class KitWindow(QWidget):
         self._native_ready = False
         self._backdrop = None  # unknown until the native frame is set up
         self._backdrop_on = False
+        self._mac_vev = None
+        self._mac_toolbar = None
         theme.install(self.title_bar)
         theme.changed.connect(self._on_kit_theme_changed)
         # Create the native window now; callers read windowHandle() before the first show.
@@ -297,6 +311,9 @@ class KitWindow(QWidget):
         if IS_WINDOWS and not self._native_ready:
             self._native_ready = True
             self._init_native_frame()
+        elif _is_macos_cocoa() and not self._native_ready:
+            self._native_ready = True
+            self._init_macos_frame()
         super().showEvent(event)
 
     def changeEvent(self, event) -> None:
@@ -314,7 +331,7 @@ class KitWindow(QWidget):
     # --- Mica drawn by the app (Acrylic mode) ---------------------------------
 
     def _draws_mica(self) -> bool:
-        return theme.backdrop() == Backdrop.ACRYLIC
+        return IS_WINDOWS and theme.backdrop() == Backdrop.ACRYLIC
 
     def _mica_region(self) -> QRegion:
         """Where the drawn Mica shows: the body, minus content layers except their rounded corner band."""
@@ -331,6 +348,102 @@ class KitWindow(QWidget):
         if IS_WINDOWS and self._native_ready:
             self._apply_dark_frame()
             self._apply_backdrop()
+        elif _is_macos_cocoa() and self._native_ready:
+            self._apply_macos_appearance()
+            self._apply_macos_backdrop()
+
+    # --- macOS unified titlebar & vibrancy ------------------------------------
+
+    def _macos_window(self):
+        try:
+            import objc
+            ns_view = objc.objc_object(c_void_p=int(self.winId()))
+            return ns_view, ns_view.window()
+        except Exception:
+            return None, None
+
+    def _init_macos_frame(self) -> None:
+        ns_view, ns_win = self._macos_window()
+        if ns_view is None or ns_win is None:
+            return
+        try:
+            import AppKit
+
+            saved_geom = self.geometry()
+            saved_min = self.minimumSize()
+            ns_win.setStyleMask_(ns_win.styleMask() | AppKit.NSWindowStyleMaskFullSizeContentView)
+            ns_win.setTitlebarAppearsTransparent_(True)
+            ns_win.setTitleVisibility_(AppKit.NSWindowTitleHidden)
+            ns_win.setHasShadow_(True)
+            # UnifiedCompact toolbar centers the macOS traffic lights inside our 38pt titlebar.
+            toolbar = AppKit.NSToolbar.alloc().initWithIdentifier_("OkKitUnifiedTitlebar")
+            toolbar.setShowsBaselineSeparator_(False)
+            ns_win.setToolbar_(toolbar)
+            ns_win.setToolbarStyle_(AppKit.NSWindowToolbarStyleUnifiedCompact)
+            self._mac_toolbar = toolbar
+
+            theme_frame = ns_view.superview()
+            if theme_frame is not None and self._mac_vev is None:
+                vev = AppKit.NSVisualEffectView.alloc().initWithFrame_(theme_frame.bounds())
+                vev.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
+                vev.setBlendingMode_(AppKit.NSVisualEffectBlendingModeBehindWindow)
+                vev.setState_(AppKit.NSVisualEffectStateFollowsWindowActiveState)
+                theme_frame.addSubview_positioned_relativeTo_(vev, AppKit.NSWindowBelow, ns_view)
+                self._mac_vev = vev
+
+            self._apply_macos_appearance()
+            self._apply_macos_backdrop()
+
+            # Modifying styleMask/toolbar on a Qt QNSWindow can reset its width to 640;
+            # restore the configured window geometry and minimum size immediately.
+            if saved_min.width() > 0 and saved_min.height() > 0:
+                self.setMinimumSize(saved_min)
+                ns_win.setMinSize_(AppKit.NSMakeSize(saved_min.width(), saved_min.height()))
+            if saved_geom.width() > 0 and saved_geom.height() > 0:
+                self.setGeometry(saved_geom)
+        except Exception:
+            pass
+
+    def _apply_macos_appearance(self) -> None:
+        _, ns_win = self._macos_window()
+        if ns_win is None:
+            return
+        try:
+            import AppKit
+
+            name = AppKit.NSAppearanceNameDarkAqua if theme.is_dark() else AppKit.NSAppearanceNameAqua
+            ns_win.setAppearance_(AppKit.NSAppearance.appearanceNamed_(name))
+        except Exception:
+            pass
+
+    def _apply_macos_backdrop(self) -> None:
+        _, ns_win = self._macos_window()
+        if ns_win is None:
+            return
+        backdrop = theme.backdrop()
+        if backdrop == self._backdrop:
+            return
+        self._backdrop = backdrop
+        enabled = self._backdrop_on = backdrop != Backdrop.NONE
+        try:
+            import AppKit
+
+            if self._mac_vev is not None:
+                self._mac_vev.setHidden_(not enabled)
+                if enabled:
+                    material = (
+                        AppKit.NSVisualEffectMaterialHUDWindow
+                        if backdrop == Backdrop.ACRYLIC
+                        else AppKit.NSVisualEffectMaterialSidebar
+                    )
+                    self._mac_vev.setMaterial_(material)
+            ns_win.setOpaque_(not enabled)
+            ns_win.setBackgroundColor_(
+                AppKit.NSColor.clearColor() if enabled else AppKit.NSColor.windowBackgroundColor()
+            )
+        except Exception:
+            pass
+        self.update()
 
     # --- Windows native frame -------------------------------------------------
 
