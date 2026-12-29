@@ -65,6 +65,55 @@ class TestProtocol(unittest.TestCase):
 
 
 class TestHost(unittest.TestCase):
+    def test_guard_opt_out_and_legacy_default(self):
+        with patch.object(host, 'StartupAppsLogonGuard') as guard:
+            self.assertIsNone(host.start_logon_guard({'startup_guard_seconds': 0}))
+            guard.assert_not_called()
+            host.start_logon_guard({})
+            guard.assert_called_once_with(timeout=15)
+            host.start_logon_guard({'startup_guard_seconds': 45})
+            guard.assert_called_with(timeout=45)
+
+    def test_cleanup_duration_reaches_agent_config(self):
+        for value, expected in ((0, 0), (310, 310), (-1, 180), (True, 180), (3601, 180), (None, 180)):
+            with self.subTest(value=value), patch.object(protocol, 'write_json') as write, \
+                    patch.object(host, 'settings', return_value={'startup_cleanup_seconds': value}):
+                host.sync_agent_config({})
+                self.assertEqual(expected, write.call_args.args[1]['startup_cleanup_seconds'])
+
+    def test_cleanup_skips_disabled_and_non_child_sessions(self):
+        from ok.child_session.agent_server import Agent
+        for seconds, child in ((0, True), (300, False)):
+            agent = Mock(close_apps=['app.exe'], startup_cleanup_seconds=seconds)
+            agent.exit_event.is_set.return_value = False
+            with patch('ok.child_session.win_api.in_child_session', return_value=(child, 'test')), \
+                    patch('psutil.process_iter', side_effect=AssertionError('unexpected scan')) as processes:
+                Agent.close_startup_apps(agent)
+                processes.assert_not_called()
+
+    def test_failed_policy_write_is_logged_and_not_restored(self):
+        with patch.object(host, 'winreg') as registry, patch.object(host, 'logger') as log:
+            registry.QueryValueEx.return_value = (0, registry.REG_DWORD)
+            registry.SetValueEx.side_effect = PermissionError('denied')
+            guard = host.StartupAppsLogonGuard(timeout=0)
+            guard.restore()
+            self.assertEqual(2, log.warning.call_count)
+            registry.OpenKey.assert_not_called()
+
+    def test_delayed_cleanup_only_closes_matches_in_child_session(self):
+        from ok.child_session.agent_server import Agent
+        agent = Mock(session=5, close_apps=['app.exe'], startup_cleanup_seconds=300)
+        agent.exit_event.is_set.return_value = False
+        main = Mock(info={'name': 'App.exe', 'pid': 10})
+        child = Mock(info={'name': 'App.exe', 'pid': 11})
+        with patch('ok.child_session.win_api.in_child_session', return_value=(True, 'test')), \
+                patch('ok.child_session.win_api.process_session_id', side_effect=[1, 5]), \
+                patch('psutil.process_iter', side_effect=[[], [main, child]]), \
+                patch('time.monotonic', side_effect=[0, 0, 289, 300]):
+            Agent.close_startup_apps(agent)
+        main.kill.assert_not_called()
+        child.kill.assert_called_once_with()
+
     def test_window_spec_normalizes_exe(self):
         spec = host.window_spec({'exe': 'Game.exe', 'hwnd_class': 'UnrealWindow', 'title': None})
         self.assertEqual({'exe': ['Game.exe'], 'hwnd_class': 'UnrealWindow', 'title': None,
