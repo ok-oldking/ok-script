@@ -85,15 +85,6 @@ class AspectView(QWidget):
         view.setParent(self)
         self.setMinimumSize(320, 180)
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        width, height = self.width(), self.height()
-        if width / max(height, 1) > self.ratio:
-            fit_width, fit_height = round(height * self.ratio), height
-        else:
-            fit_width, fit_height = width, round(width / self.ratio)
-        self.view.setGeometry(QRect((width - fit_width) // 2, (height - fit_height) // 2, fit_width, fit_height))
-
     def refit(self):
         """Fit the view after it was moved into (or out of) this container."""
         width, height = self.width(), self.height()
@@ -115,7 +106,9 @@ class EscHook:
 
     Inside the fullscreen view the Remote Desktop control holds the keyboard focus, so Qt
     never sees the key; a low-level keyboard hook does. It is only installed while the
-    fullscreen window is open and passes every other key through untouched.
+    fullscreen window is open in view-only mode, where Esc cannot reach the game, and
+    passes every other key through untouched. With input enabled Esc must reach the game
+    (it opens the in-game menu), so the viewer is left with its button then.
     """
 
     WH_KEYBOARD_LL = 13
@@ -131,9 +124,12 @@ class EscHook:
         self._callback = callback
         self._proc = None
         self._handle = None
+        self._user32 = None
 
     def install(self) -> bool:
-        user32 = ctypes.windll.user32
+        # A private WinDLL instance: argtypes/restype live on the library object, so
+        # setting them on the shared ctypes.windll.user32 would change other callers.
+        user32 = ctypes.WinDLL('user32', use_last_error=True)
         user32.CallNextHookEx.restype = ctypes.c_ssize_t
         user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p]
         user32.SetWindowsHookExW.restype = ctypes.c_void_p
@@ -141,42 +137,50 @@ class EscHook:
         user32.UnhookWindowsHookEx.restype = wintypes.BOOL
         user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
         user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetForegroundWindow.argtypes = []
         proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p)
         self._proc = proc_type(self._on_key)
+        self._user32 = user32
         self._handle = user32.SetWindowsHookExW(self.WH_KEYBOARD_LL, self._proc, None, 0)
         if not self._handle:
             self._proc = None
+            self._user32 = None
             return False
         return True
 
     def _on_key(self, code, wparam, lparam):
+        user32 = self._user32
+        if user32 is None:
+            return 0
         try:
             if code >= 0 and wparam in (self.WM_KEYDOWN, self.WM_SYSKEYDOWN) and lparam:
                 info = ctypes.cast(lparam, ctypes.POINTER(self._KBDLLHOOKSTRUCT)).contents
                 hwnd = self._hwnd_getter() if self._hwnd_getter else None
-                if info.vkCode == self.VK_ESCAPE and hwnd and int(hwnd) == int(ctypes.windll.user32.GetForegroundWindow()):
+                if info.vkCode == self.VK_ESCAPE and hwnd and int(hwnd) == int(user32.GetForegroundWindow()):
                     # Leave the hook first; the exit itself runs when the event loop is back.
                     QTimer.singleShot(0, self._callback)
                     return 1
         except Exception as e:
             logger.warning(f'fullscreen Esc hook failed: {e}')
-        return ctypes.windll.user32.CallNextHookEx(self._handle, code, wparam, lparam)
+        return user32.CallNextHookEx(self._handle, code, wparam, lparam)
 
     def uninstall(self):
-        if self._handle:
-            ctypes.windll.user32.UnhookWindowsHookEx(ctypes.c_void_p(self._handle))
+        if self._handle and self._user32 is not None:
+            self._user32.UnhookWindowsHookEx(ctypes.c_void_p(self._handle))
         self._handle = None
         self._proc = None
+        self._user32 = None
 
 
 class FullscreenView(QWidget):
     """Top-level window that shows the session view fullscreen, with a bar to leave it."""
 
-    def __init__(self, view, width: int, height: int, on_exit, parent=None):
+    def __init__(self, view, width: int, height: int, on_exit, escape_enabled: bool = False, parent=None):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.setObjectName('child_session_fullscreen')
         self.setWindowTitle(_tr('Child Session'))
         self._on_exit = on_exit
+        self._escape_enabled = bool(escape_enabled)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -186,7 +190,7 @@ class FullscreenView(QWidget):
         bar_layout.setContentsMargins(12, 8, 12, 8)
         bar_layout.setSpacing(8)
         self.exit_button = Button(_tr('Exit Fullscreen'), 'window-restore', 'secondary', size='small',
-                                  hint='Esc', parent=bar)
+                                  hint='Esc' if self._escape_enabled else None, parent=bar)
         self.exit_button.clicked.connect(self._request_exit)
         bar_layout.addWidget(self.exit_button)
         bar_layout.addStretch(1)
@@ -197,13 +201,18 @@ class FullscreenView(QWidget):
         layout.addWidget(self.aspect, 1)
         theme.install(self)
 
+    def set_escape_enabled(self, enabled: bool):
+        """Esc leaves the viewer only in view-only mode; with input enabled it goes to the game."""
+        self._escape_enabled = bool(enabled)
+        self.exit_button.set_hint('Esc' if self._escape_enabled else None)
+
     def _request_exit(self):
         on_exit, self._on_exit = self._on_exit, None
         if on_exit is not None:
             on_exit()
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
+        if self._escape_enabled and event.key() == Qt.Key.Key_Escape:
             self._request_exit()
             return
         super().keyPressEvent(event)
@@ -382,24 +391,43 @@ class ChildSessionTab(QWidget):
         """View only blocks the host mouse and keyboard, but only once the agent runs:
         until then the user may need to click the agent's UAC prompt in the session."""
         self.view.set_view_only(self.view_only_switch.isChecked() and self._agent_ready)
+        self._sync_fullscreen_esc()
 
     # --- fullscreen viewer ----------------------------------------------------
 
+    def _fullscreen_esc_enabled(self):
+        """Esc may leave the viewer only in view-only mode; with input enabled Esc belongs to the game."""
+        return self.view_only_switch.isChecked() and self._agent_ready
+
+    def _sync_fullscreen_esc(self):
+        """Install the Esc hook only while fullscreen in view-only mode; unhook as soon as input is enabled."""
+        fs = self._fs_window
+        if fs is None:
+            return
+        enabled = self._fullscreen_esc_enabled()
+        fs.set_escape_enabled(enabled)
+        if enabled and self._esc_hook is None:
+            hook = EscHook(fs.winId, self.exit_fullscreen)
+            self._esc_hook = hook if hook.install() else None
+        elif not enabled and self._esc_hook is not None:
+            self._esc_hook.uninstall()
+            self._esc_hook = None
+
     def enter_fullscreen(self):
-        """Show the session view in its own fullscreen window; Esc or its button returns."""
+        """Show the session view in its own fullscreen window; Esc (view only) or its button returns."""
         if self._fs_window is not None or not self.view.is_connected:
             return
         window = self.window()
         if window is None or window is self:
             return
         try:
-            fs = FullscreenView(self.view, *self.resolution, on_exit=self.exit_fullscreen)
+            fs = FullscreenView(self.view, *self.resolution, on_exit=self.exit_fullscreen,
+                                escape_enabled=self._fullscreen_esc_enabled())
             self._fs_window = fs
             screen = window.screen() or QApplication.primaryScreen()
             if screen is not None:
                 fs.setGeometry(screen.geometry())
-            hook = EscHook(fs.winId, self.exit_fullscreen)
-            self._esc_hook = hook if hook.install() else None
+            self._sync_fullscreen_esc()
             fs.showFullScreen()
             fs.raise_()
             fs.activateWindow()

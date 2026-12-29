@@ -921,6 +921,7 @@ class TestFullscreenView(_ChildSessionTabFixture, unittest.TestCase):
         self.addCleanup(host.deleteLater)
         tab.aspect_view.resize(1920, 1080)
         tab.view.is_connected = True
+        tab._agent_ready = True
         with patch.object(module, 'EscHook') as hook_cls:
             hook_cls.return_value.install.return_value = True
             tab.enter_fullscreen()
@@ -934,12 +935,28 @@ class TestFullscreenView(_ChildSessionTabFixture, unittest.TestCase):
         self.assertIsNotNone(fs)
         self.assertIs(tab.view.parent(), fs.aspect)
         self.assertIs(tab.view.parentWidget(), fs.aspect)
+        self.assertEqual('Esc', fs.exit_button.hint())
         hook_cls.return_value.install.assert_called_once_with()
         fs.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
         self.assertIsNone(tab._fs_window)
         self.assertIs(tab.view.parent(), tab.aspect_view)
         self.assertEqual((1920, 1080), (tab.view.width(), tab.view.height()))
         hook_cls.return_value.uninstall.assert_called_once_with()
+
+    def test_operable_fullscreen_keeps_esc_for_the_game(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        tab = self.make_tab()
+        tab.view_only_switch.setChecked(False)  # manual control: the game receives keyboard input
+        fs, hook_cls = self.enter(tab)
+        self.assertIsNotNone(fs)
+        self.assertFalse(hook_cls.return_value.install.called)
+        self.assertFalse(fs.exit_button.hint())
+        fs.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+        self.assertIsNotNone(tab._fs_window)  # Esc was not consumed by the viewer
+        fs.exit_button.click()
+        self.assertIsNone(tab._fs_window)
+        self.assertIs(tab.view.parent(), tab.aspect_view)
 
     def test_hiding_the_page_closes_the_fullscreen_view(self):
         from PySide6.QtGui import QHideEvent
