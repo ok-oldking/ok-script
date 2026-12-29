@@ -12,6 +12,7 @@ import pytest
 from ok.capture.windows.python_wgc import PythonHDRSession, PythonWGCSession
 from ok.device.capture_methods.windows_graphics import WGC_REQUEST_BORDERLESS, WindowsGraphicsCaptureMethod
 from ok.device.capture_methods.windows_graphics_hdr import WindowsGraphicsCaptureHDRMethod
+from ok.feature.Box import Box
 
 
 def window():
@@ -86,6 +87,33 @@ def test_custom_crop_and_odd_border_keep_full_frame():
     session.set_crop.assert_not_called()
 
 
+def test_timed_wait_pairs_the_final_image_and_leaves_legacy_sessions_usable(monkeypatch):
+    session = Mock(closed=False, stale=False, frame_size=None)
+    source = np.ones((25, 33, 3), np.uint8)
+    roi = source[2:6, 4:11]
+    session.wait_with_timestamp.side_effect = [(None, None), (source, 150), (roi, 250), (roi, None)]
+    with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123), \
+            patch.object(WindowsGraphicsCaptureMethod, '_open_session', return_value=session):
+        method = WindowsGraphicsCaptureMethod(window())
+        seen = []
+        method.on_frame_timestamp = lambda frame, ticks: seen.append((frame, ticks))
+        with patch('ok.device.capture_methods.windows_graphics.composite_hwnds',
+                   side_effect=lambda image, *_: image.copy()):
+            full = method.get_frame()
+        assert full.shape == (19, 29, 3) and not np.shares_memory(full, source)
+        assert method.get_region(Box(4, 2, 7, 4), (29, 19)) is roi
+        assert method.get_region(Box(4, 2, 7, 4), (29, 19)) is roi
+        assert [ticks for _, ticks in seen] == [150, 250]
+        assert seen[0][0] is full and seen[1][0] is roi
+        del session.wait_with_timestamp
+        session.wait.return_value = source
+        assert method.get_frame() is not None and len(seen) == 2
+        method.close()
+
+    monkeypatch.setitem(sys.modules, 'ok_script_native', SimpleNamespace(WGCSession=object))
+    assert not WindowsGraphicsCaptureMethod.supports_native_timestamps()
+
+
 def test_native_cancel_interrupts_wait():
     session = pytest.importorskip('ok_script_native').WGCSession()
     session.request()
@@ -95,6 +123,8 @@ def test_native_cancel_interrupts_wait():
     session.cancel()
     worker.join(1)
     assert result == [None]
+    if hasattr(session, 'wait_with_timestamp'):
+        assert session.wait_with_timestamp(0) == (None, None)
     session.close()
     session.close()
     assert session.closed
@@ -189,6 +219,26 @@ def test_live_cancel_never_delivers_full_frame_to_region_request():
             assert session.wait(2).shape == (45, 63, 3)
         assert not session.failure
         assert session.stats()['readback_timeouts'] == 0
+    finally:
+        session.close()
+
+
+@pytest.mark.skipif(not os.getenv("OK_WGC_TEST_HWND"), reason="Requires a live, updating window")
+def test_live_frame_and_region_have_their_own_presentation_time():
+    session = pytest.importorskip('ok_script_native').WGCSession()
+    if not WindowsGraphicsCaptureMethod.supports_native_timestamps():
+        pytest.skip("Requires timed native WGC")
+    try:
+        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, WGC_REQUEST_BORDERLESS, False)
+        session.request()
+        image, first = session.wait_with_timestamp(2)
+        assert image is not None and first > 0
+        assert session.wait_with_timestamp(0) == (None, None)
+        session.request_region(*session.frame_size, 1, 1, 63, 45)
+        region, second = session.wait_with_timestamp(2)
+        assert region.shape == (45, 63, 3) and second > first
+        session.cancel()
+        assert session.wait_with_timestamp(0) == (None, None)
     finally:
         session.close()
 

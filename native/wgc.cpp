@@ -43,6 +43,7 @@ struct Frame {
     int height, width;
     Answers answers;
     bool size_changed = false;
+    int64_t system_relative_100ns = 0;
 
     py::object array() {
         if (size_changed) return py::list();
@@ -411,7 +412,15 @@ class Session : public std::enable_shared_from_this<Session> {
                 }
             }
             Frame output{};
+            int64_t ticks = 0;
             if (!ticket.cancelled()) {
+                if (!work.count) {
+                    try {
+                        ticks = frame.SystemRelativeTime().count();
+                    } catch (const winrt::hresult_error&) {
+                        // Missing metadata must not discard usable pixels.
+                    }
+                }
                 auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
                 com_ptr<ID3D11Texture2D> texture;
                 check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
@@ -421,6 +430,7 @@ class Session : public std::enable_shared_from_this<Session> {
             frame.Close();
             if (ticket.cancelled()) return;
             if (!output.size_changed) output = converter.read(work, ticket);
+            if (output.data) output.system_relative_100ns = ticks;
             std::lock_guard lock(mutex);
             if (ticket.cancelled()) return;
             result = std::move(output);
@@ -535,7 +545,7 @@ public:
         ready.notify_all();
     }
 
-    py::object wait(double seconds) {
+    Frame receive(double seconds) {
         Frame frame{};
         {
             py::gil_scoped_release release;
@@ -545,7 +555,19 @@ public:
             if (!failure.empty()) throw std::runtime_error(failure);
             if (!stopped) frame = std::move(result);
         }
-        return frame.array();
+        return frame;
+    }
+
+    py::object wait(double seconds) {
+        return receive(seconds).array();
+    }
+
+    py::tuple wait_with_timestamp(double seconds) {
+        auto frame = receive(seconds);
+        // Moving a Frame transfers its pixels but leaves scalar fields behind.
+        auto ticks = frame.data && frame.system_relative_100ns > 0
+            ? py::cast(frame.system_relative_100ns) : py::none();
+        return py::make_tuple(frame.array(), ticks);
     }
 
     bool closed() {
@@ -586,6 +608,7 @@ PYBIND11_MODULE(ok_script_native, m) {
         .def("request_region", &Session::request_region)
         .def("request_recognition", &Session::request_recognition)
         .def("wait", &Session::wait)
+        .def("wait_with_timestamp", &Session::wait_with_timestamp)
         .def("cancel", &Session::cancel)
         .def("close", &Session::close, py::call_guard<py::gil_scoped_release>())
         .def_property_readonly("closed", &Session::closed)

@@ -2,7 +2,7 @@ import math
 import os
 import threading
 import time
-from typing import Protocol
+from typing import Callable, Protocol
 
 import numpy as np
 import win32gui
@@ -56,6 +56,15 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
     description = "Fast, support HDR (not AutoHDR)"
 
     hdr = False
+    # Opt in to the presentation time of the final image, after crop/composition.
+    on_frame_timestamp: Callable[[np.ndarray, int], None] | None = None
+
+    @staticmethod
+    def supports_native_timestamps():
+        try:
+            return hasattr(_native.load_native().WGCSession, 'wait_with_timestamp')
+        except (ImportError, OSError, AttributeError):
+            return False
 
     def __init__(self, hwnd_window, *, backend=None):
         super().__init__(hwnd_window)
@@ -399,6 +408,9 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                     raise NotImplementedError('GPU recognition requires single-window native WGC 0.2 or later')
                 session.request_recognition(self.hwnd_window.width, self.hwnd_window.height, *recognition)
 
+        callback = self.on_frame_timestamp if recognition is None else None
+        timed_wait = getattr(session, 'wait_with_timestamp', None) if callback is not None else None
+        ticks = None
         if frame_deadline is None:
             frame_deadline = time.monotonic() + WGC_FRAME_WAIT_TIMEOUT
         try:
@@ -411,7 +423,11 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                     self._retire_failed_session(session)
                     return None
                 try:
-                    frame = session.wait(min(remaining, .05))
+                    timeout = min(remaining, .05)
+                    if timed_wait is None:
+                        frame = session.wait(timeout)
+                    else:
+                        frame, ticks = timed_wait(timeout)
                 except RuntimeError:
                     if self._retire_failed_session(session):
                         return None
@@ -432,13 +448,16 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 self._next_stall_log = time.monotonic() + 5
                 logger.warning(f'Native WGC GPU readback stalled for {elapsed} ms')
 
-        if recognition is not None or region is not None:
+        if recognition is not None:
             return frame
-        frame = self.crop_image(frame)
-        frame = composite_hwnds(frame, self.hwnd_window, self.contexts, bitblt.render_full)
-        if frame is not None and frame.shape[0] > 0 and frame.shape[1] > 0:
-            return frame
-        return None
+        if region is None:
+            frame = self.crop_image(frame)
+            frame = composite_hwnds(frame, self.hwnd_window, self.contexts, bitblt.render_full)
+            if frame is None or not frame.shape[0] or not frame.shape[1]:
+                return None
+        if ticks is not None and self.session is session and generation == self._frame_cancel_generation:
+            callback(frame, ticks)
+        return frame
 
     def crop_image(self, frame):
         if frame is not None:

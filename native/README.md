@@ -83,6 +83,14 @@ only converts a frame on request. Native callbacks run without Python. On
 supported Windows versions both implementations request a zero minimum update
 interval.
 
+For native WGC, check `WindowsGraphicsCaptureMethod.supports_native_timestamps()`
+and set `method.on_frame_timestamp` to a function accepting `(image, ticks)`.
+It receives the returned image after cropping and composition, or the requested
+region, with that frame's `SystemRelativeTime` in 100 ns units. Missing
+timestamps, cancelled requests and GPU recognition results produce no callback.
+The lower-level `session.wait_with_timestamp(timeout)` returns `(result, ticks)`
+with `None` for an unavailable timestamp. Existing `wait(timeout)` is unchanged.
+
 Starting with 0.1.1, standard window crops that exactly match the requested
 client size use D3D11 `CopySubresourceRegion` before conversion. A private
 texture and shader view are reused until the dimensions change. Custom browser
