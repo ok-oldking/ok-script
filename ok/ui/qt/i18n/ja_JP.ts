@@ -1829,6 +1829,14 @@
             <translation>ローカルの WeChat クライアントウィンドウを開いて実行しておく必要があります</translation>
         </message>
         <message>
+            <source>WxPusher Notification</source>
+            <translation>WxPusher 通知</translation>
+        </message>
+        <message>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
+            <translation>起動前に環境変数 OK_SCRIPT_WXPUSHER_SPT に個人用トークンを設定してください。定型の通知のみ送信します。</translation>
+        </message>
+        <message>
             <source>SMTP Notification</source>
             <translation>SMTP 通知</translation>
         </message>

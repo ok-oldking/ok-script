@@ -1835,6 +1835,14 @@
             <translation>Requires the local WeChat client window to be open and running</translation>
         </message>
         <message>
+            <source>WxPusher Notification</source>
+            <translation>WxPusher Notification</translation>
+        </message>
+        <message>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
+            <translation>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</translation>
+        </message>
+        <message>
             <source>SMTP Notification</source>
             <translation>SMTP Notification</translation>
         </message>

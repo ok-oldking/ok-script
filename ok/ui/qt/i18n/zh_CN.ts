@@ -1831,6 +1831,14 @@
             <translation>需要本地微信客户端窗口保持打开并运行</translation>
         </message>
         <message>
+            <source>WxPusher Notification</source>
+            <translation>WxPusher 通知</translation>
+        </message>
+        <message>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
+            <translation>启动前将环境变量 OK_SCRIPT_WXPUSHER_SPT 设为个人推送令牌。仅发送固定提醒。</translation>
+        </message>
+        <message>
             <source>SMTP Notification</source>
             <translation>SMTP 邮件通知</translation>
         </message>

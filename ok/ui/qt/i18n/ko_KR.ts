@@ -1834,6 +1834,14 @@
             <translation>로컬 WeChat 클라이언트 창이 열려 있고 실행 중이어야 합니다</translation>
         </message>
         <message>
+            <source>WxPusher Notification</source>
+            <translation>WxPusher 알림</translation>
+        </message>
+        <message>
+            <source>Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. Only a fixed reminder is sent.</source>
+            <translation>실행 전에 환경 변수 OK_SCRIPT_WXPUSHER_SPT에 개인 토큰을 설정하세요. 고정된 알림 문구만 전송합니다.</translation>
+        </message>
+        <message>
             <source>SMTP Notification</source>
             <translation>SMTP 알림</translation>
         </message>
