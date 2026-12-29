@@ -22,6 +22,19 @@ class FakeClient:
 
 
 class TestProtocol(unittest.TestCase):
+    def test_agent_state_permission_error_logs_integrity_without_token(self):
+        from ok.child_session.agent_server import Agent
+        agent = Mock(project_dir='project', session=42, elevated=True, token='private-token')
+        with patch('socket.socket') as server, patch.object(protocol, 'agent_file', return_value='agent.json'), \
+                patch.object(protocol, 'write_json', side_effect=PermissionError('denied')), \
+                patch('ok.child_session.win_api.process_integrity_sid', return_value='S-1-16-4096'):
+            with self.assertRaises(PermissionError):
+                Agent.serve(agent)
+        server.return_value.close.assert_called_once()
+        message = agent.log.call_args.args[0]
+        self.assertIn('S-1-16-4096', message)
+        self.assertNotIn(agent.token, message)
+
     def test_agent_mutex_can_be_reacquired_after_duplicate_exits(self):
         import tempfile
         from ok.child_session.agent_server import _single_instance
@@ -1891,6 +1904,35 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         host.remove_autostart.assert_called_once_with(tab.project)
         guard.restore.assert_called_once()
         self.assertFalse(tab._starting)
+
+    def test_task_retries_after_timeout_once_and_ignores_stale_status(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        previous = tab._launch_generation
+        tab._launcher_generation = previous
+        tab._on_agent_timeout()
+        with patch('threading.Thread') as worker:
+            tab._on_start_requested()
+            tab._on_start_requested()
+            worker.return_value.start.assert_called_once()
+        tab._apply_status({'generation': previous, 'agent': {'elevated': True}})
+        self.assertFalse(tab._agent_responded)
+        self.assertTrue(tab.agent_timeout.isActive())
+        self.assertIsNone(tab._agent_launch_error)
+
+    def test_task_recovers_lost_agent_without_reconnecting_or_launching_while_stopping(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        tab._on_agent_response()
+        with patch('threading.Thread') as worker, patch.object(tab, 'start_session') as reconnect:
+            tab._stopping = True
+            tab._on_start_requested()
+            worker.assert_not_called()
+            tab._stopping = False
+            tab._on_start_requested()
+            worker.return_value.start.assert_called_once()
+            reconnect.assert_not_called()
+        self.assertFalse(tab._agent_responded)
 
     def test_existing_agent_skips_direct_launch(self):
         tab = self.start_pending_session()

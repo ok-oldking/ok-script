@@ -436,9 +436,15 @@ class Agent:
         server.listen(4)
         server.settimeout(1)
         port = server.getsockname()[1]
-        protocol.write_json(protocol.agent_file(self.project_dir), {
-            'port': port, 'token': self.token, 'pid': os.getpid(), 'session': self.session,
-            'elevated': self.elevated, 'version': AGENT_VERSION, 'started': time.time()})
+        try:
+            protocol.write_json(protocol.agent_file(self.project_dir), {
+                'port': port, 'token': self.token, 'pid': os.getpid(), 'session': self.session,
+                'elevated': self.elevated, 'version': AGENT_VERSION, 'started': time.time()})
+        except OSError as exc:
+            server.close()
+            self.log(f'cannot publish agent state: session={self.session} elevated={self.elevated} '
+                     f'integrity={win_api.process_integrity_sid()} error={exc}')
+            raise
         self.log(f'listening on {port}, session={self.session} elevated={self.elevated}')
         try:
             while not self.exit_event.is_set():
