@@ -43,6 +43,7 @@ struct Frame {
     int height, width;
     Answers answers;
     bool size_changed = false;
+    int64_t system_relative_time = 0;
 
     py::object array() {
         if (size_changed) return py::list();
@@ -417,10 +418,14 @@ class Session : public std::enable_shared_from_this<Session> {
                 check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
                 output.size_changed = !converter.copy_input(texture.get(), client, work, roi);
             }
+            const auto timestamp = frame.SystemRelativeTime().count();
             // Return the borrowed texture before any packing or GPU waits.
             frame.Close();
             if (ticket.cancelled()) return;
-            if (!output.size_changed) output = converter.read(work, ticket);
+            if (!output.size_changed) {
+                output = converter.read(work, ticket);
+                output.system_relative_time = timestamp;
+            }
             std::lock_guard lock(mutex);
             if (ticket.cancelled()) return;
             result = std::move(output);
@@ -535,7 +540,7 @@ public:
         ready.notify_all();
     }
 
-    py::object wait(double seconds) {
+    Frame wait_result(double seconds) {
         Frame frame{};
         {
             py::gil_scoped_release release;
@@ -545,7 +550,18 @@ public:
             if (!failure.empty()) throw std::runtime_error(failure);
             if (!stopped) frame = std::move(result);
         }
-        return frame.array();
+        return frame;
+    }
+
+    py::object wait(double seconds) {
+        return wait_result(seconds).array();
+    }
+
+    py::tuple wait_with_timestamp(double seconds) {
+        auto frame = wait_result(seconds);
+        auto result = frame.array();
+        if (frame.size_changed || result.is_none()) return py::make_tuple(result, py::none());
+        return py::make_tuple(result, frame.system_relative_time);
     }
 
     bool closed() {
@@ -586,6 +602,9 @@ PYBIND11_MODULE(ok_script_native, m) {
         .def("request_region", &Session::request_region)
         .def("request_recognition", &Session::request_recognition)
         .def("wait", &Session::wait)
+        .def("wait_with_timestamp", &Session::wait_with_timestamp,
+             "Consume a result like wait(), returning (result, SystemRelativeTime in 100 ns ticks). "
+             "The timestamp is None on timeout, cancellation, close or resize.")
         .def("cancel", &Session::cancel)
         .def("close", &Session::close, py::call_guard<py::gil_scoped_release>())
         .def_property_readonly("closed", &Session::closed)

@@ -95,6 +95,15 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
+## Native frame timestamps
+
+After requesting a frame, call `session.wait_with_timestamp(timeout)` **instead
+of** `session.wait(timeout)` to consume the result and its WGC
+`SystemRelativeTime` together. The second value is an integer in 100 ns ticks
+on the system performance counter timeline, not Unix time. It is `None` when
+the result is `None` or the resize sentinel `[]`. Older native builds only
+provide `wait()`.
+
 ## GPU stalls and recovery in 0.5.1
 
 The native session queues a copy into a private texture and returns the

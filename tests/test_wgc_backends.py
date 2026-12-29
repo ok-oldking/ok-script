@@ -172,6 +172,30 @@ def test_native_stall_warning_is_rate_limited_and_keeps_session():
 
 
 @pytest.mark.skipif(not os.getenv("OK_WGC_TEST_HWND"), reason="Requires a live, updating window")
+def test_live_timestamp_belongs_to_consumed_frame():
+    native = pytest.importorskip('ok_script_native')
+    session = native.WGCSession()
+    if not hasattr(session, "wait_with_timestamp"):
+        pytest.skip("Requires native WGC timestamp support")
+    try:
+        session.start(int(os.environ["OK_WGC_TEST_HWND"], 0), False, WGC_REQUEST_BORDERLESS, False)
+        previous = 0
+        for _ in range(3):
+            session.request()
+            image, ticks = session.wait_with_timestamp(2)
+            assert isinstance(image, np.ndarray)
+            assert ticks > previous
+            assert abs(time.perf_counter() - ticks / 10_000_000) < 2
+            previous = ticks
+            assert session.wait_with_timestamp(0) == (None, None)
+        session.request()
+        session.cancel()
+        assert session.wait_with_timestamp(0) == (None, None)
+    finally:
+        session.close()
+
+
+@pytest.mark.skipif(not os.getenv("OK_WGC_TEST_HWND"), reason="Requires a live, updating window")
 def test_live_cancel_never_delivers_full_frame_to_region_request():
     native = pytest.importorskip('ok_script_native')
     session = native.WGCSession()
