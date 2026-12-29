@@ -185,7 +185,8 @@ final class ChildAgentServer: @unchecked Sendable {
                         x: (req["x"] as? NSNumber)?.intValue ?? -1,
                         y: (req["y"] as? NSNumber)?.intValue ?? -1,
                         key: (req["key"] as? String) ?? "left",
-                        downTime: (req["down_time"] as? NSNumber)?.doubleValue ?? 0.05
+                        downTime: (req["down_time"] as? NSNumber)?.doubleValue ?? 0.05,
+                        holdAlt: (req["hold_alt"] as? Bool) ?? false
                     )
                 case "mouse_down":
                     try input.mouseDown(

@@ -281,7 +281,7 @@ final class InputEngine: @unchecked Sendable {
         return ["ok": true, "terminated": false, "pid": Int(pid), "forced": false]
     }
 
-    func click(x: Int, y: Int, key: String, downTime: Double) throws {
+    func click(x: Int, y: Int, key: String, downTime: Double, holdAlt: Bool = false) throws {
         lock.lock()
         defer { lock.unlock() }
         let geo = try prepareTarget()
@@ -289,9 +289,25 @@ final class InputEngine: @unchecked Sendable {
         let m = Self.mouseTypes(key)
         let pt = (x >= 0 && y >= 0) ? mapFramePoint(x, y, geo: geo) : currentCursorPosition()
 
+        var pressedAlt = false
+        if holdAlt {
+            try keyDown("lalt")
+            pressedAlt = true
+            // Give 3D games (e.g. Unreal Engine) time to unlock the cursor onto the HUD.
+            usleep(60_000)
+        }
+        defer {
+            if pressedAlt {
+                usleep(25_000)
+                try? keyUp("lalt")
+            }
+        }
+
         if x >= 0 && y >= 0,
            let moveEv = CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left) {
             try applyModifiersAndPost(moveEv, ordinary: true)
+            // Short hover settle so UI frameworks (e.g. Unreal Slate) update button hit-test before mouseDown.
+            usleep(22_000)
         }
         guard let downEv = CGEvent(mouseEventSource: src, mouseType: m.down, mouseCursorPosition: pt, mouseButton: m.btn) else {
             throw NSError(domain: "OKWWChildAgent", code: 8, userInfo: [NSLocalizedDescriptionKey: "failed to create mouse down event"])

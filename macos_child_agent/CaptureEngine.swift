@@ -284,21 +284,27 @@ final class CaptureEngine: @unchecked Sendable {
     }
 
     func currentGeometryForInput() -> (contentRect: CGRect, frameWidth: Int, frameHeight: Int, pid: pid_t, windowID: CGWindowID)? {
+        // Always derive global content coordinates from Quartz top-left CGWindow bounds
+        // (never SCStreamFrameInfo.screenRect, which uses AppKit bottom-left origin).
+        if let win = discoverWindow() {
+            if let snap = ring.latestSnapshot(), boundWindowID == win.windowID {
+                return (win.globalContentRect, snap.width, snap.height, win.pid, win.windowID)
+            }
+            let scale = effectiveScale(for: win.outerFrame)
+            let fw = Int((win.localContentRect.width * scale).rounded())
+            let fh = Int((win.localContentRect.height * scale).rounded())
+            return (win.globalContentRect, fw, fh, win.pid, win.windowID)
+        }
         lock.lock()
         let activeStream = (stream != nil)
         let rect = globalContentRect
         let wid = boundWindowID
         let pid = boundPID
         lock.unlock()
-
         if activeStream, rect.width > 0, rect.height > 0, let snap = ring.latestSnapshot() {
             return (rect, snap.width, snap.height, pid, wid)
         }
-        guard let win = discoverWindow(forceRefresh: true) else { return nil }
-        let scale = effectiveScale(for: win.outerFrame)
-        let fw = Int((win.localContentRect.width * scale).rounded())
-        let fh = Int((win.localContentRect.height * scale).rounded())
-        return (win.globalContentRect, fw, fh, win.pid, win.windowID)
+        return nil
     }
 
     private func effectiveScale(for outer: CGRect) -> CGFloat {
@@ -496,19 +502,6 @@ final class CaptureEngine: @unchecked Sendable {
             return
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-
-        // Keep globalContentRect synced if window moved.
-        if let screenRectDict = info[.screenRect] as? NSDictionary,
-           let screenRect = CGRect(dictionaryRepresentation: screenRectDict) {
-            lock.lock()
-            globalContentRect = CGRect(
-                x: screenRect.origin.x + localContentRect.origin.x,
-                y: screenRect.origin.y + localContentRect.origin.y,
-                width: localContentRect.width,
-                height: localContentRect.height
-            )
-            lock.unlock()
-        }
 
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
