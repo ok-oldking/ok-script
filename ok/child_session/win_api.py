@@ -33,6 +33,21 @@ def enable(enabled: bool = True) -> bool:
     return bool(_wts().WTSEnableChildSessions(bool(enabled)))
 
 
+def process_integrity_sid() -> str:
+    """Best-effort diagnostic for writes denied even when the agent is elevated."""
+    try:
+        import win32api
+        import win32security
+        token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+        try:
+            sid, _ = win32security.GetTokenInformation(token, win32security.TokenIntegrityLevel)
+            return win32security.ConvertSidToStringSid(sid)
+        finally:
+            token.Close()
+    except Exception:
+        return 'unknown'
+
+
 def current_session_id() -> int:
     session = wintypes.DWORD()
     kernel32 = _kernel32()

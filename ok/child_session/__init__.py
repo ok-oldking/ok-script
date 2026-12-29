@@ -10,3 +10,6 @@ See ``docs/maintainers/child-session-plan.md``.
 CONFIG_KEY = 'child_session'
 # The name of both the capture method and the interaction of the PC game window.
 METHOD_NAME = 'ChildSession'
+
+# Explorer may take over four minutes to process Run entries before Startup shortcuts.
+AGENT_TIMEOUT_SECONDS = 300
