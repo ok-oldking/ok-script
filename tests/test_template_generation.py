@@ -9,6 +9,61 @@ import pytest
 from ok.feature.FeatureSet import FeatureSet, generate_templates, crop_filename, read_feature_crops, read_from_json
 
 
+def test_manifest_reuses_png_with_distinct_regions_and_resizes(tmp_path):
+    pixels = np.random.default_rng(1).integers(0, 255, (6, 8, 3), dtype=np.uint8)
+    pixels[0, 0] = (0, 255, 0)
+    assert cv2.imwrite(str(tmp_path / 'icon.png'), pixels)
+    assert cv2.imwrite(str(tmp_path / 'split_60x30_2_3.png'), pixels)
+    data = {'size': [60, 30], 'features': {
+        'left': {'file': 'icon.png', 'roi': [0, 0, 20, 30]},
+        'right': {'file': 'icon.png', 'roi': [-20, 0, 20, 30], 'mask_color': [0, 255, 0]},
+        'unused': {'file': 'missing.png'},
+    }}
+    (tmp_path / 'manifest.json').write_text(json.dumps(data))
+    fs = FeatureSet(False, None, 0, 0, template_folder=str(tmp_path))
+    frame = np.zeros((30, 60, 3), np.uint8)
+    frame[3:9, 2:10] = frame[12:18, 46:54] = pixels
+    assert fs.find_feature(frame, 'left')[0].x == 2
+    assert fs.find_feature(frame, 'right')[0].x == 46
+    assert fs.find_feature(frame, 'split')[0].x == 2
+    assert fs.find_feature(frame, 'right', box=fs.get_box_by_name(frame, 'left'))[0].x == 2
+    large = cv2.resize(frame, (120, 60))
+    box = fs.get_box_by_name(large, 'right')
+    assert (box.x, box.y, box.width, box.height) == (80, 0, 40, 60)
+    feature = fs.get_feature_by_name(large, 'right')
+    assert feature.mask.shape == (12, 16)
+    assert feature.mask[0, 0] == 0 and feature.mask[3, 3] == 255
+    large[24:36, 92:108] = cv2.resize(pixels, (16, 12))
+    assert fs.find_feature(large, 'right')[0].x == 92
+
+
+def test_manifest_threshold_and_missing_name_refresh(tmp_path):
+    pixels = np.random.default_rng(2).integers(0, 255, (8, 8, 3), dtype=np.uint8)
+    assert cv2.imwrite(str(tmp_path / 'icon.png'), pixels)
+    path = tmp_path / 'manifest.json'
+    data = {'size': [60, 30], 'features': {'other': {'file': 'icon.png'}}}
+    path.write_text(json.dumps(data))
+    fs = FeatureSet(False, None, 0, 0, default_threshold=0.999, template_folder=str(tmp_path))
+    frame = np.zeros((30, 60, 3), np.uint8)
+    frame[10:18, 14:22] = pixels
+    frame[10, 14:22] = 0
+    assert fs.get_feature_by_name(frame, 'icon') is None
+    data['features']['icon'] = {'file': 'icon.png', 'threshold': 0.7}
+    path.write_text(json.dumps(data))
+    os.utime(path, (1234567890, 1234567890))
+    assert fs.find_feature(frame, 'icon')[0].x == 14
+    assert not fs.find_feature(frame, 'icon', threshold=0.999)
+
+
+@pytest.mark.parametrize('override', [{'file': '../outside.png'}, {'roi': [0, 0, 61, 10]},
+                                      {'mask_color': [0, 256, 0]}, {'threshold': 2}])
+def test_manifest_rejects_invalid_metadata(tmp_path, override):
+    data = {'size': [60, 30], 'features': {'icon': {'file': 'icon.png', **override}}}
+    (tmp_path / 'manifest.json').write_text(json.dumps(data))
+    with pytest.raises(ValueError, match='icon'):
+        read_feature_crops(tmp_path)
+
+
 def test_export_and_load_individual_features_without_coco(tmp_path):
     source = tmp_path / 'source'
     source.mkdir()
@@ -88,6 +143,24 @@ def _dataset(folder, labels=('old', 'shared'), value=15):
     path = folder / 'coco_annotations.json'
     path.write_text(json.dumps(data), encoding='utf-8')
     return path, data
+
+
+def test_manifest_overrides_coco_and_is_protected_from_export(tmp_path):
+    source, _ = _dataset(tmp_path / 'source')
+    folder = tmp_path / 'templates'
+    icons = folder / 'icons'
+    icons.mkdir(parents=True)
+    pixels = np.full((4, 5, 3), 122, np.uint8)
+    assert cv2.imwrite(str(icons / 'icon.png'), pixels)
+    data = {'size': [30, 20], 'features': {'shared': {'file': 'icons/icon.png'}}}
+    (folder / 'manifest.json').write_text(json.dumps(data))
+    fs = FeatureSet(False, str(source), 0, 0, template_folder=str(folder))
+    frame = np.zeros((20, 30, 3), np.uint8)
+    assert fs.get_feature_by_name(frame, 'old') is not None
+    np.testing.assert_array_equal(fs.get_feature_by_name(frame, 'shared').mat, pixels)
+    with pytest.raises(ValueError, match='manifest.json'):
+        generate_templates(str(source), str(folder))
+    assert (folder / 'manifest.json').exists() and (icons / 'icon.png').exists()
 
 
 def test_both_sources_preserve_split_priority_with_lazy_coco_preloading(tmp_path, monkeypatch):

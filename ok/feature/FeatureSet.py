@@ -12,6 +12,7 @@ import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -246,7 +247,7 @@ class FeatureSet:
 
     def _source_signature(self):
         return tuple((path, _mtime_ns(path)) for coco, folder, _ in self._feature_sources()
-                     for path in (coco, folder) if path)
+                     for path in (coco, folder, folder and os.path.join(folder, 'manifest.json')) if path)
 
     def ensure_feature(self, feature_name):
         if feature_name is None or feature_name in self.feature_dict:
@@ -312,8 +313,6 @@ class FeatureSet:
             return None
         self.check_size(mat)
 
-        if threshold == 0:
-            threshold = self.default_threshold
         if horizontal_variance == 0:
             horizontal_variance = self.default_horizontal_variance
         if vertical_variance == 0:
@@ -325,8 +324,14 @@ class FeatureSet:
         if template is None:
             feature = self.feature_dict[category_name]
             template = feature.mat
+            if box is None and (x == -1 or y == -1):
+                box = feature.search_box
+            if threshold == 0 and feature.threshold is not None:
+                threshold = feature.threshold
         else:
             feature = None
+        if threshold == 0:
+            threshold = self.default_threshold
         if box is not None:
             search_x1 = max(box.x, 0)
             search_y1 = max(box.y, 0)
@@ -593,10 +598,10 @@ _source_cache = {}
 _source_cache_lock = threading.Lock()
 
 
-def _cached(path, loader):
+def _cached(path, loader, *, dependency=None):
     """Reuse loader(path) until the file or folder changes. Callers must not mutate the result."""
     key = (os.path.abspath(path), loader)
-    mtime = _mtime_ns(path)
+    mtime = (_mtime_ns(path), _mtime_ns(dependency) if dependency else None)
     with _source_cache_lock:
         entry = _source_cache.get(key)
     if entry is not None and entry[0] == mtime:
@@ -762,14 +767,85 @@ def _parse_crop_filename(filename):
     return name, iw, ih, x, y
 
 
-def _template_files(folder):
+def _template_files(folder, exclude=()):
     files = []
     with os.scandir(folder) as entries:
         for entry in entries:
-            if entry.is_file():
+            if entry.is_file() and os.path.normcase(entry.name) not in exclude:
                 files.append(entry.name)
-    # Validate every filename, including features outside a lazy lookup.
     return [(filename, _parse_crop_filename(filename)) for filename in sorted(files)]
+
+
+@dataclass(frozen=True)
+class _Crop:
+    filename: str
+    name: str
+    iw: int
+    ih: int
+    x: int
+    y: int
+    region: tuple[int, int] | None = None
+    threshold: float | None = None
+    color: tuple[int, int, int] | None = None
+
+
+def _int_vector(values, length):
+    return isinstance(values, list) and len(values) == length and all(type(v) is int for v in values)
+
+
+def read_feature_manifest(path):
+    """Index independent PNGs without decoding them until their feature is requested."""
+    path = Path(path)
+    root = path.parent.resolve()
+    if not path.resolve().is_relative_to(root):
+        raise TemplateFormatError(f'Manifest outside template folder: {path}')
+    try:
+        data = json.loads(path.read_text(encoding='utf-8-sig'))
+    except ValueError as exc:
+        raise TemplateFormatError(f'Invalid template manifest {path}: {exc}') from exc
+    if not isinstance(data, dict) or not isinstance(data.get('features'), dict):
+        raise TemplateFormatError(f'Expected a features object in {path}')
+    size = data.get('size')
+    if not _int_vector(size, 2) or min(size) <= 0:
+        raise TemplateFormatError(f'Invalid reference size in {path}')
+    iw, ih = size
+    entries = []
+    for name, spec in data['features'].items():
+        if not name or not isinstance(spec, dict):
+            raise TemplateFormatError(f'Invalid feature {name!r} in {path}')
+        file = spec.get('file')
+        if (not isinstance(file, str) or not file.lower().endswith('.png') or Path(file).anchor
+                or not (root / file).resolve().is_relative_to(root)):
+            raise TemplateFormatError(f'Invalid PNG path for {name!r}: {file!r}')
+        roi = spec.get('roi', [0, 0, iw, ih])
+        if not _int_vector(roi, 4):
+            raise TemplateFormatError(f'Invalid ROI for {name!r}')
+        x, y, w, h = roi
+        if x < 0:
+            x += iw
+        if y < 0:
+            y += ih
+        if min(x, y) < 0 or min(w, h) <= 0 or x + w > iw or y + h > ih:
+            raise TemplateFormatError(f'ROI outside reference image for {name!r}')
+        threshold = spec.get('threshold')
+        if threshold is not None and (type(threshold) not in (float, int) or not 0 < threshold <= 1):
+            raise TemplateFormatError(f'Invalid threshold for {name!r}')
+        color = spec.get('mask_color')
+        if color is not None and (not _int_vector(color, 3) or min(color) < 0 or max(color) > 255):
+            raise TemplateFormatError(f'Invalid mask color for {name!r}')
+        entries.append(_Crop(file, name, iw, ih, x, y, (w, h), threshold, tuple(color) if color else None))
+    return entries
+
+
+def _crop_sources(folder):
+    manifest = Path(folder) / 'manifest.json'
+    entries, declared = [], set()
+    if manifest.is_file():
+        entries = read_feature_manifest(manifest)
+        declared = {os.path.normcase(os.path.normpath(c.filename)) for c in entries}
+        declared.add('manifest.json')
+    entries.extend(_Crop(f, *geometry) for f, geometry in _template_files(folder, declared))
+    return entries
 
 
 def feature_source_exists(coco_json, template_folder=None):
@@ -788,11 +864,15 @@ def read_feature_crops(folder, width=-1, height=-1, hcenter_features=None, vcent
     features, boxes, keys = {}, {}, set()
     if not os.path.isdir(folder):
         return features, boxes, None, False, keys
-    for filename, (name, iw, ih, x, y) in _cached(folder, _template_files):
+    for crop in _cached(folder, _crop_sources, dependency=Path(folder) / 'manifest.json'):
+        filename, name = crop.filename, crop.name
+        iw, ih, x, y = crop.iw, crop.ih, crop.x, crop.y
         if target_category_name and name not in (
                 {target_category_name} if isinstance(target_category_name, str) else target_category_name):
             continue
         key = (image_key_prefix, os.path.abspath(folder), filename)
+        if crop.region:
+            key += (name,)  # The same PNG can back multiple named searches.
         if processed_images and key in processed_images:
             keys.add(key)
             continue
@@ -805,8 +885,12 @@ def read_feature_crops(folder, width=-1, height=-1, hcenter_features=None, vcent
         if image is None:
             raise TemplateFormatError(f'Could not read template image {filename!r}')
         h, w = image.shape[:2]
-        if not iw or not ih or x + w > iw or y + h > ih:
+        rw, rh = crop.region or (w, h)
+        if w > rw or h > rh or x + rw > iw or y + rh > ih:
             raise TemplateFormatError(f'Invalid feature geometry: {filename}')
+        mask = None
+        if crop.color is not None:
+            mask = cv2.bitwise_not(cv2.inRange(image, crop.color, crop.color))
         scale = 1
         if adjust and width > 0 and height > 0:
             x, y, w, h, scale = adjust_coordinates(
@@ -814,10 +898,18 @@ def read_feature_crops(folder, width=-1, height=-1, hcenter_features=None, vcent
                 hcenter='hcenter' in name or bool(hcenter_features and name in hcenter_features),
                 vcenter='vcenter' in name or bool(vcenter_features and name in vcenter_features))
             image = cv2.resize(image, (max(1, w), max(1, h)))
+            if mask is not None:
+                mask = cv2.resize(mask, (image.shape[1], image.shape[0]), interpolation=cv2.INTER_NEAREST)
         if name in features:
             raise TemplateFormatError(f'Multiple boxes found for category {name}')
-        features[name] = Feature(image, x, y, scale)
-        boxes[name] = Box(x, y, image.shape[1], image.shape[0], name=name)
+        feature = Feature(image, x, y, scale)
+        feature.threshold = crop.threshold
+        feature.mask = mask
+        box = Box(x, y, max(1, round(rw * scale)), max(1, round(rh * scale)), name=name)
+        if crop.region:
+            feature.search_box = box
+        features[name] = feature
+        boxes[name] = box
         keys.add(key)
     return features, boxes, True, True, keys
 
@@ -834,6 +926,8 @@ def generate_templates(coco_json, target_folder=os.path.join('assets', 'template
     categories = {cat['id']: cat['name'] for cat in data['categories']}
     output = os.path.abspath(target_folder)
     os.makedirs(output, exist_ok=True)
+    if os.path.isfile(os.path.join(output, 'manifest.json')):
+        raise TemplateFormatError('Cannot export split crops into a folder managed by manifest.json')
     existing_files = _template_files(output)
     with tempfile.TemporaryDirectory(dir=output) as stage:
         seen = {}

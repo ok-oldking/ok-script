@@ -18,6 +18,8 @@ class Feature:
         self.x = round(x)
         self.y = round(y)
         self.mask = None
+        self.search_box = None
+        self.threshold = None
         self.template_cache = {}
 
     @property

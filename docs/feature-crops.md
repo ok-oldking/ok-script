@@ -44,6 +44,38 @@ custom-script features. Custom scripts automatically load `ok_tasks/assets/templ
 and `ok_tasks/assets/coco_annotations.json`. Imports load both formats under
 `ok_import/<module>/assets/` (split crops in `templates/`), using `<module>/<feature>` names.
 
+## Register existing PNGs
+
+For existing icons without annotated screenshots, add `manifest.json` to the
+configured template folder. The same PNG can serve several named features.
+
+```json
+{
+  "size": [1280, 720],
+  "features": {
+    "close": {
+      "file": "icons/close.png",
+      "roi": [-120, 0, 120, 90],
+      "threshold": 0.85,
+      "mask_color": [0, 255, 0]
+    }
+  }
+}
+```
+
+Call `self.find_feature("close")` or `self.wait_click_feature("close")` as usual.
+`size` gives the reference width and height. PNG paths must stay inside the
+template folder. Optional `roi` is the search box in reference pixels
+(`x, y, width, height`), defaulting to the full reference frame. Negative
+origins count from the right or bottom. The PNG and box scale together.
+An explicit search box or coordinate range overrides the ROI, and a nonzero
+call threshold overrides the feature threshold. Optional `mask_color` excludes
+exact BGR matches before scaling.
+
+Split crops can coexist with the manifest under distinct feature names.
+Keep automatic exports in a separate folder. The exporter refuses to prune
+a folder containing a manifest.
+
 ## Generate templates
 
 To generate split templates programmatically:
