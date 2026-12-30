@@ -1,4 +1,5 @@
 import os
+from email.parser import BytesHeaderParser
 from pathlib import Path
 import shutil
 import setuptools
@@ -30,16 +31,23 @@ class BuildPyWithSkills(build_py):
 
 os.environ["PYTHONIOENCODING"] = "utf-8"
 
-VERSION_NUM = os.environ.get('OK_SCRIPT_BUILD_VERSION')
-if VERSION_NUM:
-    print(f'building explicit version {VERSION_NUM}')
-else:
-    from get_pypi_latest_version import GetPyPiLatestVersion
 
-    obtainer = GetPyPiLatestVersion()
-    latest_version = obtainer("ok-script")
-    VERSION_NUM = obtainer.version_add_one(latest_version, add_patch=True)
-    print(f'latest_version is {latest_version} new version is {VERSION_NUM}')
+def build_version():
+    if version := os.environ.get("OK_SCRIPT_BUILD_VERSION"):
+        return version
+
+    # Keep the version chosen by the publisher when rebuilding an sdist.
+    metadata = Path(__file__).with_name("PKG-INFO")
+    if metadata.is_file():
+        with metadata.open("rb") as stream:
+            headers = BytesHeaderParser().parse(stream)
+        if headers.get("Name") != "ok-script" or not headers.get("Version"):
+            raise ValueError("Expected ok-script version in PKG-INFO")
+        return headers["Version"]
+
+    # Local development builds must not reserve the next release number.
+    return "0.0.0.dev0"
+
 
 extensions = []
 if os.environ.get("OK_SCRIPT_BUILD_NATIVE") == "1":
@@ -51,4 +59,4 @@ if os.environ.get("OK_SCRIPT_BUILD_NATIVE") == "1":
     native = runpy.run_path(str(Path(__file__).parent / "native" / "setup.py"))
     extensions.append(native["extension"](bundled=True))
 
-setuptools.setup(version=VERSION_NUM, cmdclass={'build_py': BuildPyWithSkills}, ext_modules=extensions)
+setuptools.setup(version=build_version(), cmdclass={'build_py': BuildPyWithSkills}, ext_modules=extensions)
