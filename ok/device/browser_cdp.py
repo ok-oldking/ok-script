@@ -502,6 +502,7 @@ class Page:
         self._contexts = {}  # frame id -> (session, execution context id)
         self._changed = asyncio.Event()
         self._loaded = set()  # loader ids of main-frame documents that fired load
+        self._load_handlers = []
         self._closed = False
         self._ready = asyncio.get_running_loop().create_future()
         self._initial_url = target_info.get('url', '')
@@ -525,6 +526,12 @@ class Page:
 
     def is_closed(self):
         return self._closed
+
+    def on(self, event, handler):
+        """Register a synchronous callback for future main-frame loads."""
+        if event != 'load':
+            raise ValueError(f'Unsupported page event: {event}')
+        self._load_handlers.append(handler)
 
     async def evaluate(self, expression, arg=_NO_ARG):
         return await self._main_frame.evaluate(expression, arg)
@@ -724,6 +731,11 @@ class Page:
         if params.get('name') == 'load' and self._main_frame and params.get('frameId') == self._main_frame.id:
             self._loaded.add(params.get('loaderId'))
             self._notify()
+            for handler in list(self._load_handlers):
+                try:
+                    handler(self)
+                except Exception as e:
+                    logger.error('Page load handler failed', e)
 
     def _on_context_created(self, session, params):
         context = params['context']

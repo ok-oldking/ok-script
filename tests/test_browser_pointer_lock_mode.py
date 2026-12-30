@@ -22,6 +22,30 @@ def capture_with(config=None, mode=None):
     return capture
 
 
+class BrowserLoadTest(unittest.IsolatedAsyncioTestCase):
+    async def test_launch_resets_pointer_only_on_main_frame_load(self):
+        capture = capture_with(config={'pointer_lock_mode': 'none'})
+        capture._size = (800, 600)
+        capture.capture_mode = 'webrtc'
+        capture._wait_for_browser_window = mock.AsyncMock()
+        browser = mock.AsyncMock()
+        page = browser_capture.browser_cdp.Page(browser, mock.AsyncMock(id='session'), {})
+        page._main_frame = mock.AsyncMock(id='main')
+        browser.pages = [page]
+        with mock.patch.object(browser_capture.browser_cdp, 'launch_persistent_context', return_value=browser):
+            await capture._launch_browser_async()
+
+        self.assertIs(capture.page, page)
+        capture._last_point = (100, 50)
+        epoch = capture.pointer_lock_epoch
+        page._on_lifecycle({'name': 'load', 'frameId': 'child', 'loaderId': 'child-loader'})
+        page._on_lifecycle({'name': 'DOMContentLoaded', 'frameId': 'main', 'loaderId': 'loader'})
+        self.assertEqual(epoch, capture.pointer_lock_epoch)
+        page._on_lifecycle({'name': 'load', 'frameId': 'main', 'loaderId': 'loader'})
+        self.assertEqual(epoch + 1, capture.pointer_lock_epoch)
+        self.assertEqual((0.0, 0.0), capture._last_point)
+
+
 class PointerLockModeTest(unittest.TestCase):
     def test_default_keeps_the_previous_behaviour(self):
         # Without the option an app must behave exactly like 'fake_pointer_lock': True.
