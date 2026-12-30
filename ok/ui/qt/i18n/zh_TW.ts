@@ -102,6 +102,10 @@
             <translation>藍色星原：旅謠</translation>
         </message>
         <message>
+            <source>Heaven Burns Red</source>
+            <translation>緋染天空</translation>
+        </message>
+        <message>
             <source>Update source</source>
             <translation>更新來源</translation>
         </message>

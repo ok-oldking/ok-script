@@ -239,6 +239,7 @@ class AboutTab(QWidget):
              "url": "https://github.com/BnanZ0/ok-neverness-to-everness", "website": "https://ok-script.com/ok-nte/"},
             {"name": AboutTab.tr_static("BrownDust II"), "url": "https://github.com/GodRaymond233/ok-bd2"},
             {"name": AboutTab.tr_static("Azur Promilia"), "url": "https://github.com/longer-sausage/ok-ap"},
+            {"name": AboutTab.tr_static("Heaven Burns Red"), "url": "https://github.com/HSLix/ok-hbr"},
         ]
 
         def normalize(url):

@@ -102,6 +102,10 @@
             <translation>아주르 프로밀리아</translation>
         </message>
         <message>
+            <source>Heaven Burns Red</source>
+            <translation>헤븐 번즈 레드</translation>
+        </message>
+        <message>
             <source>Update source</source>
             <translation>업데이트 소스</translation>
         </message>
