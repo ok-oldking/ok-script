@@ -65,6 +65,14 @@ class TestProtocol(unittest.TestCase):
 
 
 class TestHost(unittest.TestCase):
+    def test_startup_guard_restore_is_idempotent(self):
+        guard = host.StartupAppsLogonGuard(timeout=0)
+        with patch.object(host, 'winreg') as registry:
+            guard._saved = [(registry.HKEY_CURRENT_USER, 'DisableCurrentUserRun', None)]
+            guard.restore()
+            guard.restore()
+        registry.DeleteValue.assert_called_once()
+
     def test_guard_opt_out_and_legacy_default(self):
         with patch.object(host, 'StartupAppsLogonGuard') as guard:
             self.assertIsNone(host.start_logon_guard({'startup_guard_seconds': 0}))
@@ -1940,6 +1948,36 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         host.remove_autostart.assert_called_once_with(tab.project)
         guard.restore.assert_called_once()
         self.assertFalse(tab._starting)
+
+    def test_repeated_start_during_sign_in_keeps_one_guard(self):
+        tab = self.make_tab()
+        tab.window = lambda: object()
+        guard = Mock()
+        with patch('ok.child_session.credentials.load_for_connect', return_value=None), \
+                patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.StartupAppsLogonGuard', return_value=guard), \
+                patch.object(tab.view, 'connect_session') as connect:
+            tab.start_session()
+            tab.start_session()
+        connect.assert_called_once()
+        self.assertIs(tab._startup_guard, guard)
+        guard.restore.assert_not_called()
+
+    def test_restart_after_disconnect_restores_each_guard_once(self):
+        tab = self.make_tab()
+        tab.window = lambda: object()
+        first, second = Mock(), Mock()
+        with patch('ok.child_session.credentials.load_for_connect', return_value=None), \
+                patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.StartupAppsLogonGuard', side_effect=[first, second]), \
+                patch.object(tab.view, 'connect_session'):
+            tab.start_session()
+            tab._on_disconnected(1)
+            tab.start_session()
+            tab._release_startup_guard()
+            tab._release_startup_guard()
+        first.restore.assert_called_once()
+        second.restore.assert_called_once()
 
     def test_existing_agent_skips_direct_launch(self):
         tab = self.start_pending_session()
