@@ -906,8 +906,21 @@ class TaskExecutor:
                 frame = self._frame if self._frame is not None else self._last_frame
                 if frame is not None:
                     communicate.screenshot.emit(frame, error_screenshot_name(task, e), True, None)
+                # Only explicit exit requests apply to exceptions. Keep the task
+                # current until the status is set so wait_task cannot see success.
+                exit_on_error = not is_trigger_task and task.exit_after_task
+                if exit_on_error:
+                    self.task_exit_code = 1
+                    try:
+                        self.device_manager.request_close_captured_window()
+                    except Exception as close_error:
+                        logger.error('Failed to request game window close', close_error)
+                    time.sleep(5)  # Allow queued error screenshots to be saved.
                 self.current_task = None
                 communicate.task.emit(None)
+                if exit_on_error:
+                    communicate.quit.emit()
+                    break  # Qt may process quit asynchronously. Do not start another task.
             finally:
                 self._finish_task(task, is_trigger_task)
         self.destroy()

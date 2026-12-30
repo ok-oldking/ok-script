@@ -13,7 +13,7 @@ import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from ok.child_session import credentials, host, launcher, win_api
+from ok.child_session import AGENT_TIMEOUT_SECONDS, credentials, host, launcher, win_api
 from ok.core.events import communicate
 from ok.ui.qt.child_session.rdp_view import RdpView
 from ok.ui.qt.kit.buttons import Button
@@ -34,8 +34,7 @@ AUDIO_CHECK_MS = 700
 RECONNECT_TIMEOUT_S = 90
 RECONNECT_POLL_MS = 2000
 START_SERVICE_AFTER_S = 15
-# Explorer can take up to two minutes to run Startup shortcuts.
-AGENT_TIMEOUT_MS = 150_000
+AGENT_TIMEOUT_MS = AGENT_TIMEOUT_SECONDS * 1000
 STATE_NOT_STARTED = 'Not started'
 
 
@@ -637,9 +636,21 @@ class ChildSessionTab(QWidget):
             self.start_session()
 
     def _on_start_requested(self):
-        """A task start needs the agent: start the child session if it is not running."""
+        """Recover a failed ping without signing out a connected desktop."""
+        if self._disposed:
+            return
         if not self.view.is_connected:
             self.start_session()
+            return
+        if self._stopping or (self.agent_timeout.isActive() and self._agent_launch_error is None):
+            return
+        # Ignore late status and failure signals from the previous attempt. The
+        # launcher checks for a live agent again before creating a new process.
+        self._launch_generation += 1
+        self._agent_responded = False
+        self._agent_launch_error = None
+        self._clear_error_toast()
+        self._start_agent_launcher()
 
     # --- viewer events --------------------------------------------------------
 

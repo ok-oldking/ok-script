@@ -176,6 +176,27 @@ class DeviceManager:
             if self.hwnd_window.exe_full_path:
                 kill_exe(abs_path=self.hwnd_window.exe_full_path)
 
+    def request_close_captured_window(self):
+        """On error, never kill by executable path across instances or sessions."""
+        window = self.hwnd_window
+        if not IS_WINDOWS or not isinstance(window, HwndWindow):
+            return
+        if getattr(self.capture_method, 'hwnd_window', None) is not window:
+            return
+        hwnd, expected = window.hwnd, window.exe_full_path
+        if not hwnd or not expected:
+            return
+
+        import win32con
+        import win32gui
+        from ok.util.window import get_exe_by_hwnd
+
+        _, actual, _ = get_exe_by_hwnd(hwnd)
+        if (actual and os.path.normcase(actual) == os.path.normcase(expected)
+                and self.hwnd_window is window and window.hwnd == hwnd
+                and getattr(self.capture_method, 'hwnd_window', None) is window):
+            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+
     def close(self):
         """Stop capture resources before Qt/Python teardown begins."""
         hwnd_window = self.hwnd_window

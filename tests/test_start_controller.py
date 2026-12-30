@@ -48,6 +48,18 @@ class TestStartController(unittest.TestCase):
         controller.starting = False
         return controller
 
+    def test_child_agent_wait_covers_shortcut_fallback_and_preserves_longer_timeouts(self):
+        controller = self.make_controller()
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            client = og.device_manager.child_session_client.return_value
+            client.try_call.return_value = None
+            client.wait_until_reachable.return_value = False
+            for configured, expected in ((120, 300), (400, 400)):
+                controller.start_timeout = configured
+                self.assertFalse(controller._start_child_session({}))
+                client.wait_until_reachable.assert_called_with(expected, controller.exit_event, controller._cancelled)
+            client.call.assert_not_called()
+
     def test_start_marks_starting_before_background_handler_runs(self):
         controller = self.make_controller()
         controller.handler = Mock()
