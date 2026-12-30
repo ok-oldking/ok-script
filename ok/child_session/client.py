@@ -29,6 +29,7 @@ class AgentClient:
         self._reader = None
         self._agent = None
         self._shm_supported = False
+        self._capabilities: frozenset[str] = frozenset()
         self._shm_path = None
         self._shm_stride = 0
         self._shm_fd = None
@@ -38,6 +39,19 @@ class AgentClient:
     @property
     def shm_supported(self) -> bool:
         return self._shm_supported
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        return self._capabilities
+
+    def supports(self, capability: str) -> bool:
+        with self._lock:
+            if self._sock is None:
+                try:
+                    self._connect()
+                except AgentError:
+                    return False
+            return capability in self._capabilities
 
     def agent_info(self):
         """The agent's state file (port, pid, session, elevated), or None."""
@@ -81,6 +95,7 @@ class AgentClient:
         with self._lock:
             self._close_shm()
             self._shm_supported = False
+            self._capabilities = frozenset()
             self._shm_path = None
             self._shm_stride = 0
             if self._sock is not None:
@@ -114,6 +129,13 @@ class AgentClient:
         self._sock, self._reader = sock, reader
         self._agent = (info.get('pid'), info.get('port'))
         self._shm_supported = bool(reply.get('shm') and reply.get('shm_path'))
+        caps = reply.get('capabilities')
+        if isinstance(caps, (list, tuple, set)):
+            self._capabilities = frozenset(str(c) for c in caps)
+        elif reply.get('platform') == 'darwin':
+            self._capabilities = frozenset({'quit_game'})
+        else:
+            self._capabilities = frozenset()
         if self._shm_supported:
             self._shm_path = str(reply['shm_path'])
             self._shm_stride = int(reply.get('shm_stride') or 0)

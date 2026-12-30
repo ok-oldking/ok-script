@@ -321,6 +321,7 @@ class MacOSChildAgent:
                 "ok": True,
                 "version": AGENT_VERSION,
                 "platform": "darwin",
+                "capabilities": ["quit_game", "preview_frame", "release_all"],
                 "user": self.user,
                 "uid": self.uid,
                 "session": self.session,

@@ -189,6 +189,33 @@ class TestPreferredDevice(unittest.TestCase):
         self.assertTrue(manager.device_dict['pc_101']['connected'])
         self.assertEqual('pc_101', manager.get_preferred_device()['imei'])
 
+    def test_adb_timeout_does_not_hide_macos_target(self):
+        manager = self.make_manager()
+        manager.adb_capture_config = {}
+        manager._adb = Mock()
+        manager._adb.iter_device.side_effect = subprocess.TimeoutExpired('adb start-server', 20)
+        manager.macos_window_config = {'bundle_identifiers': ['com.kurogame.mingchao']}
+        manager.child_session_config = {'nick': 'Wuthering Waves (Child Session)'}
+
+        def fake_report(entry):
+            entry['connected'] = True
+            entry['width'] = 1920
+            entry['height'] = 1080
+            entry['window_id'] = 42
+
+        with patch.object(manager, 'refresh_emulators'), \
+                patch.object(manager, '_active_capture', return_value='ChildSession'), \
+                patch.object(manager, '_report_child_session_window', side_effect=fake_report), \
+                patch('ok.device.DeviceManager.logger.error') as error:
+            manager.do_refresh(current=True)
+
+        manager._adb.iter_device.assert_called_once_with()
+        error.assert_called_once()
+        self.assertIn('macos', manager.device_dict)
+        self.assertTrue(manager.device_dict['macos']['connected'])
+        self.assertTrue(manager.device_dict['macos']['target_bound'])
+        self.assertEqual(42, manager.device_dict['macos']['window_id'])
+
     def test_pc_relaunch_keeps_new_window_while_capture_is_disconnected(self):
         from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
 
@@ -413,6 +440,116 @@ class TestDeviceManagerPcWindows(unittest.TestCase):
 
         calculate.assert_called_once_with(None)
         self.assertIsNone(path)
+
+
+class TestStopHwndChildSessionFallback(unittest.TestCase):
+    def test_windows_child_window_with_legacy_agent_preserves_kill_exe_fallback(self):
+        import socket
+        from ok.child_session import protocol
+        from ok.child_session.client import AgentClient
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+
+        received_cmds = []
+        stop = threading.Event()
+        with tempfile.TemporaryDirectory() as project:
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.bind((protocol.HOST, 0))
+            port = srv.getsockname()[1]
+            srv.listen(2)
+            srv.settimeout(0.2)
+            token = 'legacy-win-token'
+            protocol.write_json(
+                protocol.agent_file(project),
+                {'port': port, 'token': token, 'pid': 99999, 'session': 2, 'elevated': False, 'version': 1},
+            )
+
+            def serve():
+                try:
+                    while not stop.is_set():
+                        try:
+                            conn, _ = srv.accept()
+                        except socket.timeout:
+                            continue
+                        with conn:
+                            reader = conn.makefile('rb')
+                            while not stop.is_set():
+                                try:
+                                    req, _ = protocol.read_message(reader)
+                                except Exception:
+                                    break
+                                cmd = req.get('cmd')
+                                received_cmds.append(cmd)
+                                if cmd == 'hello':
+                                    protocol.send_message(
+                                        conn,
+                                        {'ok': True, 'version': 1, 'session': 2, 'elevated': False},
+                                    )
+                                else:
+                                    protocol.send_message(conn, {'error': f'unknown command {cmd}'})
+                finally:
+                    srv.close()
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            client = AgentClient(project)
+            try:
+                window = ChildSessionWindow(client, threading.Event())
+                window.exe_full_path = r'C:\Game\game.exe'
+                manager = DeviceManager.__new__(DeviceManager)
+                manager.hwnd_window = window
+                manager.child_session_client = lambda: client
+
+                with patch('ok.device.DeviceManager.kill_exe') as kill_exe:
+                    manager.stop_hwnd()
+
+                self.assertEqual(['hello'], received_cmds)
+                self.assertFalse(client.supports('quit_game'))
+                kill_exe.assert_called_once_with(abs_path=r'C:\Game\game.exe')
+            finally:
+                stop.set()
+                client.close()
+                thread.join(timeout=2.0)
+
+    def test_stop_hwnd_falls_back_when_agent_rejects_quit_game(self):
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+
+        client = Mock()
+        client.supports.return_value = True
+        client.try_call.return_value = None
+        window = ChildSessionWindow(client, threading.Event())
+        window.exe_full_path = r'C:\Game\game.exe'
+        manager = DeviceManager.__new__(DeviceManager)
+        manager.hwnd_window = window
+        manager.child_session_client = lambda: client
+
+        with patch('ok.device.DeviceManager.kill_exe') as kill_exe:
+            manager.stop_hwnd()
+
+        client.supports.assert_called_once_with('quit_game')
+        client.try_call.assert_called_once_with('quit_game', force=True)
+        kill_exe.assert_called_once_with(abs_path=r'C:\Game\game.exe')
+
+    def test_stop_hwnd_returns_after_capable_agent_accepts_quit_game(self):
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+
+        client = Mock()
+        client.supports.return_value = True
+        client.try_call.return_value = {'ok': True, 'terminated': True}
+        window = ChildSessionWindow(client, threading.Event())
+        window.exe_full_path = r'C:\Game\game.exe'
+        manager = DeviceManager.__new__(DeviceManager)
+        manager.hwnd_window = window
+        manager.child_session_client = lambda: client
+        guard_states = []
+        manager.set_macos_guard_game_active = lambda active: guard_states.append(active)
+
+        with patch('ok.device.DeviceManager.kill_exe') as kill_exe:
+            manager.stop_hwnd()
+
+        client.supports.assert_called_once_with('quit_game')
+        client.try_call.assert_called_once_with('quit_game', force=True)
+        kill_exe.assert_not_called()
+        self.assertEqual([False], guard_states)
 
 
 if __name__ == '__main__':

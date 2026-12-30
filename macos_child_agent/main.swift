@@ -47,6 +47,7 @@ final class ChildAgentServer: @unchecked Sendable {
             "version": AgentProtocol.version,
             "platform": "darwin",
             "impl": "swift-native",
+            "capabilities": ["quit_game", "frame_shm", "preview_frame", "release_all"],
             "shm": true,
             "shm_path": ring.path,
             "shm_stride": SharedFrameRing.slotStride,

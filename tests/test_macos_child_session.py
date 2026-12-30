@@ -514,6 +514,9 @@ def test_device_manager_stop_hwnd_terminates_child_session_game():
     calls = []
 
     class _FakeClient:
+        def supports(self, capability):
+            return capability == "quit_game"
+
         def try_call(self, cmd, **kwargs):
             calls.append((cmd, kwargs))
             return {"ok": True, "terminated": True}
@@ -524,6 +527,67 @@ def test_device_manager_stop_hwnd_terminates_child_session_game():
 
     dm.stop_hwnd()
     assert calls == [("quit_game", {"force": True})]
+
+
+def test_agent_client_capabilities_from_hello(tmp_path):
+    import socket
+    from ok.child_session import protocol
+    from ok.child_session.client import AgentClient
+
+    cases = [
+        ({"ok": True, "version": 1, "session": 2, "elevated": False}, False),
+        ({"ok": True, "version": 1, "platform": "darwin", "session": 502, "elevated": False}, True),
+        (
+            {
+                "ok": True,
+                "version": 1,
+                "platform": "darwin",
+                "capabilities": ["quit_game", "frame_shm"],
+                "session": 502,
+                "elevated": False,
+            },
+            True,
+        ),
+        (
+            {
+                "ok": True,
+                "version": 1,
+                "platform": "darwin",
+                "capabilities": ["frame_shm"],
+                "session": 502,
+                "elevated": False,
+            },
+            False,
+        ),
+    ]
+    for idx, (hello_reply, expected_quit) in enumerate(cases):
+        project = str(tmp_path / f"proj_{idx}")
+        os.makedirs(project, exist_ok=True)
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind((protocol.HOST, 0))
+        port = srv.getsockname()[1]
+        srv.listen(1)
+        token = f"tok-{idx}"
+        protocol.write_json(protocol.agent_file(project), {"port": port, "token": token, "pid": 1000 + idx})
+
+        def _serve(sock=srv, reply=hello_reply):
+            try:
+                conn, _ = sock.accept()
+                with conn:
+                    reader = conn.makefile("rb")
+                    protocol.read_message(reader)
+                    protocol.send_message(conn, reply)
+            finally:
+                sock.close()
+
+        t = threading.Thread(target=_serve, daemon=True)
+        t.start()
+        client = AgentClient(project)
+        try:
+            assert client.supports("quit_game") is expected_quit
+        finally:
+            client.close()
+            t.join(timeout=2.0)
 
 
 def test_macos_host_mouse_guard_pauses_when_no_game_running():
