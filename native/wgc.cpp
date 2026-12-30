@@ -412,19 +412,26 @@ class Session : public std::enable_shared_from_this<Session> {
                 }
             }
             Frame output{};
+            int64_t timestamp = 0;
             if (!ticket.cancelled()) {
+                if (!work.count) {
+                    try {
+                        timestamp = frame.SystemRelativeTime().count();
+                    } catch (const winrt::hresult_error&) {
+                        // A metadata failure must not discard usable pixels.
+                    }
+                }
                 auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
                 com_ptr<ID3D11Texture2D> texture;
                 check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
                 output.size_changed = !converter.copy_input(texture.get(), client, work, roi);
             }
-            const auto timestamp = frame.SystemRelativeTime().count();
             // Return the borrowed texture before any packing or GPU waits.
             frame.Close();
             if (ticket.cancelled()) return;
             if (!output.size_changed) {
                 output = converter.read(work, ticket);
-                output.system_relative_time = timestamp;
+                if (output.data) output.system_relative_time = timestamp;
             }
             std::lock_guard lock(mutex);
             if (ticket.cancelled()) return;
@@ -559,9 +566,9 @@ public:
 
     py::tuple wait_with_timestamp(double seconds) {
         auto frame = wait_result(seconds);
-        auto result = frame.array();
-        if (frame.size_changed || result.is_none()) return py::make_tuple(result, py::none());
-        return py::make_tuple(result, frame.system_relative_time);
+        if (!frame.data || frame.system_relative_time <= 0)
+            return py::make_tuple(frame.array(), py::none());
+        return py::make_tuple(frame.array(), frame.system_relative_time);
     }
 
     bool closed() {
@@ -604,7 +611,7 @@ PYBIND11_MODULE(ok_script_native, m) {
         .def("wait", &Session::wait)
         .def("wait_with_timestamp", &Session::wait_with_timestamp,
              "Consume a result like wait(), returning (result, SystemRelativeTime in 100 ns ticks). "
-             "The timestamp is None on timeout, cancellation, close or resize.")
+             "Only pixel results with available timing metadata have a timestamp; otherwise it is None.")
         .def("cancel", &Session::cancel)
         .def("close", &Session::close, py::call_guard<py::gil_scoped_release>())
         .def_property_readonly("closed", &Session::closed)

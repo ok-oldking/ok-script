@@ -100,9 +100,10 @@ performed in Python can still be a strided view.
 After requesting a frame, call `session.wait_with_timestamp(timeout)` **instead
 of** `session.wait(timeout)` to consume the result and its WGC
 `SystemRelativeTime` together. The second value is an integer in 100 ns ticks
-on the system performance counter timeline, not Unix time. It is `None` when
-the result is `None` or the resize sentinel `[]`. Older native builds only
-provide `wait()`.
+on the system performance counter timeline, not Unix time. Only full or region
+images carry timestamps. GPU recognition results, `None` and the resize sentinel
+`[]` return `None` for the timestamp. If metadata is unavailable, the image is
+still returned with a `None` timestamp. Older native builds only provide `wait()`.
 
 ## GPU stalls and recovery in 0.5.1
 

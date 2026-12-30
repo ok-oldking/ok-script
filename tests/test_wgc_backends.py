@@ -188,6 +188,11 @@ def test_live_timestamp_belongs_to_consumed_frame():
             assert abs(time.perf_counter() - ticks / 10_000_000) < 2
             previous = ticks
             assert session.wait_with_timestamp(0) == (None, None)
+        width, height = session.frame_size
+        session.request_recognition(width, height, [(0, 0, 8, 8, 0, 0xFFFFFF)], [])
+        answers, ticks = session.wait_with_timestamp(2)
+        assert len(answers) == 1
+        assert ticks is None
         session.request()
         session.cancel()
         assert session.wait_with_timestamp(0) == (None, None)
