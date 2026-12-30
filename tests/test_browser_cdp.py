@@ -152,9 +152,13 @@ class TestBrowserCdpInEdge(unittest.IsolatedAsyncioTestCase):
             await self.page.main_frame.frame_element()
 
     async def test_navigation_replaces_the_old_documents_frames(self):
+        loads = []
+        self.page.on('load', loads.append)
         await self.page.goto(self.server.url)
         await self.child_frames(2)
+        self.assertEqual([self.page], loads)
         await self.page.goto(self.server.url + 'grandchild')
+        self.assertEqual([self.page, self.page], loads)
         self.assertEqual([self.page.main_frame], self.page.frames)
         self.assertEqual('grandchild', await self.page.title())
 
