@@ -210,13 +210,13 @@ def start_logon_guard(current):
 class StartupAppsLogonGuard:
     """Temporarily disables HKCU/HKLM Run startup apps while a child session signs in.
 
-    Restores the previous registry values automatically after ``timeout`` seconds,
-    on explicit ``restore()``, or on process exit.
+    Restore only values that still match the guard's DWORD on timeout,
+    explicit restore or process exit.
     """
 
     def __init__(self, timeout: float = DEFAULT_STARTUP_GUARD_SECONDS):
         self._lock = threading.Lock()
-        self._saved: list[tuple[int, str, object]] = []
+        self._saved: list[tuple[int, str, tuple[object, int] | None]] = []
         self._restored = False
         self._timer: threading.Timer | None = None
         self._apply(winreg.HKEY_CURRENT_USER, 'DisableCurrentUserRun')
@@ -232,7 +232,7 @@ class StartupAppsLogonGuard:
             with winreg.CreateKeyEx(root, _EXPLORER_POLICIES_KEY, 0,
                                     winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
                 try:
-                    previous, _ = winreg.QueryValueEx(key, value_name)
+                    previous = winreg.QueryValueEx(key, value_name)
                 except FileNotFoundError:
                     previous = None
                 winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, 1)
@@ -256,16 +256,20 @@ class StartupAppsLogonGuard:
             atexit.unregister(self.restore)
         except Exception:
             pass
+        access = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
         for root, value_name, previous in saved:
             try:
-                with winreg.OpenKey(root, _EXPLORER_POLICIES_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                with winreg.OpenKey(root, _EXPLORER_POLICIES_KEY, 0, access) as key:
+                    if winreg.QueryValueEx(key, value_name) != (1, winreg.REG_DWORD):
+                        logger.warning(f'skipped restoring startup policy {value_name}: value or type changed')
+                        continue
                     if previous is None:
-                        try:
-                            winreg.DeleteValue(key, value_name)
-                        except FileNotFoundError:
-                            pass
+                        winreg.DeleteValue(key, value_name)
                     else:
-                        winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, int(previous))
+                        data, value_type = previous
+                        winreg.SetValueEx(key, value_name, 0, value_type, data)
                     logger.info(f'restored startup policy {value_name}')
+            except FileNotFoundError:
+                logger.warning(f'skipped restoring startup policy {value_name}: key or value removed')
             except OSError as exc:
                 logger.warning(f'could not restore startup policy {value_name}: {exc}')

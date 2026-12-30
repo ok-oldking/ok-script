@@ -74,7 +74,10 @@ new child session to apply both settings.
 
 - `startup_guard_seconds` defaults to 15. It limits how long the host suppresses
   Run entries during sign-in. These user and machine policies can affect other
-  sign-ins. The host logs policy changes and any failures to apply or restore them.
+  sign-ins. The host checks each entry before restoring it. If its value or type
+  has changed, or the entry has been removed, the host preserves the change and
+  logs a warning. A write of the same DWORD value of 1 is indistinguishable from
+  the guard's own setting.
 - `startup_cleanup_seconds` defaults to 180. Starting when the agent runs, it
   checks every two seconds and terminates matching processes in the child session.
   Apps can appear briefly. The list also applies to apps opened manually during

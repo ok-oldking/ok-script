@@ -79,12 +79,39 @@ class TestProtocol(unittest.TestCase):
 
 class TestHost(unittest.TestCase):
     def test_startup_guard_restore_is_idempotent(self):
-        guard = host.StartupAppsLogonGuard(timeout=0)
         with patch.object(host, 'winreg') as registry:
-            guard._saved = [(registry.HKEY_CURRENT_USER, 'DisableCurrentUserRun', None)]
+            active = (1, registry.REG_DWORD)
+            registry.QueryValueEx.side_effect = [FileNotFoundError(), ('old', registry.REG_SZ), active, active]
+            guard = host.StartupAppsLogonGuard(timeout=0)
+            registry.SetValueEx.reset_mock()
             guard.restore()
             guard.restore()
-        registry.DeleteValue.assert_called_once()
+            key = registry.OpenKey.return_value.__enter__.return_value
+            registry.DeleteValue.assert_called_once_with(key, 'DisableCurrentUserRun')
+            registry.SetValueEx.assert_called_once_with(key, 'DisableLocalMachineRun', 0, registry.REG_SZ, 'old')
+
+    def test_guard_preserves_external_changes_and_restores_other_policy(self):
+        import winreg
+        cases = [
+            (FileNotFoundError(), (0, winreg.REG_DWORD)),
+            ((0, winreg.REG_DWORD), (1, winreg.REG_QWORD)),
+            ((0, winreg.REG_DWORD), FileNotFoundError()),
+            ((0, winreg.REG_DWORD), PermissionError()),
+        ]
+        for original, change in cases:
+            with (self.subTest(change=change), patch.object(host, 'winreg') as registry,
+                  patch.object(host, 'logger') as log):
+                registry.REG_DWORD = winreg.REG_DWORD
+                registry.QueryValueEx.side_effect = [
+                    original, (0, winreg.REG_DWORD), change, (1, winreg.REG_DWORD)]
+                guard = host.StartupAppsLogonGuard(timeout=0)
+                registry.SetValueEx.reset_mock()
+                guard.restore()
+                registry.DeleteValue.assert_not_called()
+                key = registry.OpenKey.return_value.__enter__.return_value
+                registry.SetValueEx.assert_called_once_with(key, 'DisableLocalMachineRun', 0, winreg.REG_DWORD, 0)
+                log.warning.assert_called_once()
+                self.assertIn('DisableCurrentUserRun', log.warning.call_args.args[0])
 
     def test_guard_opt_out_and_legacy_default(self):
         with patch.object(host, 'StartupAppsLogonGuard') as guard:
@@ -1991,6 +2018,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._release_startup_guard()
         first.restore.assert_called_once()
         second.restore.assert_called_once()
+
     def test_task_retries_after_timeout_once_and_ignores_stale_status(self):
         tab = self.start_pending_session()
         tab.view.is_connected = True
