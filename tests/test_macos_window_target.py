@@ -51,6 +51,9 @@ class FakeMacOSSystem:
     def frontmost_process_id(self):
         return self.frontmost_pid
 
+    def frontmost_window_id(self):
+        return next((w.window_id for w in self.windows if w.process_id == self.frontmost_pid), None)
+
     def process_exists(self, process_id):
         return process_id in self.alive
 
@@ -70,6 +73,29 @@ class FakeMacOSSystem:
     def request_activation(self, process_id):
         self.activation_requests.append(process_id)
         return process_id in self.alive
+
+
+def test_sibling_window_from_same_process_cannot_receive_input():
+    first, second = candidate(10, 20), candidate(10, 21)
+    system = FakeMacOSSystem([first, second])
+    system.frontmost_pid = 10
+    target = MacOSWindowDiscovery(system).bind(first, WindowMatchHints())
+    assert target.is_foreground()
+    system.windows = second, first
+    assert not target.is_foreground()
+
+
+def test_zero_size_window_and_stale_app_hint_do_not_override_config():
+    from dataclasses import replace
+    from ok.device.window_target.selection import select_window_candidate
+
+    real = candidate(10, 20)
+    placeholder = candidate(10, 21, width=0, height=0)
+    other = replace(real, process_id=11, window_id=22, bundle_identifier='com.example.old')
+    selected = select_window_candidate(
+        [real, placeholder, other], WindowMatchHints(bundle_identifiers=(real.bundle_identifier,)),
+        stable_hint=other.stable_hint())
+    assert selected.selected == real
 
 
 def test_macos_target_refreshes_geometry_and_rebinds_by_stable_identity():

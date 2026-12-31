@@ -49,6 +49,8 @@ class MacOSWindowSystem(Protocol):
 
     def frontmost_process_id(self) -> int | None: ...
 
+    def frontmost_window_id(self) -> int | None: ...
+
     def process_exists(self, process_id: int) -> bool: ...
 
     def process_exit_evidence(self, process_id: int) -> tuple[bool | None, bool | None]: ...
@@ -207,6 +209,16 @@ class PyObjCMacOSWindowSystem:
         if status != 0 or process_id is None or int(process_id) <= 0:
             return None
         return int(process_id)
+
+    def frontmost_window_id(self) -> int | None:
+        q = self._quartz
+        windows = q.CGWindowListCopyWindowInfo(
+            q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements,
+            q.kCGNullWindowID)
+        for info in windows or ():
+            if info.get(q.kCGWindowLayer) == 0:
+                return int(info.get(q.kCGWindowNumber) or 0) or None
+        return None
 
     def process_exists(self, process_id: int) -> bool:
         application = self._running_application(process_id)
@@ -607,6 +619,7 @@ class MacOSWindowTarget(BaseDesktopWindowTarget):
         return bool(
             self.exists()
             and self.discovery.system.frontmost_process_id() == self.process_id
+            and self.discovery.system.frontmost_window_id() == self.window_id
         )
 
     def request_activation(self) -> bool:

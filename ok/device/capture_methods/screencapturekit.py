@@ -230,7 +230,10 @@ def _with_locked_bgra_pixel_buffer(quartz, pixel_buffer, consumer):
 class PyObjCScreenCaptureKitBackend:
     """Thin public-API PyObjC adapter; imported only on Darwin."""
 
-    def __init__(self):
+    whole_window = False
+
+    def __init__(self, *, whole_window=False):
+        self.whole_window = whole_window
         require_macos_foreground_host("ScreenCaptureKit capture")
         import AppKit
         import ApplicationServices
@@ -551,6 +554,14 @@ class PyObjCScreenCaptureKitBackend:
             selected_window) -> tuple[WindowGeometry, WindowGeometry]:
         """Return stream-local source points and global logical content points."""
         outer = _surface_rect(_objc_value(selected_window, "frame"))
+        if self.whole_window:
+            # Some applications expose no AX frame or title bar. Use the entire
+            # identified SCWindow in this explicit mode, with no guessed inset.
+            if not self._same_rect(outer, candidate.outer_geometry):
+                raise _WindowGeometryPending("window changed before whole-window capture")
+            return (WindowGeometry(0, 0, outer.width, outer.height),
+                    WindowGeometry(outer.x, outer.y, outer.width, outer.height,
+                                   WindowCoordinateSpace.MACOS_GLOBAL_LOGICAL_POINTS))
         self._matching_ax_window(candidate, outer)
         content = self._appkit.NSWindow.contentRectForFrameRect_styleMask_(
             self._appkit.NSMakeRect(0, 0, outer.width, outer.height),

@@ -87,6 +87,9 @@ class DeviceManager:
             windows_config = None
         self.windows_capture_config = windows_config
         self.macos_window_config = app_config.get('macos') if IS_MACOS else None
+        self.macos_capture_area = app_config.get('macos_capture_area', 'content')
+        if self.macos_window_config is not None and self.macos_capture_area not in ('content', 'window'):
+            raise ValueError("macos_capture_area must be 'content' or 'window'")
         self.macos_session_config = app_config.get('macos_session')
         self.window_target = None
         self.window_discovery = None
@@ -98,11 +101,12 @@ class DeviceManager:
         self.adb_capture_config = app_config.get('adb')
         self.browser_config = app_config.get('browser')
         self.in_child_session = _running_in_child_session() if windows_config else False
-        # Optional: run the Windows game in a child session (requires a 'windows' config
-        # and cannot be used when the app is already running inside a child session).
+        # A Windows-only child session configuration must not enable the Mac helper.
+        child_config = app_config.get('child_session')
         self.child_session_config = (
-            app_config.get('child_session')
-            if (windows_config or self.macos_window_config) and not self.in_child_session
+            child_config
+            if (windows_config or (self.macos_window_config and child_config
+                                   and child_config.get('socket_path'))) and not self.in_child_session
             else None
         )
         self._child_session_client = None
@@ -1188,9 +1192,13 @@ class DeviceManager:
                         or self.capture_method.target is not self.window_target):
                     if self.capture_method is not None:
                         self.capture_method.close()
+                    options = {}
+                    if getattr(self, 'macos_capture_area', 'content') == 'window':
+                        from ok.device.capture_methods.screencapturekit import PyObjCScreenCaptureKitBackend
+                        options['backend'] = PyObjCScreenCaptureKitBackend(whole_window=True)
                     self.capture_method = ScreenCaptureKitCaptureMethod(
                         self.exit_event, self.window_target, self.permission_service,
-                        on_input_invalidated=self._on_macos_capture_input_invalidated)
+                        on_input_invalidated=self._on_macos_capture_input_invalidated, **options)
                 if (not isinstance(self.interaction, QuartzForegroundInteraction)
                         or self.interaction.capture is not self.capture_method
                         or self.interaction.target is not self.window_target):

@@ -115,6 +115,7 @@ def _eligible(candidate: WindowCandidate, hints: WindowMatchHints) -> bool:
     geometry = candidate.outer_geometry
     return (
         candidate.layer in hints.allowed_layers
+        and geometry.width > 0 and geometry.height > 0
         and geometry.width >= hints.minimum_width
         and geometry.height >= hints.minimum_height
         and candidate.process_id > 0
@@ -192,6 +193,8 @@ def select_window_candidate(
         stable_matches = tuple(
             candidate for candidate in eligible
             if _matches_stable_application_identity(candidate, stable_hint)
+            and (not (hints.bundle_identifiers or hints.application_names)
+                 or _hint_matches(candidate, hints)[1])
         )
         # Window titles are auxiliary and may change across launch/rebind.  Use
         # an exact persisted title only to disambiguate multiple windows owned

@@ -126,7 +126,7 @@ zip-safe = false
 
 [tool.setuptools.packages.find]
 exclude = [
-    "tests*", "docs*", "native*", "benchmarks*", "ok._bin*",
+    "tests*", "docs*", "native*", "macos_child_agent*", "benchmarks*", "ok._bin*",
     "build", "build.*", "logs", "logs.*",
 ]
 

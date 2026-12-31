@@ -108,6 +108,20 @@ class FakeAppKit:
         return ((x, y), (width, height))
 
 
+def test_whole_window_mode_preserves_origin_and_checks_bounds_without_ax():
+    backend = object.__new__(PyObjCScreenCaptureKitBackend)
+    backend.whole_window = True
+    outer = WindowGeometry(-100, 50, 960, 568, MAC_POINTS)
+    selected = SimpleNamespace(outer_geometry=outer)
+    window = SimpleNamespace(frame=lambda: ((-100, 50), (960, 568)))
+    local, global_region = backend._content_region(selected, window)
+    assert local == WindowGeometry(0, 0, 960, 568)
+    assert global_region == outer
+    window.frame = lambda: ((-100, 50), (980, 568))
+    with pytest.raises(ScreenCaptureKitCaptureError, match="changed"):
+        backend._content_region(selected, window)
+
+
 def test_content_region_uses_ax_standard_window_and_top_origin_source_rect():
     backend = object.__new__(PyObjCScreenCaptureKitBackend)
     backend._appkit = FakeAppKit
