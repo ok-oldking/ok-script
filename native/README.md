@@ -105,6 +105,12 @@ images carry timestamps. GPU recognition results, `None` and the resize sentinel
 `[]` return `None` for the timestamp. If metadata is unavailable, the image is
 still returned with a `None` timestamp. Older native builds only provide `wait()`.
 
+In Python, check `WindowsGraphicsCaptureMethod.supports_native_timestamps()`
+and set `capture.on_frame_timestamp` to a callable taking `(image, ticks)`.
+It runs synchronously on the final client image or region before return.
+Keep it short. Callback exceptions are logged and the image is still returned.
+Without a callback the capture method continues to use `wait()`.
+
 ## GPU stalls and recovery in 0.5.1
 
 The native session queues a copy into a private texture and returns the

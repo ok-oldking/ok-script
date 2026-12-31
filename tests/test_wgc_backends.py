@@ -12,6 +12,7 @@ import pytest
 from ok.capture.windows.python_wgc import PythonHDRSession, PythonWGCSession
 from ok.device.capture_methods.windows_graphics import WGC_REQUEST_BORDERLESS, WindowsGraphicsCaptureMethod
 from ok.device.capture_methods.windows_graphics_hdr import WindowsGraphicsCaptureHDRMethod
+from ok.feature.Box import Box
 
 
 def window():
@@ -86,6 +87,54 @@ def test_custom_crop_and_odd_border_keep_full_frame():
     session.set_crop.assert_not_called()
 
 
+def test_timed_wait_pairs_the_final_image_and_leaves_legacy_sessions_usable(monkeypatch):
+    session = Mock(closed=False, stale=False, frame_size=None)
+    source = np.ones((25, 33, 3), np.uint8)
+    roi = source[2:6, 4:11]
+    session.wait_with_timestamp.side_effect = [(None, None), (source, 150), (roi, 250)]
+    with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123), \
+            patch.object(WindowsGraphicsCaptureMethod, '_open_session', return_value=session):
+        method = WindowsGraphicsCaptureMethod(window())
+        seen = []
+        method.on_frame_timestamp = lambda frame, ticks: seen.append((frame, ticks))
+        with patch('ok.device.capture_methods.windows_graphics.composite_hwnds',
+                   side_effect=lambda image, *_: image.copy()):
+            full = method.get_frame()
+        assert full.shape == (19, 29, 3) and not np.shares_memory(full, source)
+        assert method.get_region(Box(4, 2, 7, 4), (29, 19)) is roi
+        assert [ticks for _, ticks in seen] == [150, 250]
+        assert seen[0][0] is full and seen[1][0] is roi
+        del session.wait_with_timestamp
+        session.wait.return_value = source
+        assert method.get_frame() is not None and len(seen) == 2
+        method.close()
+
+    monkeypatch.setitem(sys.modules, 'ok_script_native', SimpleNamespace(WGCSession=object))
+    assert not WindowsGraphicsCaptureMethod.supports_native_timestamps()
+
+
+@pytest.mark.parametrize("ticks", [None, 150], ids=["missing-metadata", "raising-callback"])
+def test_timestamp_failures_keep_pixels(ticks):
+    session = Mock(closed=False, stale=False, frame_size=None)
+    pixels = np.ones((19, 29, 3), np.uint8)
+    session.wait_with_timestamp.return_value = (pixels, ticks)
+    with patch.object(WindowsGraphicsCaptureMethod, 'get_capture_hwnd', return_value=123), \
+            patch.object(WindowsGraphicsCaptureMethod, '_open_session', return_value=session):
+        method = WindowsGraphicsCaptureMethod(window())
+        method.on_frame_timestamp = Mock(side_effect=ValueError("observer failed"))
+        try:
+            with patch('ok.device.capture_methods.windows_graphics.logger.exception') as log:
+                np.testing.assert_array_equal(method.get_frame(), pixels)
+            if ticks is None:
+                method.on_frame_timestamp.assert_not_called()
+                log.assert_not_called()
+            else:
+                method.on_frame_timestamp.assert_called_once()
+                log.assert_called_once()
+        finally:
+            method.close()
+
+
 def test_native_cancel_interrupts_wait():
     session = pytest.importorskip('ok_script_native').WGCSession()
     session.request()
@@ -95,6 +144,8 @@ def test_native_cancel_interrupts_wait():
     session.cancel()
     worker.join(1)
     assert result == [None]
+    if hasattr(session, 'wait_with_timestamp'):
+        assert session.wait_with_timestamp(0) == (None, None)
     session.close()
     session.close()
     assert session.closed
@@ -189,6 +240,9 @@ def test_live_timestamp_belongs_to_consumed_frame():
             previous = ticks
             assert session.wait_with_timestamp(0) == (None, None)
         width, height = session.frame_size
+        session.request_region(width, height, 1, 1, 63, 45)
+        region, ticks = session.wait_with_timestamp(2)
+        assert region.shape == (45, 63, 3) and ticks > previous
         session.request_recognition(width, height, [(0, 0, 8, 8, 0, 0xFFFFFF)], [])
         answers, ticks = session.wait_with_timestamp(2)
         assert len(answers) == 1
