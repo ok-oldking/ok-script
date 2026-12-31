@@ -135,6 +135,15 @@ def test_timestamp_failures_keep_pixels(ticks):
             method.close()
 
 
+def test_native_timestamp_read_failure_preserves_pixels():
+    native = pytest.importorskip('ok_script_native')
+    if not hasattr(native, '_frame_with_failed_timestamp'):
+        pytest.skip("Requires native WGC timestamp failure probe")
+    image, ticks = native._frame_with_failed_timestamp()
+    assert ticks is None
+    np.testing.assert_array_equal(image, [[[17, 42, 93]]])
+
+
 def test_native_cancel_interrupts_wait():
     session = pytest.importorskip('ok_script_native').WGCSession()
     session.request()
