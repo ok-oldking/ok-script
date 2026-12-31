@@ -26,7 +26,7 @@ from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.feedback import Pill
 from ok.ui.qt.kit.icons import icon as kit_icon, tinted_icon
 from ok.ui.qt.kit.labels import Label
-from ok.ui.qt.kit.motion import AnimatedStackedWidget
+from ok.ui.qt.kit.motion import AnimatedStackedWidget, paint_rounded_border
 from ok.ui.qt.kit.switch import Switch
 from ok.ui.qt.kit.table import Table
 from ok.ui.qt.kit.tabs import TabStrip
@@ -337,6 +337,11 @@ class TaskRow(QFrame):
             self.action_button.clicked.connect(self._on_action)
             layout.addWidget(self.action_button)
         self.refresh()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.property("selected"):
+            paint_rounded_border(self, 10, theme.accent(), 0.55)
 
     def set_selected(self, selected: bool) -> None:
         set_style_property(self, "selected", selected)

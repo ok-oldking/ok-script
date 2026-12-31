@@ -3,6 +3,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy
 
 from ok.ui.qt.kit.icons import icon as kit_icon
+from ok.ui.qt.kit.motion import paint_rounded_border
 from ok.ui.qt.kit.theme import set_style_property, theme
 
 VARIANTS = ("secondary", "primary", "tonal", "subtle", "danger")
@@ -61,6 +62,13 @@ class Button(QPushButton):
         self.set_hint(hint)
         self.set_icon(icon)
         theme.changed.connect(self._refresh_icon)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.isChecked() or self.variant == "tonal":
+            paint_rounded_border(self, 8, theme.accent(), 0.6)
+        elif self.variant == "danger":
+            paint_rounded_border(self, 8, theme.color("danger"), 0.45)
 
     @property
     def variant(self) -> str:
