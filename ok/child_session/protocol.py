@@ -19,6 +19,14 @@ import tempfile
 
 PROTOCOL_VERSION = 1
 HOST = '127.0.0.1'
+DEFAULT_STARTUP_CLEANUP_SECONDS = 180
+
+
+def startup_seconds(value, default: int) -> int:
+    """Keep user-edited durations finite. Zero disables the corresponding action."""
+    if type(value) is int and 0 <= value <= 3600:
+        return value
+    return default
 
 
 class AgentError(Exception):

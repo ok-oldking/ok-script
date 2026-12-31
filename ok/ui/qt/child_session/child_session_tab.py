@@ -591,7 +591,7 @@ class ChildSessionTab(QWidget):
         self._starting = True
         self._launch_generation += 1
         self._release_startup_guard()
-        self._startup_guard = host.StartupAppsLogonGuard()
+        self._startup_guard = host.start_logon_guard(self.settings)
         self.device_manager.mark_child_session_started()
         logger.info(f'child session start requested (saved_credentials={saved is not None})')
         try:

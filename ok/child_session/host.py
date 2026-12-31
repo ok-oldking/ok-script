@@ -13,6 +13,7 @@ logger = Logger.get_logger(__name__)
 
 RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
 DEFAULT_RESOLUTION = (1920, 1080)
+DEFAULT_STARTUP_GUARD_SECONDS = 15
 # Common startup apps that only waste memory in the child session, or sign in twice.
 DEFAULT_CLOSE_APPS = ['QQ.exe', 'QQMusic.exe', 'WeChat.exe', 'Weixin.exe', 'OneDrive.exe', 'Discord.exe',
                       'Telegram.exe']
@@ -32,6 +33,8 @@ def settings():
         from ok.util.config import Config
         _settings = Config('child_session', {
             'close_apps': list(DEFAULT_CLOSE_APPS),
+            'startup_guard_seconds': DEFAULT_STARTUP_GUARD_SECONDS,
+            'startup_cleanup_seconds': protocol.DEFAULT_STARTUP_CLEANUP_SECONDS,
             'elevate': True,
             'view_only': True,
             'auto_connect': True,
@@ -42,7 +45,9 @@ def settings():
 def sync_agent_config(windows_config: dict) -> dict:
     """Write the agent's settings file from the app config and the user's settings."""
     current = settings()
-    return write_agent_config(project_dir(), windows_config, current.get('close_apps'), current.get('elevate', True))
+    return write_agent_config(project_dir(), windows_config, current.get('close_apps'), current.get('elevate', True),
+                              startup_cleanup_seconds=current.get('startup_cleanup_seconds',
+                                                                  protocol.DEFAULT_STARTUP_CLEANUP_SECONDS))
 
 
 def _pythonw() -> str:
@@ -178,11 +183,14 @@ def window_spec(windows_config: dict) -> dict:
     }
 
 
-def write_agent_config(project: str, windows_config: dict, close_apps, elevate: bool = True) -> dict:
+def write_agent_config(project: str, windows_config: dict, close_apps, elevate: bool = True,
+                       startup_cleanup_seconds: int = protocol.DEFAULT_STARTUP_CLEANUP_SECONDS) -> dict:
     data = {
         'window': window_spec(windows_config),
         'close_apps': [str(name) for name in (close_apps or []) if str(name).strip()],
         'elevate': bool(elevate),
+        'startup_cleanup_seconds': protocol.startup_seconds(startup_cleanup_seconds,
+                                                           protocol.DEFAULT_STARTUP_CLEANUP_SECONDS),
     }
     protocol.write_json(protocol.config_file(project), data)
     return data
@@ -191,16 +199,24 @@ def write_agent_config(project: str, windows_config: dict, close_apps, elevate: 
 _EXPLORER_POLICIES_KEY = r'Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'
 
 
+def start_logon_guard(current):
+    seconds = protocol.startup_seconds(current.get('startup_guard_seconds'), DEFAULT_STARTUP_GUARD_SECONDS)
+    if not seconds:
+        logger.info('shared Run policy guard disabled for child session sign-in')
+        return None
+    return StartupAppsLogonGuard(timeout=seconds)
+
+
 class StartupAppsLogonGuard:
     """Temporarily disables HKCU/HKLM Run startup apps while a child session signs in.
 
-    Restores the previous registry values automatically after ``timeout`` seconds,
-    on explicit ``restore()``, or on process exit.
+    Restore only values that still match the guard's DWORD on timeout,
+    explicit restore or process exit.
     """
 
-    def __init__(self, timeout: float = 15.0):
+    def __init__(self, timeout: float = DEFAULT_STARTUP_GUARD_SECONDS):
         self._lock = threading.Lock()
-        self._saved: list[tuple[int, str, object]] = []
+        self._saved: list[tuple[int, str, tuple[object, int] | None]] = []
         self._restored = False
         self._timer: threading.Timer | None = None
         self._apply(winreg.HKEY_CURRENT_USER, 'DisableCurrentUserRun')
@@ -216,14 +232,14 @@ class StartupAppsLogonGuard:
             with winreg.CreateKeyEx(root, _EXPLORER_POLICIES_KEY, 0,
                                     winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
                 try:
-                    previous, _ = winreg.QueryValueEx(key, value_name)
+                    previous = winreg.QueryValueEx(key, value_name)
                 except FileNotFoundError:
                     previous = None
-                self._saved.append((root, value_name, previous))
                 winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, 1)
-        except OSError:
-            # Best effort (HKLM requires elevation).
-            pass
+                self._saved.append((root, value_name, previous))
+                logger.info(f'applied startup policy {value_name}')
+        except OSError as exc:
+            logger.warning(f'could not apply startup policy {value_name}: {exc}')
 
     def restore(self) -> None:
         with self._lock:
@@ -240,15 +256,20 @@ class StartupAppsLogonGuard:
             atexit.unregister(self.restore)
         except Exception:
             pass
+        access = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
         for root, value_name, previous in saved:
             try:
-                with winreg.OpenKey(root, _EXPLORER_POLICIES_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                with winreg.OpenKey(root, _EXPLORER_POLICIES_KEY, 0, access) as key:
+                    if winreg.QueryValueEx(key, value_name) != (1, winreg.REG_DWORD):
+                        logger.warning(f'skipped restoring startup policy {value_name}: value or type changed')
+                        continue
                     if previous is None:
-                        try:
-                            winreg.DeleteValue(key, value_name)
-                        except FileNotFoundError:
-                            pass
+                        winreg.DeleteValue(key, value_name)
                     else:
-                        winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, int(previous))
-            except OSError:
-                pass
+                        data, value_type = previous
+                        winreg.SetValueEx(key, value_name, 0, value_type, data)
+                    logger.info(f'restored startup policy {value_name}')
+            except FileNotFoundError:
+                logger.warning(f'skipped restoring startup policy {value_name}: key or value removed')
+            except OSError as exc:
+                logger.warning(f'could not restore startup policy {value_name}: {exc}')

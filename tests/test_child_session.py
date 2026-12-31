@@ -78,6 +78,90 @@ class TestProtocol(unittest.TestCase):
 
 
 class TestHost(unittest.TestCase):
+    def test_startup_guard_restore_is_idempotent(self):
+        with patch.object(host, 'winreg') as registry:
+            active = (1, registry.REG_DWORD)
+            registry.QueryValueEx.side_effect = [FileNotFoundError(), ('old', registry.REG_SZ), active, active]
+            guard = host.StartupAppsLogonGuard(timeout=0)
+            registry.SetValueEx.reset_mock()
+            guard.restore()
+            guard.restore()
+            key = registry.OpenKey.return_value.__enter__.return_value
+            registry.DeleteValue.assert_called_once_with(key, 'DisableCurrentUserRun')
+            registry.SetValueEx.assert_called_once_with(key, 'DisableLocalMachineRun', 0, registry.REG_SZ, 'old')
+
+    def test_guard_preserves_external_changes_and_restores_other_policy(self):
+        import winreg
+        cases = [
+            (FileNotFoundError(), (0, winreg.REG_DWORD)),
+            ((0, winreg.REG_DWORD), (1, winreg.REG_QWORD)),
+            ((0, winreg.REG_DWORD), FileNotFoundError()),
+            ((0, winreg.REG_DWORD), PermissionError()),
+        ]
+        for original, change in cases:
+            with (self.subTest(change=change), patch.object(host, 'winreg') as registry,
+                  patch.object(host, 'logger') as log):
+                registry.REG_DWORD = winreg.REG_DWORD
+                registry.QueryValueEx.side_effect = [
+                    original, (0, winreg.REG_DWORD), change, (1, winreg.REG_DWORD)]
+                guard = host.StartupAppsLogonGuard(timeout=0)
+                registry.SetValueEx.reset_mock()
+                guard.restore()
+                registry.DeleteValue.assert_not_called()
+                key = registry.OpenKey.return_value.__enter__.return_value
+                registry.SetValueEx.assert_called_once_with(key, 'DisableLocalMachineRun', 0, winreg.REG_DWORD, 0)
+                log.warning.assert_called_once()
+                self.assertIn('DisableCurrentUserRun', log.warning.call_args.args[0])
+
+    def test_guard_opt_out_and_legacy_default(self):
+        with patch.object(host, 'StartupAppsLogonGuard') as guard:
+            self.assertIsNone(host.start_logon_guard({'startup_guard_seconds': 0}))
+            guard.assert_not_called()
+            host.start_logon_guard({})
+            guard.assert_called_once_with(timeout=15)
+            host.start_logon_guard({'startup_guard_seconds': 45})
+            guard.assert_called_with(timeout=45)
+
+    def test_cleanup_duration_reaches_agent_config(self):
+        for value, expected in ((0, 0), (310, 310), (-1, 180), (True, 180), (3601, 180), (None, 180)):
+            with self.subTest(value=value), patch.object(protocol, 'write_json') as write, \
+                    patch.object(host, 'settings', return_value={'startup_cleanup_seconds': value}):
+                host.sync_agent_config({})
+                self.assertEqual(expected, write.call_args.args[1]['startup_cleanup_seconds'])
+
+    def test_cleanup_skips_disabled_and_non_child_sessions(self):
+        from ok.child_session.agent_server import Agent
+        for seconds, child in ((0, True), (300, False)):
+            agent = Mock(close_apps=['app.exe'], startup_cleanup_seconds=seconds)
+            agent.exit_event.is_set.return_value = False
+            with patch('ok.child_session.win_api.in_child_session', return_value=(child, 'test')), \
+                    patch('psutil.process_iter', side_effect=AssertionError('unexpected scan')) as processes:
+                Agent.close_startup_apps(agent)
+                processes.assert_not_called()
+
+    def test_failed_policy_write_is_logged_and_not_restored(self):
+        with patch.object(host, 'winreg') as registry, patch.object(host, 'logger') as log:
+            registry.QueryValueEx.return_value = (0, registry.REG_DWORD)
+            registry.SetValueEx.side_effect = PermissionError('denied')
+            guard = host.StartupAppsLogonGuard(timeout=0)
+            guard.restore()
+            self.assertEqual(2, log.warning.call_count)
+            registry.OpenKey.assert_not_called()
+
+    def test_delayed_cleanup_only_closes_matches_in_child_session(self):
+        from ok.child_session.agent_server import Agent
+        agent = Mock(session=5, close_apps=['app.exe'], startup_cleanup_seconds=300)
+        agent.exit_event.is_set.return_value = False
+        main = Mock(info={'name': 'App.exe', 'pid': 10})
+        child = Mock(info={'name': 'App.exe', 'pid': 11})
+        with patch('ok.child_session.win_api.in_child_session', return_value=(True, 'test')), \
+                patch('ok.child_session.win_api.process_session_id', side_effect=[1, 5]), \
+                patch('psutil.process_iter', side_effect=[[], [main, child]]), \
+                patch('time.monotonic', side_effect=[0, 0, 289, 300]):
+            Agent.close_startup_apps(agent)
+        main.kill.assert_not_called()
+        child.kill.assert_called_once_with()
+
     def test_window_spec_normalizes_exe(self):
         spec = host.window_spec({'exe': 'Game.exe', 'hwnd_class': 'UnrealWindow', 'title': None})
         self.assertEqual({'exe': ['Game.exe'], 'hwnd_class': 'UnrealWindow', 'title': None,
@@ -1904,6 +1988,36 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         host.remove_autostart.assert_called_once_with(tab.project)
         guard.restore.assert_called_once()
         self.assertFalse(tab._starting)
+
+    def test_repeated_start_during_sign_in_keeps_one_guard(self):
+        tab = self.make_tab()
+        tab.window = lambda: object()
+        guard = Mock()
+        with patch('ok.child_session.credentials.load_for_connect', return_value=None), \
+                patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.StartupAppsLogonGuard', return_value=guard), \
+                patch.object(tab.view, 'connect_session') as connect:
+            tab.start_session()
+            tab.start_session()
+        connect.assert_called_once()
+        self.assertIs(tab._startup_guard, guard)
+        guard.restore.assert_not_called()
+
+    def test_restart_after_disconnect_restores_each_guard_once(self):
+        tab = self.make_tab()
+        tab.window = lambda: object()
+        first, second = Mock(), Mock()
+        with patch('ok.child_session.credentials.load_for_connect', return_value=None), \
+                patch('ok.child_session.host.install_autostart'), \
+                patch('ok.child_session.host.StartupAppsLogonGuard', side_effect=[first, second]), \
+                patch.object(tab.view, 'connect_session'):
+            tab.start_session()
+            tab._on_disconnected(1)
+            tab.start_session()
+            tab._release_startup_guard()
+            tab._release_startup_guard()
+        first.restore.assert_called_once()
+        second.restore.assert_called_once()
 
     def test_task_retries_after_timeout_once_and_ignores_stale_status(self):
         tab = self.start_pending_session()

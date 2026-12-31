@@ -14,7 +14,6 @@ import traceback
 from ok.child_session import protocol, win_api
 
 AGENT_VERSION = 1
-STARTUP_CLEANUP_SECONDS = 180
 LOG_MAX_BYTES = 2 * 1024 * 1024
 # How often the game's overlay windows (top_hwnd_class) are looked up again.
 OVERLAY_REFRESH_SECONDS = 0.5
@@ -213,6 +212,8 @@ class Agent:
         config = protocol.read_json(protocol.config_file(project_dir)) or {}
         self.window.configure(config.get('window') or {})
         self.close_apps = [name.lower() for name in config.get('close_apps') or []]
+        self.startup_cleanup_seconds = protocol.startup_seconds(
+            config.get('startup_cleanup_seconds'), protocol.DEFAULT_STARTUP_CLEANUP_SECONDS)
 
     # --- capture --------------------------------------------------------------
 
@@ -274,11 +275,12 @@ class Agent:
 
     def close_startup_apps(self):
         import psutil
-        if not self.close_apps:
+        if not self.close_apps or not self.startup_cleanup_seconds or not win_api.in_child_session()[0]:
             return
-        deadline = time.time() + STARTUP_CLEANUP_SECONDS
+        self.log(f'startup app cleanup in session {self.session} for {self.startup_cleanup_seconds}s')
+        deadline = time.monotonic() + self.startup_cleanup_seconds
         closed = 0
-        while time.time() < deadline and not self.exit_event.is_set():
+        while time.monotonic() < deadline and not self.exit_event.is_set():
             for proc in psutil.process_iter(['pid', 'name']):
                 name = (proc.info['name'] or '').lower()
                 if name in self.close_apps and win_api.process_session_id(proc.info['pid']) == self.session:
@@ -288,7 +290,7 @@ class Agent:
                         self.log(f'closed startup app {proc.info["name"]} pid={proc.info["pid"]}')
                     except Exception as e:
                         self.log(f'could not close {proc.info["name"]}: {e}')
-            time.sleep(2)
+            self.exit_event.wait(2)
         self.log(f'startup app cleanup finished, closed {closed}')
 
     def dismiss_system_app_errors(self):
