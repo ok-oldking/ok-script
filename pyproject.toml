@@ -45,6 +45,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+macos = [
+    "pyobjc-framework-ApplicationServices>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-ScreenCaptureKit>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-libdispatch>=12.2.2; sys_platform == 'darwin'",
+]
 default = [
     "numpy>=1.26.4",
     "Pillow>=10.0",
@@ -80,6 +87,13 @@ Repository = "https://github.com/ok-oldking/ok-script"
 ok = "ok.cli:main"
 
 [dependency-groups]
+macos = [
+    "pyobjc-framework-ApplicationServices>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-ScreenCaptureKit>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-libdispatch>=12.2.2; sys_platform == 'darwin'",
+]
 default = [
     "numpy>=1.26.4",
     "Pillow>=10.0",

@@ -1,6 +1,7 @@
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from datetime import datetime
@@ -46,10 +47,14 @@ class Screenshot:
             self.exit_event.bind_queue(self.task_queue)
             self.thread = threading.Thread(target=self._worker, name="screenshot")
             self.thread.start()
-            fonts_dir = os.path.join(os.environ['WINDIR'], 'Fonts')
-            font = find_first_existing_file(
-                ['msyh.ttc', 'msyh.ttf', 'simsun.ttf', 'simsun.ttc', 'arial.ttf', 'arial.ttc'], fonts_dir)
-            if os.path.exists(font):
+            font = None
+            if sys.platform == 'darwin':
+                font = '/System/Library/Fonts/PingFang.ttc'
+            elif os.environ.get('WINDIR'):
+                font = find_first_existing_file(
+                    ['msyh.ttc', 'msyh.ttf', 'simsun.ttf', 'simsun.ttc', 'arial.ttf', 'arial.ttc'],
+                    os.path.join(os.environ['WINDIR'], 'Fonts'))
+            if font and os.path.isfile(font):
                 logger.debug(f"load font {font}")
                 self.pil_font = ImageFont.truetype(font, 30)
             else:

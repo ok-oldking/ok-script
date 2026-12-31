@@ -7,6 +7,9 @@ from numpy import ndarray
 
 from ok.core.events import communicate
 from ok.core.icons import Icon
+from ok.device.capabilities import (
+    DeviceCapabilities, MissingDeviceCapabilitiesError, NO_DEVICE_CAPABILITIES,
+)
 from ok.core.notifications import alert_error
 from ok.feature.Box import find_boxes_by_name, find_boxes_within_boundary, Box, find_box_by_name, relative_box, \
     sort_boxes, find_highest_confidence_box
@@ -1123,6 +1126,8 @@ class BaseTask(OCR):
     任务的基类。
     """
 
+    required_capabilities: DeviceCapabilities = NO_DEVICE_CAPABILITIES
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = self.__class__.__name__
@@ -1162,6 +1167,7 @@ class BaseTask(OCR):
         old_info = task.info
         task.info = self.info
         try:
+            task.ensure_device_capabilities()
             task.run()
         except Exception as e:
             self.log_error(f'run_task_by_class {cls}', e)
@@ -1234,6 +1240,32 @@ class BaseTask(OCR):
     def update_capture(self, config):
         return self.executor.device_manager.update_capture(config)
 
+    def get_required_capabilities(self):
+        required = self.required_capabilities
+        return required if isinstance(required, DeviceCapabilities) else NO_DEVICE_CAPABILITIES
+
+    def get_device_capabilities(self):
+        manager = getattr(self.executor, 'device_manager', None)
+        capabilities = getattr(manager, 'capabilities', NO_DEVICE_CAPABILITIES)
+        return capabilities if isinstance(capabilities, DeviceCapabilities) else NO_DEVICE_CAPABILITIES
+
+    def missing_device_capabilities(self):
+        return self.get_device_capabilities().missing(self.get_required_capabilities())
+
+    def get_device_compatibility_state(self):
+        missing = self.missing_device_capabilities()
+        return {'status': 'missing-capabilities' if missing else 'compatible',
+                'level': None, 'missing': missing, 'reason': ''}
+
+    def is_device_compatible(self):
+        return self.get_device_compatibility_state()['status'] not in {
+            'missing-capabilities', 'unsupported'}
+
+    def ensure_device_capabilities(self):
+        missing = self.missing_device_capabilities()
+        if missing:
+            raise MissingDeviceCapabilitiesError(missing, self.name)
+
     def enable(self):
         if not self._enabled:
             owner = getattr(self.executor, 'exclusive_owner', None)
@@ -1243,6 +1275,7 @@ class BaseTask(OCR):
                     name=self.tr(self.name), owner=owner))
                 communicate.task.emit(self)
                 return
+            self.ensure_device_capabilities()
             self._enabled = True
             self.info_clear()
             self.ensure_capture()
@@ -1269,8 +1302,16 @@ class BaseTask(OCR):
             self.sleep(1)
 
     def unpause(self):
-        self._paused = False
-        self.executor.start()
+        if not self.get_device_capabilities().foreground_only:
+            self._paused = False
+            self.executor.start()
+        elif not self.enabled:
+            # Stopping a task calls unpause; never reopen a disabled task's gate.
+            self._paused = False
+            self.executor._wake_executor()
+        else:
+            self.executor.start()
+            self._paused = False
         communicate.task.emit(self)
 
     @property
@@ -1402,10 +1443,16 @@ class BaseTask(OCR):
 
     @property
     def hwnd_title(self):
-        if self.executor.device_manager.hwnd_window:
-            return self.executor.device_manager.hwnd_window.hwnd_title
-        else:
-            return ""
+        manager = self.executor.device_manager
+        if manager.hwnd_window:
+            return manager.hwnd_window.hwnd_title
+        target = (getattr(manager, 'window_target', None)
+                  if getattr(manager, 'macos_window_config', None) is not None else None)
+        if target is not None and target.exists():
+            snapshot = target.snapshot
+            if snapshot.exists and snapshot.candidate is not None:
+                return snapshot.candidate.title or ""
+        return ""
 
     def run(self) -> Any:
         pass

@@ -1,4 +1,3 @@
-import win32api
 from PySide6.QtCore import Qt, QPoint, QTimer, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QGuiApplication, QBrush, QImage
 from PySide6.QtWidgets import QWidget
@@ -6,6 +5,7 @@ from PySide6.QtWidgets import QWidget
 from ok import Logger
 from ok import og
 from ok.ui.qt.Communicate import communicate
+from ok.util.os_support import IS_WINDOWS
 
 logger = Logger.get_logger(__name__)
 
@@ -29,6 +29,9 @@ class OverlayWidget(QWidget):
         self.blur_images = []
 
     def update_mouse_position(self):
+        if not IS_WINDOWS:
+            return
+        import win32api
         try:
             if not self.isVisible():
                 return

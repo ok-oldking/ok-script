@@ -43,6 +43,12 @@ def get_path_relative_to_exe(*files):
     if frozen:
         # The application is running as a bundled executable
         application_path = os.path.abspath(sys.executable)
+        # A macOS .app separates bundled resources from Contents/MacOS.
+        # Leave writable config/log paths and other platforms unchanged.
+        if sys.platform == 'darwin' and files and hasattr(sys, '_MEIPASS'):
+            first = os.fspath(files[0]).split(os.sep, 1)[0]
+            if first in ('assets', 'icons', 'i18n'):
+                return os.path.normpath(os.path.join(sys._MEIPASS, *files))
     else:
         # The application is running as a Python script
         application_path = os.path.abspath(sys.argv[0])

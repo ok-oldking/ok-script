@@ -7,7 +7,7 @@ task pages; this bar never starts a specific task.
 """
 
 import time
-from ctypes import byref, windll, wintypes
+from ctypes import byref, wintypes
 from dataclasses import dataclass
 
 from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer, Signal
@@ -22,6 +22,10 @@ from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.theme import set_style_property, theme
 from ok.ui.qt.shell.connection import ConnectionPopover
 from ok.util.logger import Logger
+from ok.util.os_support import IS_WINDOWS
+
+if IS_WINDOWS:
+    from ctypes import windll
 
 logger = Logger.get_logger(__name__)
 
@@ -230,12 +234,15 @@ class RunBar(QFrame):
         self.basic_options = og.executor.basic_options
         self.current_hotkey = "UNINIT"
         self.handler = Handler(exit_event, "RunBarHotkey")
-        self.handler.post(self._check_hotkey, 0.1)
+        if IS_WINDOWS:
+            self.handler.post(self._check_hotkey, 0.1)
         self.refresh()
 
     # --- state ----------------------------------------------------------------
 
     def hotkey(self) -> str:
+        if not IS_WINDOWS:
+            return ""
         hotkey = self.basic_options.get('Start/Stop')
         return hotkey if hotkey and hotkey != 'None' else ""
 
@@ -342,7 +349,8 @@ class RunBar(QFrame):
 
     def _release_hotkey(self) -> None:
         # The hotkey belongs to the thread that registered it, so release it there.
-        windll.user32.UnregisterHotKey(None, HOTKEY_ID)
+        if IS_WINDOWS:
+            windll.user32.UnregisterHotKey(None, HOTKEY_ID)
         self.handler.stop()
 
     def _check_hotkey(self) -> None:
