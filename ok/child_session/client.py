@@ -19,6 +19,8 @@ CALL_TIMEOUT = 15
 class AgentClient:
     """Thread-safe connection to the agent of one project. Reconnects on demand."""
 
+    attempts = 2
+
     def __init__(self, project_dir: str):
         self.project_dir = project_dir
         self._lock = threading.RLock()
@@ -33,6 +35,11 @@ class AgentClient:
 
     def close(self):
         with self._lock:
+            if self._reader is not None:
+                try:
+                    self._reader.close()
+                except OSError:
+                    pass
             if self._sock is not None:
                 try:
                     self._sock.close()
@@ -69,7 +76,7 @@ class AgentClient:
     def request(self, cmd: str, **kwargs):
         """Send one command; returns ``(reply, payload)``. Raises AgentError."""
         with self._lock:
-            for attempt in (1, 2):
+            for attempt in range(1, self.attempts + 1):
                 try:
                     self._connect()
                     protocol.send_message(self._sock, dict(kwargs, cmd=cmd))
@@ -77,7 +84,7 @@ class AgentClient:
                     break
                 except (OSError, ConnectionError, ValueError) as e:
                     self.close()
-                    if attempt == 2:
+                    if attempt == self.attempts:
                         self.last_error = str(e)
                         raise AgentError(f'child-session agent call {cmd} failed: {e}') from e
             if reply.get('error'):

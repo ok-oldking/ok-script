@@ -259,3 +259,25 @@ def test_denied_before_window_selection_or_refresh(monkeypatch, denied):
     manager.window_target.exists.assert_not_called()
     manager.interaction.invalidate.assert_called()
     backend.request.assert_not_called()
+
+
+def test_child_selection_uses_remote_only_and_disconnects_on_switch(monkeypatch):
+    import ok.device.DeviceManager as module
+    monkeypatch.setattr(module, 'IS_MACOS', True)
+    manager = manager_fixture()
+    manager.child_session_config = {'agent_uid': 502}
+    manager._child_session_client = client = Mock()
+    client.call.return_value = dict(exists=True, width=80, height=60)
+    client.quit_game.return_value = False
+    manager.config.update(preferred='macos', capture='ChildSession')
+    manager.update_macos_device()
+    manager._do_start_locked(notify=False)
+    assert manager.uses_child_session()
+    assert manager.capture_method.client is client and manager.interaction.client is client
+    assert manager.stop_hwnd() is False
+    client.quit_game.assert_called_once()
+    assert manager.window_discovery is None
+    manager.config['capture'] = 'ScreenCaptureKit'
+    manager._do_start_locked(notify=False)
+    client.close.assert_called_once()
+    assert manager.hwnd_window is None and manager.interaction is None

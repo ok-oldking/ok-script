@@ -186,7 +186,8 @@ class StartController:
         manager = getattr(og, 'device_manager', None)
         if isinstance(getattr(manager, 'macos_window_config', None), dict):
             device = manager.get_preferred_device()
-            if not device or device.get('device') == 'macos':
+            if (not device or device.get('device') == 'macos') and not (
+                    getattr(manager, 'child_session_config', None) and manager.uses_child_session()):
                 return self._start_macos(task, exit_after)
         communicate.starting_emulator.emit(False, None, self.start_timeout)
         tasks_to_enable = []
@@ -581,6 +582,15 @@ class StartController:
         logger.info(f'start_device: {device}')
 
         if device and device.get('device') == 'macos':
+            if getattr(og.device_manager, 'child_session_config', None) and og.device_manager.uses_child_session():
+                og.device_manager.do_start(notify=False)
+                client = og.device_manager.child_session_client()
+                client.call('ping')
+                client.frame()
+                if not client.call('window_info').get('foreground'):
+                    raise RuntimeError('The configured child window must be in the foreground')
+                communicate.starting_emulator.emit(True, None, 0)
+                return True
             interaction = og.device_manager.interaction
             if (interaction is not None and interaction.guard.is_open
                     and og.device_manager.capture_method.connected()):

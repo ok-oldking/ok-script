@@ -102,7 +102,7 @@ class DeviceManager:
         # and cannot be used when the app is already running inside a child session).
         self.child_session_config = (
             app_config.get('child_session')
-            if windows_config and not self.in_child_session
+            if (windows_config or self.macos_window_config) and not self.in_child_session
             else None
         )
         self._child_session_client = None
@@ -187,6 +187,8 @@ class DeviceManager:
         logger.info('__init__ end')
 
     def stop_hwnd(self):
+        if IS_MACOS and getattr(self.hwnd_window, 'is_child_session', False):
+            return self.child_session_client().quit_game()
         if self.hwnd_window:
             logger.info(f'stop_hwnd {self.hwnd_window.exe_full_path}')
             if self.hwnd_window.exe_full_path:
@@ -252,6 +254,10 @@ class DeviceManager:
         if not self.child_session_config or getattr(self, '_child_session_ended', False):
             return
         self._child_session_ended = True
+        if IS_MACOS:
+            if self._child_session_client is not None:
+                self._child_session_client.close()
+            return
         if not getattr(self, '_child_session_started', False):
             logger.info('child session was not started by this app; leaving it signed in')
             return
@@ -589,6 +595,13 @@ class DeviceManager:
     def update_macos_device(self):
         if self.macos_window_config is None:
             return
+        if getattr(self, 'child_session_config', None) and self._active_capture() == CHILD_SESSION:
+            entry = dict(address='', imei='macos', device='macos', nick='macOS Child Session',
+                         capture=CHILD_SESSION, connected=False, capture_state='child_session')
+            self._report_child_session_window(entry)
+            entry['target_bound'] = entry['connected']
+            self.device_dict['macos'] = entry
+            return
         target = self.window_target
         target_bound = bool(target is not None and target.exists())
         candidate = target.snapshot.candidate if target_bound else None
@@ -607,6 +620,10 @@ class DeviceManager:
     def child_session_client(self):
         """The agent client for the child-session capture and interaction (created on first use)."""
         if getattr(self, '_child_session_client', None) is None:
+            if IS_MACOS:
+                from ok.child_session.macos_agent import MacOSAgentClient
+                self._child_session_client = MacOSAgentClient(self.child_session_config, self.macos_window_config)
+                return self._child_session_client
             from ok.child_session.client import AgentClient
             from ok.child_session.host import project_dir
             self._child_session_client = AgentClient(project_dir())
@@ -616,7 +633,7 @@ class DeviceManager:
         """True when the PC game runs in the child session (the ChildSession capture is selected)."""
         preferred = self.get_preferred_device()
         return (bool(self.child_session_config) and preferred is not None
-                and preferred.get('device') == 'windows' and self._active_capture() == CHILD_SESSION)
+                and preferred.get('device') in ('windows', 'macos') and self._active_capture() == CHILD_SESSION)
 
     def do_refresh(self, current=False):
         try:
@@ -914,7 +931,7 @@ class DeviceManager:
         if kind == 'browser':
             return ['browser']
         if kind == 'macos':
-            return ['ScreenCaptureKit']
+            return ['ScreenCaptureKit'] + ([CHILD_SESSION] if getattr(self, 'child_session_config', None) else [])
         methods = ['adb']
         emulator = device.get('emulator')
         if emulator is not None:
@@ -946,6 +963,8 @@ class DeviceManager:
         if kind == 'adb':
             return ['ADBInteraction']
         if kind == 'macos':
+            if getattr(self, 'child_session_config', None) and self._active_capture() == CHILD_SESSION:
+                return [CHILD_SESSION]
             return ['QuartzForegroundInteraction']
         return ['Default Interaction']
 
@@ -969,6 +988,10 @@ class DeviceManager:
         if self.config.get("capture") != capture:
             previous = self.config.get("capture")
             self.config['capture'] = capture
+            if IS_MACOS and capture in (CHILD_SESSION, 'ScreenCaptureKit'):
+                self.config['interaction'] = CHILD_SESSION if capture == CHILD_SESSION else 'QuartzForegroundInteraction'
+                self.start()
+                return
             # The child-session capture and input both go through the agent, so they pair up.
             if capture == CHILD_SESSION and self.config.get('interaction') != CHILD_SESSION:
                 self._interaction_before_child_session = self.config.get('interaction')
@@ -1041,6 +1064,7 @@ class DeviceManager:
             self._use_child_session_capture()
             return
         self._leave_child_session()
+
         valid_methods = self.windows_capture_config.get('capture_method', [])
         if not selected_method or selected_method not in valid_methods:
              if valid_methods:
@@ -1109,6 +1133,11 @@ class DeviceManager:
 
         # Give the PC window tracker back first; the ChildSession capture swaps it out again.
         self._leave_child_session()
+        mac_child = (preferred['device'] == 'macos' and getattr(self, 'child_session_config', None)
+                     and self._active_capture() == CHILD_SESSION)
+        if IS_MACOS and not mac_child and isinstance(self.interaction, ChildSessionInteraction):
+            self.child_session_client().close()
+            self.interaction = None
 
         if (preferred['device'] != 'macos'
                 and getattr(self, 'macos_window_config', None) is not None):
@@ -1135,6 +1164,16 @@ class DeviceManager:
             elif self.interaction:
                 self.interaction.capture = self.capture_method
             preferred['connected'] = self.capture_method is not None and self.capture_method.connected()
+        elif mac_child:
+            if self.interaction is not None and not isinstance(self.interaction, ChildSessionInteraction):
+                self.interaction.on_destroy()
+                self.interaction = None
+                self.cursor_service = create_cursor_service()
+            self._use_child_session_capture()
+            if self.interaction is None:
+                self.interaction = ChildSessionInteraction(
+                    self.capture_method, self.hwnd_window, client=self.child_session_client())
+            preferred['connected'] = preferred['target_bound'] = self.capture_method.connected()
         elif preferred['device'] == 'macos':
             from ok.device.capture_methods.screencapturekit import ScreenCaptureKitCaptureMethod
             from ok.device.interaction_methods.quartz import QuartzForegroundInteraction, session_isolation_check
