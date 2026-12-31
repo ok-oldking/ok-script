@@ -3,7 +3,8 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QRadioButton, QVBoxLayout, QW
 
 from ok.ui.qt.kit.feedback import Pill
 from ok.ui.qt.kit.labels import Label
-from ok.ui.qt.kit.theme import set_style_property
+from ok.ui.qt.kit.motion import paint_rounded_border
+from ok.ui.qt.kit.theme import set_style_property, theme
 
 
 class OptionCard(QFrame):
@@ -42,6 +43,11 @@ class OptionCard(QFrame):
         layout.setSpacing(10)
         layout.addWidget(self.radio, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(text, 1)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.is_selected():
+            paint_rounded_border(self, 9, theme.accent(), 0.6)
 
     def is_selected(self) -> bool:
         return bool(self.property("selected"))

@@ -8,11 +8,11 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QAbstractAnimation, QEvent, QObject, QPoint, QPointF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QImage, QMouseEvent, QPalette
+from PySide6.QtGui import QColor, QIcon, QImage, QMouseEvent, QPalette, QRegion
 from qt_helpers import key_click, mouse_click, wait
 from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QLabel, QListView, QScrollArea, QWidget
 
-from ok.ui.qt.kit import (Button, ComboBox, Dialog, FlowLayout, ICON_NAMES, Label, NumberBox, Pill, ProgressRing,
+from ok.ui.qt.kit import (Button, ComboBox, Dialog, FlowLayout, ICON_NAMES, Label, NumberBox, OptionCard, Pill, ProgressRing,
                           SettingGroup, SettingRow, StatusDot, Switch, TabStrip, Table, Theme, Toast, icon, load_icon,
                           set_toast_anchor, show_toast, theme)
 from ok.ui.qt.kit.theme import contrast_ratio, readable_accent
@@ -347,6 +347,26 @@ class TestWidgets(KitTestCase):
     def test_kit_class_names_are_visible_to_stylesheets(self):
         self.assertEqual("Button", Button("x").metaObject().className())
         self.assertEqual("SettingRow", SettingRow("x").metaObject().className())
+
+    def test_translucent_borders_do_not_overlap_at_rounded_corners(self):
+        checked = Button("Checked")
+        checked.setCheckable(True)
+        checked.setChecked(True)
+        card = OptionCard("Selected")
+        card.set_selected(True)
+        for widget in (checked, Button("Start", variant="tonal"), Button("Stop", variant="danger"), card):
+            with self.subTest(widget=widget):
+                self.host(widget)
+                widget.resize(200, 60)
+                # Render at 2x so the two edges of the stroke are distinct.
+                image = QImage(widget.size() * 2, QImage.Format.Format_ARGB32_Premultiplied)
+                image.setDevicePixelRatio(2)
+                image.fill(Qt.GlobalColor.transparent)
+                widget.render(image, QPoint(), QRegion(), QWidget.RenderFlag(0))
+                edge = max(image.pixelColor(60, y).alpha() for y in range(2))
+                corner = max(image.pixelColor(x, y).alpha() for x in range(22) for y in range(22))
+                self.assertGreater(edge, image.pixelColor(60, 6).alpha())
+                self.assertLessEqual(corner, edge + 1)
 
     def test_button_text_icon_and_hint(self):
         button = Button("Start", "power", "tonal", hint="F11")
