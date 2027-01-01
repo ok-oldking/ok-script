@@ -40,6 +40,7 @@ class TestNextFrameCaptureBusy(unittest.TestCase):
         executor.lock = threading.Lock()
         executor.exit_event = threading.Event()
         executor.current_job = None
+        executor.current_task = None
         executor.thread = None
         executor.blur_overlay_processor = None
         executor.device_manager = SimpleNamespace(capture_method=method)

@@ -338,6 +338,13 @@ class TaskExecutor:
         return (self.method is not None and self.method.connected()
                 and self.interaction is not None and self.interaction.should_capture())
 
+    def _check_capture_owner(self, task, job):
+        if self.exit_event.is_set():
+            raise FinishedException()
+        self.check_enabled(check_pause=False)
+        if task is not self.current_task or job is not self.current_job:
+            raise TaskDisabledException()
+
     def next_frame(self, time_out=6):
         self.reset_scene()
         start = time.time()
@@ -352,20 +359,38 @@ class TaskExecutor:
                 busy_wait = NEXT_FRAME_BUSY_WAIT
                 if time_out is not None:
                     busy_wait = min(busy_wait, max(0, time_out - (time.time() - start)))
-                frame = self.method.get_frame(busy_wait=busy_wait)
+                task, job = self.current_task, self.current_job
+                method = self.method
+                generation = getattr(method, '_frame_cancel_generation', None)
+                frame = method.get_frame(busy_wait=busy_wait)
+                self._check_capture_owner(task, job)
                 if frame is not None:
                     height, width = frame.shape[:2]
                     if height <= 0 or width <= 0:
                         logger.warning(f"captured wrong size frame: {width}x{height}")
+                    # reset_scene() can clear this frame while an overlay is running.
+                    # Preserve that invalidation and only commit a completed snapshot.
                     self._frame = frame
+                    try:
+                        captured_at = time.time()
+                        snapshot = (frame.copy(), captured_at) if getattr(self, '_snapshot_enabled', False) else None
+                        if self.blur_overlay_processor:
+                            self.blur_overlay_processor.next_frame(frame)
+                        self._check_capture_owner(task, job)
+                    except BaseException:
+                        if self._frame is frame:
+                            self._frame = None
+                        raise
+                    if self._frame is not frame:
+                        return self._frame
+                    if self.method is not method or generation != getattr(method, '_frame_cancel_generation', None):
+                        self._frame = None
+                        continue
                     self._last_frame = frame
-                    self._last_frame_time = time.time()
-                    if getattr(self, '_snapshot_enabled', False):
-                        snapshot = (frame.copy(), self._last_frame_time)
+                    self._last_frame_time = captured_at
+                    if snapshot is not None:
                         with self.lock:
                             self._frame_snapshot = snapshot
-                    if self.blur_overlay_processor:
-                        self.blur_overlay_processor.next_frame(frame)
                     return self._frame
             if time_out is not None and time.time() - start >= time_out:
                 return None
