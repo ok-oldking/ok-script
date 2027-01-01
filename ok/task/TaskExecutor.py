@@ -4,6 +4,7 @@ import threading
 import time
 from concurrent.futures import Future
 
+from ok.child_session.protocol import AgentError
 from ok.core.events import communicate
 from ok.core.notifications import alert_info
 from ok.device.interaction_methods.child_session import ChildSessionInteraction
@@ -18,6 +19,7 @@ logger = Logger.get_logger(__name__)
 
 # How long next_frame() waits for another caller to finish its capture request.
 NEXT_FRAME_BUSY_WAIT = 0.1
+TRIGGER_FRAME_MAX_AGE = 0.2
 
 # Error screenshots go to <screenshots>/error/ so they are easy to find.
 ERROR_SCREENSHOT_FOLDER = 'error'
@@ -821,6 +823,23 @@ class TaskExecutor:
         ]
         return min(delays, default=default)
 
+    def _windows_child_client(self):
+        interaction = getattr(self, 'interaction', None)
+        if isinstance(interaction, ChildSessionInteraction) and interaction.client.windows_session is True:
+            return interaction.client
+        return None
+
+    def _check_dispatch(self):
+        """Wait for both task and executor resume without running task sleep hooks."""
+        while not self.exit_event.is_set():
+            self.check_enabled(check_pause=False)
+            if not self.blocked_by_pause() and not getattr(self.current_task, 'paused', False):
+                return
+            if self._frame is not None:
+                self.reset_scene(check_enabled=False)
+            self._wait_for_activity(0.1)
+        raise FinishedException()
+
     def _prepare_task_for_run(self, is_trigger_task):
         """Prepare a task's input backend before the first frame is requested.
 
@@ -830,11 +849,27 @@ class TaskExecutor:
         inside ``task.run()``, which is too late and can leave the task waiting
         indefinitely.
         """
-        interaction = self.interaction
-        if isinstance(interaction, ChildSessionInteraction) and interaction.client.windows_session is True:
+        client = self._windows_child_client()
+        if client is not None:
             # A queued task may outlive the controller's probe. MCP jobs
             # enter here directly, before reset or verification can act.
-            interaction.client.call('ping')
+            connection = client.connection_id
+            try:
+                client.call('ping')
+            except AgentError:
+                # A stop during the request must not turn into an exit-on-error.
+                if self.exit_event.is_set():
+                    raise FinishedException() from None
+                self.check_enabled(check_pause=False)
+                raise
+            # A cached frame can skip next_frame() and its cancellation check.
+            self._check_dispatch()
+            if self._frame is not None and (
+                    connection is None or connection is not client.connection_id
+                    or time.time() - self._last_frame_time > TRIGGER_FRAME_MAX_AGE):
+                self.reset_scene(check_enabled=False)
+                self._last_frame = None
+        interaction = self.interaction
         if not is_trigger_task and interaction is not None:
             guard = getattr(interaction, 'guard', None)
             if guard is not None:
@@ -865,7 +900,7 @@ class TaskExecutor:
                 continue
             if cycled:
                 self.reset_scene()
-            elif time.time() - self._last_frame_time > 0.2:
+            elif time.time() - self._last_frame_time > TRIGGER_FRAME_MAX_AGE:
                 self.reset_scene()
             try:
                 # Never attach a frame captured for a previous task to this
@@ -878,7 +913,17 @@ class TaskExecutor:
                 self.current_task = task
                 if not is_trigger_task:
                     communicate.task.emit(task)
-                self._prepare_task_for_run(is_trigger_task)
+                try:
+                    self._prepare_task_for_run(is_trigger_task)
+                except AgentError as exc:
+                    if not is_trigger_task:
+                        raise
+                    # A failed readiness probe must not change saved trigger settings.
+                    logger.debug(f'skipping trigger cycle while child agent is unavailable: {exc}')
+                    self.trigger_task_index = len(self.trigger_tasks) - 1
+                    self._finish_task(task, is_trigger_task)
+                    self._wait_for_activity(1, wake_version)
+                    continue
                 if cycled or self._frame is None:
                     if self.next_frame(time_out=4) is None and is_trigger_task:
                         logger.info("no frame available, skip remaining trigger tasks")
