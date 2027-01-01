@@ -6,6 +6,7 @@ from concurrent.futures import Future
 
 from ok.core.events import communicate
 from ok.core.notifications import alert_info
+from ok.device.interaction_methods.child_session import ChildSessionInteraction
 from ok.task.exceptions import FinishedException, TaskDisabledException, WaitFailedException, CaptureException, \
     HotkeyConfigException, ExecutorBusyException
 from ok.util.GlobalConfig import basic_options
@@ -658,18 +659,20 @@ class TaskExecutor:
     def _pop_job(self):
         with self.lock:
             if self._job_queue:
-                return self._job_queue.pop(0)
+                # Keep the job visible to cancellation and idle checks even
+                # before its future is marked running.
+                self.current_job = self._job_queue.pop(0)
+                return self.current_job
         return None
 
     def _run_job(self, job):
         owner = self._exclusive_owner
-        if owner is not None and job.owner != owner:
+        if job.cancel_requested or (owner is not None and job.owner != owner):
             job.future.cancel()
             return
         if not job.future.set_running_or_notify_cancel():
             return
         logger.info(f'start {job}')
-        self.current_job = job
         start = time.time()
         try:
             self.reset_scene(check_enabled=False)
@@ -683,7 +686,6 @@ class TaskExecutor:
         else:
             job.future.set_result(result)
         finally:
-            self.current_job = None
             self.reset_scene(check_enabled=False)
         logger.info(f'end {job}, cost: {time.time() - start:.2f}s')
 
@@ -828,13 +830,18 @@ class TaskExecutor:
         inside ``task.run()``, which is too late and can leave the task waiting
         indefinitely.
         """
-        if not is_trigger_task and self.interaction is not None:
-            guard = getattr(self.interaction, 'guard', None)
+        interaction = self.interaction
+        if isinstance(interaction, ChildSessionInteraction) and interaction.client.windows_session is True:
+            # A queued task may outlive the controller's probe. MCP jobs
+            # enter here directly, before reset or verification can act.
+            interaction.client.call('ping')
+        if not is_trigger_task and interaction is not None:
+            guard = getattr(interaction, 'guard', None)
             if guard is not None:
                 if not guard.is_open:
                     raise RuntimeError('macOS input gate closed; explicit restart required')
             else:
-                self.interaction.on_run()
+                interaction.on_run()
 
     def execute(self):
         logger.info(f"start execute")
@@ -842,7 +849,11 @@ class TaskExecutor:
             wake_version = self._get_wake_version()
             job = self._pop_job()
             if job is not None:
-                self._run_job(job)
+                try:
+                    self._run_job(job)
+                finally:
+                    with self.lock:
+                        self.current_job = None
                 continue
             if self.paused or self._exclusive_owner is not None:
                 # Only jobs run now; wait for one, or for start() / release.

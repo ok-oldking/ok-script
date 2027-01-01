@@ -51,10 +51,21 @@ def _ordinary_process(pid, session):
 
 
 def require_idle(executor):
-    if (executor is None or executor.current_task is not None or executor.current_job is not None
-            or executor.exclusive_owner is not None or executor._job_queue
-            or any(t.running or t.enabled and not executor.paused for t in executor.get_all_tasks())):
-        raise AgentBusy('agent busy: stop active tasks and jobs before retrying')
+    # Observe both sides of the queue handoff together. A settings change
+    # can run on the GUI thread and must not wait behind a busy scheduler.
+    lock = getattr(executor, 'lock', None)
+    if lock is not None and not lock.acquire(blocking=False):
+        raise AgentBusy('agent busy: executor state is changing')
+    try:
+        if (executor is None or executor.current_task is not None or executor.current_job is not None
+                or executor.exclusive_owner is not None or executor._job_queue
+                or getattr(executor, 'onetime_task_queue', None)
+                or any(t.enabled for t in getattr(executor, 'onetime_tasks', ()))
+                or any(t.running or t.enabled and not executor.paused for t in executor.get_all_tasks())):
+            raise AgentBusy('agent busy: stop active tasks and jobs before retrying')
+    finally:
+        if lock is not None:
+            lock.release()
 
 
 @contextmanager
