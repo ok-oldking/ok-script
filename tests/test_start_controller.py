@@ -138,6 +138,40 @@ class TestStartController(unittest.TestCase):
             og.device_manager.do_refresh.assert_not_called()
             client.call.assert_not_called()
 
+    def test_tasks_page_blocks_resume_through_ordinary_agent(self):
+        self.check_page_resume(child=True, elevated=False)
+
+    def test_tasks_page_resumes_with_admin_agent(self):
+        self.check_page_resume(child=True, elevated=True)
+
+    def test_tasks_page_resumes_local_task_without_agent(self):
+        self.check_page_resume(child=False, elevated=False)
+
+    def check_page_resume(self, *, child, elevated):
+        from ok.ui.qt.tasks import tasks_page
+
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller.handler.post.side_effect = lambda callback: callback()
+        with patch.object(start_controller_module, 'og') as og, patch.object(tasks_page, 'og', og), \
+                patch.object(start_controller_module, 'communicate'):
+            og.app.start_controller = controller
+            og.executor.exclusive_owner = None
+            manager = og.device_manager
+            manager.child_session_config = {'enabled': True}
+            client = manager.child_session_client.return_value
+            manager.uses_child_session.return_value = child
+            client.try_call.return_value = dict(ok=True, session=42, elevated=elevated)
+            task = Mock(enabled=True, paused=True, first_run_alert=None)
+            tasks_page.start_task(task, None)
+            if child and not elevated:
+                task.unpause.assert_not_called()
+                tasks_page.stop_task(task)
+                task.disable.assert_called_once_with()
+            task.unpause.assert_called_once_with()
+            if not child:
+                client.try_call.assert_not_called()
+
     def test_child_task_rejects_agent_replaced_during_refresh(self):
         self.mock_windows_session()
         controller = self.make_controller()

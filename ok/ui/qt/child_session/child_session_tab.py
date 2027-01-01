@@ -239,7 +239,8 @@ class ChildSessionTab(QWidget):
     # --- settings -------------------------------------------------------------
 
     def _set_setting(self, key, value):
-        if key == 'elevate' and self.view.is_connected and self.device_manager.executor is not None:
+        if (key == 'elevate' and self.device_manager.executor is not None
+                and (self.view.is_connected or self.device_manager.uses_child_session())):
             try:
                 recovery.require_idle(self.device_manager.executor)
             except recovery.AgentBusy:
@@ -250,6 +251,8 @@ class ChildSessionTab(QWidget):
         self.settings[key] = value
         if key == 'elevate':
             self._invalidate_agent()
+            self._agent_launch_error = None
+            self._clear_error_toast()
         if not self._sync_agent_config():
             return
         if key == 'elevate' and self.view.is_connected and not self._stopping:
@@ -745,7 +748,8 @@ class ChildSessionTab(QWidget):
         self._invalidate_agent()
         self._agent_launch_error = None
         self._clear_error_toast()
-        self._start_agent_launcher()
+        if self._sync_agent_config():
+            self._start_agent_launcher()
 
     # --- viewer events --------------------------------------------------------
 
@@ -770,6 +774,9 @@ class ChildSessionTab(QWidget):
         logger.warning(f'child session logon error {code}')
 
     def _on_disconnected(self, reason):
+        if self._disposed:
+            # A replacement window may already own the shared device manager.
+            return
         was_logged_in = self._logged_in and not self._stopping
         self._invalidate_agent()
         self._agent_launch_error = None

@@ -2632,6 +2632,47 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         self.assertTrue(tab.agent_timeout.isActive())
         self.assertIsNone(tab._agent_launch_error)
 
+    def test_busy_recovery_expires_fallback_and_ignores_late_success(self):
+        from ok.child_session import recovery
+
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        guard = tab._startup_guard
+        generation = tab._launch_generation
+        client = tab.device_manager.child_session_client()
+        client.probe.return_value = dict(session=42, elevated=False, retire_idle=True)
+        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                patch.object(recovery, 'retire_idle', side_effect=recovery.AgentBusy('busy')) as retire, \
+                patch('ok.child_session.launcher.launch_agent_in_session') as launch:
+            tab._launch_agent_worker(generation, True)
+            retire.assert_called_once()
+            launch.assert_not_called()
+        error = tab._agent_launch_error
+        self.assertTrue(error)
+        tab._on_agent_timeout()
+        tab._apply_status(dict(generation=generation, session=42, agent=dict(session=42, elevated=True)))
+        self.assertEqual(error, tab._agent_launch_error)
+        self.assertFalse(tab._agent_ready)
+        guard.restore.assert_called_once()
+        host.remove_autostart.assert_called_once_with(tab.project)
+        self.assertFalse(tab.agent_timeout.isActive())
+
+    def test_connected_retry_rewrites_failed_config_before_launch(self):
+        tab = self.make_tab()
+        tab.view.is_connected = True
+        with patch.object(host, 'sync_agent_config', side_effect=[OSError('write failed'), None]) as sync, \
+                patch.object(tab, '_start_agent_launcher') as launch:
+            tab._set_setting('elevate', True)
+            generation = tab._launch_generation
+            self.assertEqual('write failed', tab._agent_launch_error)
+            launch.assert_not_called()
+            tab._on_start_requested()
+            self.assertEqual(2, sync.call_count)
+            launch.assert_called_once_with()
+            tab._on_agent_launch_failed(tab._launch_generation, 'new failure')
+            tab._apply_status(dict(generation=generation, session=42, agent=dict(session=42, elevated=True)))
+            self.assertEqual('new failure', tab._agent_launch_error)
+
     def test_timeout_during_ping_prevents_dispatch_and_discards_stale_success(self):
         tab = self.start_pending_session()
         tab.view.is_connected = True

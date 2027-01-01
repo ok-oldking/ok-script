@@ -85,6 +85,11 @@ def start_task(task, parent: QWidget) -> None:
     """Run (or resume) a one-time task, confirming its first-run alert once."""
 
     if task.enabled and task.paused:
+        manager = getattr(og, 'device_manager', None)
+        if getattr(manager, 'child_session_config', None) and manager.uses_child_session():
+            # The controller checks the live agent off the GUI thread.
+            og.app.start_controller.start(task)
+            return
         logger.info(f"resume paused task {task}")
         task.unpause()
         return
