@@ -2,7 +2,7 @@ from ok.notification.pipeline import NotificationPipeline
 from ok.notification.ppocr import NotificationPPOCR
 from ok.notification.providers import (
     BarkProvider, DiscordProvider, NtfyProvider, PushPlusProvider, QQBotProvider,
-    SmtpProvider, TelegramBotProvider, WeComWebhookProvider)
+    SmtpProvider, TelegramBotProvider, WeComWebhookProvider, WxPusherProvider)
 from ok.util.GlobalConfig import (
     BARK_NOTIFICATION_ENABLED, BARK_SERVER_URL, BARK_DEVICE_KEY,
     BARK_GROUP, BARK_ICON, BARK_SOUND, BARK_LEVEL, BARK_URL, BARK_ARCHIVE,
@@ -14,6 +14,7 @@ from ok.util.GlobalConfig import (
     TELEGRAM_NOTIFICATION_ENABLED, WECOM_NOTIFICATION_ENABLED, WECOM_WEBHOOK,
     PUSHPLUS_NOTIFICATION_ENABLED, PUSHPLUS_TOKEN, PUSHPLUS_TOPIC,
     NTFY_NOTIFICATION_ENABLED, NTFY_TOKEN, NTFY_TOPIC_URL,
+    WXPUSHER_NOTIFICATION_ENABLED,
     SMTP_DEFAULT_RECIPIENT, SMTP_DEFAULT_SENDER, SMTP_HOST,
     SMTP_NOTIFICATION_ENABLED, SMTP_PASSWORD, SMTP_PORT, SMTP_USE_TLS,
     SMTP_USERNAME,
@@ -64,6 +65,7 @@ class NotificationManager:
             self.config.get(QQ_BOT_NOTIFICATION_ENABLED),
             self.config.get(PUSHPLUS_NOTIFICATION_ENABLED),
             self.config.get(NTFY_NOTIFICATION_ENABLED),
+            self.config.get(WXPUSHER_NOTIFICATION_ENABLED),
             self.config.get(SMTP_NOTIFICATION_ENABLED),
         ))
 
@@ -123,6 +125,8 @@ class NotificationManager:
             self._safe_send('ntfy', NtfyProvider().send,
                             self.config.get(NTFY_TOPIC_URL), self.config.get(NTFY_TOKEN),
                             title, message, images)
+        if self.config.get(WXPUSHER_NOTIFICATION_ENABLED):
+            self._safe_send('WxPusher', WxPusherProvider().send)
         if self.config.get(SMTP_NOTIFICATION_ENABLED):
             self._safe_send('SMTP', SmtpProvider(
                 self.config.get(SMTP_HOST), self.config.get(SMTP_PORT),

@@ -49,6 +49,7 @@ PUSHPLUS_TOPIC = 'PushPlus Topic'
 NTFY_NOTIFICATION_ENABLED = 'ntfy Notification'
 NTFY_TOPIC_URL = 'ntfy Topic URL'
 NTFY_TOKEN = 'ntfy Access Token'
+WXPUSHER_NOTIFICATION_ENABLED = 'WxPusher Notification'
 SMTP_NOTIFICATION_ENABLED = 'SMTP Notification'
 SMTP_HOST = 'SMTP Host'
 SMTP_PORT = 'SMTP Port'
@@ -276,6 +277,7 @@ def create_notification_options():
         NTFY_NOTIFICATION_ENABLED: False,
         NTFY_TOPIC_URL: '',
         NTFY_TOKEN: '',
+        WXPUSHER_NOTIFICATION_ENABLED: False,
         SMTP_NOTIFICATION_ENABLED: False,
         SMTP_HOST: '',
         SMTP_PORT: 587,
@@ -372,6 +374,9 @@ def create_notification_options():
         NTFY_NOTIFICATION_ENABLED: 'Send notifications through ntfy (ntfy.sh or a self-hosted server)',
         NTFY_TOPIC_URL: 'Full topic URL, e.g. https://ntfy.sh/your-topic',
         NTFY_TOKEN: 'Optional access token; leave empty for public topics',
+        WXPUSHER_NOTIFICATION_ENABLED: (
+            'Set the OK_SCRIPT_WXPUSHER_SPT environment variable to your personal token before launch. '
+            'The fixed reminder does not indicate whether the task succeeded or failed.'),
         SMTP_NOTIFICATION_ENABLED: 'Send notifications through an SMTP email server',
         SMTP_HOST: 'SMTP server address (e.g. smtp.qq.com)',
         SMTP_PORT: 'SMTP server port (587 or 465)',

@@ -1,6 +1,8 @@
 import io
 import hashlib
 import base64
+import os
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -294,6 +296,44 @@ class NtfyProvider:
             # HTTP exception text can contain URLs or credentials.
             logger.warning(f'ntfy notification failed ({type(error).__name__})')
             return False
+
+
+class WxPusherProvider:
+    """Send a fixed reminder without forwarding notification text or images."""
+
+    URL = 'https://wxpusher.zjiecode.com/api/send/message/simple-push'
+    MESSAGE = 'ok-script 有新通知，请打开应用查看。\nNew ok-script notification. Open the app for details.'
+
+    @staticmethod
+    def _accepted(result):
+        return (isinstance(result, dict) and isinstance(result.get('code'), int)
+                and result['code'] == 1000 and result.get('success', True) is True)
+
+    def send(self):
+        # Keep the personal token out of saved settings and their debug output.
+        token = os.environ.get('OK_SCRIPT_WXPUSHER_SPT', '').strip()
+        if not re.fullmatch(r'SPT_[A-Za-z0-9_-]+', token):
+            logger.warning('Set OK_SCRIPT_WXPUSHER_SPT to one WxPusher Simple Push Token')
+            return False
+        try:
+            response = requests.post(
+                self.URL, json={'spt': token, 'content': self.MESSAGE, 'contentType': 1},
+                timeout=(3, 5), allow_redirects=False)
+            if response.status_code != 200:
+                logger.warning(f'WxPusher notification failed (HTTP {response.status_code})')
+                return False
+            result = response.json()
+        except Exception as error:
+            # A transport error or a malformed response can include the token.
+            logger.warning(f'WxPusher notification failed ({type(error).__name__})')
+            return False
+
+        # A successful envelope can still contain a rejected recipient.
+        recipients = result.get('data') if self._accepted(result) else None
+        if not isinstance(recipients, list) or len(recipients) != 1 or not self._accepted(recipients[0]):
+            logger.warning('WxPusher did not confirm acceptance for the recipient')
+            return False
+        return True
 
 
 class SmtpProvider:
