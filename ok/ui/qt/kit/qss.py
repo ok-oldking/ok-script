@@ -67,13 +67,13 @@ Button[variant="primary"]:disabled {{ background: {control_hover}; border-color:
 Button[variant="primary"] QLabel#buttonText {{ color: #FFFFFF; font-weight: 600; }}
 Button[variant="primary"] QLabel#buttonText:disabled {{ color: {text_disabled}; }}
 Button[variant="primary"] QLabel[role="kbd"] {{ color: #FFFFFF; background: rgba(255, 255, 255, 40); }}
-Button[variant="tonal"] {{ background: {accent_soft}; border-color: {accent_line}; }}
+Button[variant="tonal"] {{ background: {accent_soft}; border-color: transparent; }}
 Button[variant="tonal"]:hover {{ background: {accent_soft_hover}; }}
 Button[variant="tonal"] QLabel#buttonText {{ font-weight: 600; }}
 Button[variant="subtle"] {{ background: transparent; border-color: transparent; }}
 Button[variant="subtle"]:hover {{ background: {control_hover}; }}
 Button[variant="subtle"]:pressed {{ background: {control_pressed}; }}
-Button[variant="danger"] {{ background: {danger_soft}; border-color: {danger_line}; }}
+Button[variant="danger"] {{ background: {danger_soft}; border-color: transparent; }}
 Button[variant="danger"]:hover {{ background: {danger_soft_hover}; }}
 Button[variant="danger"] QLabel#buttonText {{ color: {danger}; font-weight: 600; }}
 
@@ -296,7 +296,7 @@ OptionCard {{
     border-radius: 9px;
 }}
 OptionCard:hover {{ border-color: {border_strong}; }}
-OptionCard[selected="true"] {{ background: {accent_soft_weak}; border-color: {accent_line}; }}
+OptionCard[selected="true"] {{ background: {accent_soft_weak}; border-color: transparent; }}
 QWidget#kitTitleBar[fused="true"] {{ border-bottom: 0; }}
 RunBar {{
     background: {sidebar_bg};
@@ -315,7 +315,7 @@ QFrame#loadingPanel {{
     border: 1px solid {border_strong};
     border-radius: 14px;
 }}
-Button:checked {{ background: {accent_soft_strong}; border-color: {accent_line}; }}
+Button:checked {{ background: {accent_soft_strong}; border-color: transparent; }}
 Button:checked QLabel#buttonText {{ font-weight: 600; }}
 QListWidget#featureList {{ background: transparent; border: 0; }}
 QListWidget#featureList::item {{ padding: 6px 8px; margin-bottom: 2px; border-radius: 8px; color: {text}; }}
@@ -394,7 +394,7 @@ TaskRow {{
     border-radius: 10px;
 }}
 TaskRow:hover {{ background: {control_hover}; }}
-TaskRow[selected="true"] {{ background: {accent_soft}; border-color: {accent_line_soft}; }}
+TaskRow[selected="true"] {{ background: {accent_soft}; border-color: transparent; }}
 QLabel#taskTile {{
     background: {control_hover};
     border-radius: 9px;
@@ -473,8 +473,6 @@ def build_stylesheet(manager) -> str:
         accent_soft=rgba(accent, 0.14),
         accent_soft_hover=rgba(accent, 0.22),
         accent_soft_strong=rgba(accent, 0.18),
-        accent_line=rgba(accent, 0.6),
-        accent_line_soft=rgba(accent, 0.55),
         accent_soft_weak=rgba(accent, 0.1),
         text_nav=tokens["text"] if not dark else "#CFCFDA",
         text_dialog="#D4D4DD" if dark else "#3A3A42",

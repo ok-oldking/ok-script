@@ -6,7 +6,7 @@ incoming page enters with a small slide plus fade.
 """
 
 from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QRect, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QStackedWidget, QWidget
 
 INDICATOR_DURATION = 250
@@ -106,6 +106,13 @@ def paint_rounded(widget: QWidget, rect: QRectF, radius: float, fill, border=Non
     painter.setBrush(fill)
     painter.drawRoundedRect(rect, radius, radius)
     painter.end()
+
+
+def paint_rounded_border(widget: QWidget, radius: float, color: QColor, opacity: float) -> None:
+    """Stroke once over the QSS fill so translucent border segments never overlap at the corners."""
+    border = QColor(color)
+    border.setAlphaF(opacity)
+    paint_rounded(widget, QRectF(widget.rect()), radius, Qt.GlobalColor.transparent, border)
 
 
 class AnimatedStackedWidget(QStackedWidget):
