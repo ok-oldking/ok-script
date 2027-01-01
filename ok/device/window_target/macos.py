@@ -215,10 +215,51 @@ class PyObjCMacOSWindowSystem:
         windows = q.CGWindowListCopyWindowInfo(
             q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements,
             q.kCGNullWindowID)
+        helper_owner = None
         for info in windows or ():
-            if info.get(q.kCGWindowLayer) == 0:
-                return int(info.get(q.kCGWindowNumber) or 0) or None
+            if info.get(q.kCGWindowLayer) != 0:
+                continue
+            owner = info.get(q.kCGWindowOwnerPID)
+            if helper_owner is not None and owner != helper_owner:
+                return None
+            bounds = info.get(q.kCGWindowBounds)
+            if not owner or not bounds:
+                return None
+            rect = _geometry_from_rect(bounds)
+            if not rect.width or not rect.height:
+                return None
+            area = q.CGRectMake(rect.x, rect.y, rect.width, rect.height)
+            status, displays, count = q.CGGetDisplaysWithRect(area, 1, None, None)
+            if status != 0:
+                return None
+            # Fullscreen title bars and their buttons can remain in the
+            # onscreen list entirely above the display, even at full opacity.
+            if count == 0 and not displays:
+                helper_owner = owner
+                continue
+            if not displays or count != 1 or not info.get(q.kCGWindowAlpha):
+                return None
+            if helper_owner is not None and not self._focused_fullscreen_matches(owner, rect):
+                return None
+            return int(info.get(q.kCGWindowNumber) or 0) or None
         return None
+
+    def _focused_fullscreen_matches(self, owner: int, rect: WindowGeometry) -> bool:
+        """Require independent focus and bounds evidence before skipping helpers."""
+        ax = self._application_services
+        app = ax.AXUIElementCreateApplication(owner)
+        error, window = ax.AXUIElementCopyAttributeValue(app, "AXFocusedWindow", None)
+        if error or window is None:
+            return False
+        for name, expected in (("AXSubrole", "AXStandardWindow"), ("AXFullScreen", True)):
+            error, value = ax.AXUIElementCopyAttributeValue(window, name, None)
+            if error or value != expected:
+                return False
+        error, frame = ax.AXUIElementCopyAttributeValue(window, "AXFrame", None)
+        if error or frame is None or ax.AXValueGetType(frame) != ax.kAXValueCGRectType:
+            return False
+        ok, bounds = ax.AXValueGetValue(frame, ax.kAXValueCGRectType, None)
+        return bool(ok and _geometry_from_rect(bounds) == rect)
 
     def process_exists(self, process_id: int) -> bool:
         application = self._running_application(process_id)

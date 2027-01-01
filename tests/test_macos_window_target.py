@@ -456,6 +456,45 @@ def test_pyobjc_window_exists_checks_window_id_and_owner_pid():
     )
 
 
+@pytest.mark.parametrize("alpha, displays, owner, fullscreen, focused_y, expected", [
+    (0.0, (0, (), 0), 42, True, 0, 311),      # hidden fullscreen title bar
+    (1.0, (0, (), 0), 42, True, 0, 311),      # offscreen window controls
+    (0.0, (0, (4,), 1), 42, True, 0, None),   # transparent on another display
+    (1.0, (0, (4,), 1), 42, True, 0, 313),    # visible sibling still blocks
+    (0.0, (1, (), 0), 42, True, 0, None),      # failed display query
+    (0.0, (0, (), 0), 43, True, 0, None),      # different owner
+    (1.0, (0, (), 0), 42, False, 0, None),     # not fullscreen
+    (1.0, (0, (), 0), 42, True, -32, None),    # focus belongs to another window
+])
+def test_fullscreen_helper_requires_same_owner_and_focus(
+        alpha, displays, owner, fullscreen, focused_y, expected):
+    screen = dict(X=0, Y=0, Width=1920, Height=1080)
+    windows = [
+        dict(layer=0, owner=42, number=313, alpha=alpha,
+             bounds=dict(X=0, Y=-32, Width=1920, Height=32)),
+        dict(layer=0, owner=owner, number=311, alpha=1, bounds=screen),
+    ]
+    system = object.__new__(PyObjCMacOSWindowSystem)
+    system._quartz = SimpleNamespace(
+        kCGWindowListOptionOnScreenOnly=1, kCGWindowListExcludeDesktopElements=2,
+        kCGNullWindowID=0, kCGWindowLayer="layer", kCGWindowOwnerPID="owner",
+        kCGWindowNumber="number", kCGWindowAlpha="alpha", kCGWindowBounds="bounds",
+        CGWindowListCopyWindowInfo=lambda *_: windows, CGRectMake=lambda *args: args,
+        CGGetDisplaysWithRect=lambda rect, *_: displays if rect[1] < 0 else (0, (4,), 1))
+    attributes = {"AXFocusedWindow": "window", "AXSubrole": "AXStandardWindow",
+                  "AXFullScreen": fullscreen, "AXFrame": dict(screen, Y=focused_y)}
+    system._application_services = SimpleNamespace(
+        AXUIElementCreateApplication=lambda pid: pid,
+        AXUIElementCopyAttributeValue=lambda _, key, out: (0, attributes[key]),
+        AXValueGetType=lambda _: 3, kAXValueCGRectType=3,
+        AXValueGetValue=lambda frame, *_: (True, frame))
+    assert system.frontmost_window_id() == expected
+    # An actual foreground dialog from the same process must still block input.
+    if expected == 311:
+        windows.insert(1, dict(layer=0, owner=42, number=323, alpha=1, bounds=screen))
+        assert system.frontmost_window_id() == 323
+
+
 def test_frontmost_query_tracks_native_changes_despite_stale_nsworkspace():
     system = object.__new__(PyObjCMacOSWindowSystem)
     current = [42]

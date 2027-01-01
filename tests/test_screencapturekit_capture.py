@@ -122,7 +122,8 @@ def test_whole_window_mode_preserves_origin_and_checks_bounds_without_ax():
         backend._content_region(selected, window)
 
 
-def test_content_region_uses_ax_standard_window_and_top_origin_source_rect():
+@pytest.mark.parametrize("fullscreen, inset", [(False, 28), (True, 0)])
+def test_content_region_uses_ax_standard_window_and_top_origin_source_rect(fullscreen, inset):
     backend = object.__new__(PyObjCScreenCaptureKitBackend)
     backend._appkit = FakeAppKit
     backend._application_services = FakeApplicationServices({
@@ -136,6 +137,7 @@ def test_content_region_uses_ax_standard_window_and_top_origin_source_rect():
             FakeApplicationServices.kAXValueCGSizeType,
         ),
         ("window", "AXTitle"): "鸣潮  ",
+        ("window", "AXFullScreen"): fullscreen,
         ("window", "AXSubrole"): "AXStandardWindow",
         ("window", "AXTitleUIElement"): "title-bar",
     })
@@ -152,8 +154,8 @@ def test_content_region_uses_ax_standard_window_and_top_origin_source_rect():
 
     local, global_content = backend._content_region(selected, selected_window)
 
-    assert local == WindowGeometry(0, 28, 960, 540)
-    assert global_content == WindowGeometry(0, 241, 960, 540, MAC_POINTS)
+    assert local == WindowGeometry(0, inset, 960, 568 - inset)
+    assert global_content == WindowGeometry(0, 213 + inset, 960, 568 - inset, MAC_POINTS)
 
 
 def test_content_region_fails_closed_when_ax_window_is_not_unique():

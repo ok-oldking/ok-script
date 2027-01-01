@@ -554,15 +554,21 @@ class PyObjCScreenCaptureKitBackend:
             selected_window) -> tuple[WindowGeometry, WindowGeometry]:
         """Return stream-local source points and global logical content points."""
         outer = _surface_rect(_objc_value(selected_window, "frame"))
-        if self.whole_window:
+        use_outer = self.whole_window
+        if use_outer:
             # Some applications expose no AX frame or title bar. Use the entire
             # identified SCWindow in this explicit mode, with no guessed inset.
             if not self._same_rect(outer, candidate.outer_geometry):
                 raise _WindowGeometryPending("window changed before whole-window capture")
+        else:
+            ax_window = self._matching_ax_window(candidate, outer)
+            # A fullscreen window still exposes AXTitleUIElement, but the
+            # retractable title bar overlays content and reserves no inset.
+            use_outer = bool(self._ax_attribute(ax_window, "AXFullScreen"))
+        if use_outer:
             return (WindowGeometry(0, 0, outer.width, outer.height),
                     WindowGeometry(outer.x, outer.y, outer.width, outer.height,
                                    WindowCoordinateSpace.MACOS_GLOBAL_LOGICAL_POINTS))
-        self._matching_ax_window(candidate, outer)
         content = self._appkit.NSWindow.contentRectForFrameRect_styleMask_(
             self._appkit.NSMakeRect(0, 0, outer.width, outer.height),
             self._appkit.NSWindowStyleMaskTitled,
