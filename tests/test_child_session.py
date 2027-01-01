@@ -1799,6 +1799,78 @@ class TestAgentClientElevation(unittest.TestCase):
             clock.monotonic.side_effect = [0, 0, 2]
             self.assertFalse(self.client.wait_until_reachable(1))
 
+    def test_status_replies_match_the_agent_state_without_disclosing_the_token(self):
+        from ok.child_session.agent_server import Agent
+        agent = Agent.__new__(Agent)
+        agent.project_dir = self.client.project_dir
+        agent.session = 42
+        agent.elevated = True
+        agent.token = 'private'
+        agent.window = Mock(hwnd=0)
+        for cmd in ('hello', 'ping', 'window_info'):
+            with self.subTest(cmd=cmd):
+                info, _ = agent.handle(cmd, {})
+                self.assertEqual(protocol.project_key(agent.project_dir), info['project'])
+                self.assertEqual(os.getpid(), info['pid'])
+                self.assertNotIn('token', info)
+                self.assertIsNone(protocol.agent_issue(info, 42, agent.project_dir, True, pid=os.getpid(),
+                                                       window=cmd == 'window_info'))
+
+    def test_probe_reports_insufficient_rights_without_sending_window_command(self):
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': False, 'token': 'private'}, None)
+        info = self.client.probe(window=True)
+        self.assertFalse(info['elevated'])
+        self.assertIn('admin', info['error'])
+        self.assertNotIn('token', info)
+        self.assertEqual(['hello'], self.sent_commands())
+        self.assertIsNone(self.client.connection_id)
+
+    def test_status_checks_project_pid_and_live_privilege(self):
+        hello = {'ok': True, 'session': 42, 'elevated': True, 'pid': 7,
+                 'project': protocol.project_key('project')}
+        for bad in (dict(hello, project=protocol.project_key('other')), dict(hello, pid=8),
+                    dict(hello, elevated=False), dict(hello, session=43), dict(hello, ok=False)):
+            with self.subTest(bad=bad):
+                self.read.side_effect = [(hello, None), (bad, None)]
+                self.assertIsNone(self.client.try_call('ping'))
+                self.assertIsNone(self.client.connection_id)
+
+    def test_wait_validates_the_clients_own_project(self):
+        hello = {'ok': True, 'session': 42, 'elevated': True, 'pid': 7,
+                 'project': protocol.project_key(self.client.project_dir)}
+        self.read.return_value = (hello, None)
+        self.assertTrue(self.client.wait_until_reachable(1))
+        self.assertEqual(['hello', 'ping'], self.sent_commands())
+
+    def test_replacement_during_status_read_invalidates_response(self):
+        hello = {'ok': True, 'session': 42, 'elevated': True}
+
+        def reply(reader):
+            if self.sent_commands()[-1] == 'window_info':
+                self.client.agent_info.return_value['token'] = 'replacement'
+            return hello, None
+
+        self.read.side_effect = reply
+        self.assertIsNone(self.client.try_call('window_info'))
+        self.assertIsNone(self.client.connection_id)
+
+    def test_cached_connection_cannot_issue_commands_after_session_change(self):
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.session.return_value = 43
+        self.assertIsNone(self.client.try_call('click'))
+        self.assertEqual(['hello', 'ping'], self.sent_commands())
+
+    def test_wait_rechecks_cancellation_and_deadline_after_ping(self):
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        with patch('ok.child_session.client.time') as clock:
+            clock.monotonic.side_effect = [0, 0, 1]
+            self.assertFalse(self.client.wait_until_reachable(1))
+            clock.monotonic.return_value = 0
+            clock.monotonic.side_effect = None
+            self.assertFalse(self.client.wait_until_reachable(1, cancelled=Mock(side_effect=[False, True])))
+            clock.sleep.assert_not_called()
+
     def test_lost_reply_must_not_replay_side_effects_on_replacement(self):
         hello = ({'ok': True, 'session': 42, 'elevated': True}, None)
         for cmd, args in (('click', {'x': 1, 'y': 2}), ('launch', {'path': 'app.exe'})):
@@ -1806,8 +1878,15 @@ class TestAgentClientElevation(unittest.TestCase):
                 self.client.close()
                 self.send.reset_mock()
                 state = self.client.agent_info.return_value
-                self.client.agent_info.side_effect = [state, dict(state, pid=8, port=12346)]
-                self.read.side_effect = [hello, ConnectionError('reply lost'), hello, ({'ok': True}, None)]
+                replacement = dict(state, pid=state['pid'] + 1, port=state['port'] + 1)
+
+                def reply(reader):
+                    if self.sent_commands() == ['hello', cmd]:
+                        self.client.agent_info.return_value = replacement
+                        raise ConnectionError('reply lost')
+                    return hello
+
+                self.read.side_effect = reply
                 result = self.client.try_call(cmd, **args)
                 self.assertEqual(1, self.sent_commands().count(cmd))
                 self.assertIsNone(result)

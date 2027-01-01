@@ -3,6 +3,7 @@
 import socket
 import threading
 import time
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -16,10 +17,32 @@ CONNECT_TIMEOUT = 3
 CALL_TIMEOUT = 15
 
 
+@dataclass(frozen=True)
+class _AgentIdentity:
+    pid: int
+    port: int
+    token: str = field(repr=False)
+    session: int
+    require_admin: bool
+
+
+class AgentNotReady(AgentError):
+    """An agent answered, but cannot be used for business commands."""
+
+    def __init__(self, reason, reply=None):
+        super().__init__(reason)
+        self.status = {'error': reason}
+        if isinstance(reply, dict):
+            for field in ('session', 'elevated', 'project', 'pid', 'version'):
+                if field in reply:
+                    self.status[field] = reply[field]
+
+
 class AgentClient:
     """Thread-safe connection to the agent of one project. Reconnects on demand."""
 
     attempts = 2
+    windows_session = True
 
     def __init__(self, project_dir: str):
         self.project_dir = project_dir
@@ -27,6 +50,7 @@ class AgentClient:
         self._sock = None
         self._reader = None
         self._agent = None
+        self.connection_id = None
         self.last_error = None
 
     def agent_info(self):
@@ -35,6 +59,7 @@ class AgentClient:
 
     def close(self):
         with self._lock:
+            self.connection_id = None
             if self._reader is not None:
                 try:
                     self._reader.close()
@@ -49,43 +74,55 @@ class AgentClient:
             self._reader = None
             self._agent = None
 
-    def _connect(self):
-        from ok.child_session import host, win_api
-
+    def _identity(self):
+        from ok.child_session import host
         info = self.agent_info()
-        if not isinstance(info, dict) or not info.get('port') or not info.get('token'):
+        if (not isinstance(info, dict) or type(info.get('port')) is not int or not 0 < info['port'] <= 65535
+                or type(info.get('pid')) is not int or info['pid'] <= 0 or type(info.get('session')) is not int
+                or not isinstance(info.get('token'), str) or not info['token']):
+            return None
+        return _AgentIdentity(info['pid'], info['port'], info['token'], info['session'],
+                              host.settings().get('elevate', True) is not False)
+
+    def _validate_status(self, reply, identity, *, window=False):
+        from ok.child_session import win_api
+        session = win_api.child_session_id()
+        if session != identity.session or self._identity() != identity:
+            raise AgentNotReady('child session, agent or elevation requirement changed')
+        issue = protocol.agent_issue(reply, session, self.project_dir, identity.require_admin,
+                                     pid=identity.pid, window=window)
+        if issue:
+            raise AgentNotReady(issue, reply)
+
+    def _connect(self):
+        from ok.child_session import win_api
+
+        identity = self._identity()
+        if identity is None:
             self.close()
             raise AgentError('child-session agent is not running')
-        require_admin = host.settings().get('elevate', True) is not False
-        identity = (info.get('pid'), info['port'], info['token'], info.get('session'), require_admin)
         if self._sock is not None and self._agent == identity:
+            if win_api.child_session_id() != identity.session:
+                raise AgentNotReady('Windows child session changed')
             return
         self.close()
         try:
-            self._sock = socket.create_connection((protocol.HOST, int(info['port'])), timeout=CONNECT_TIMEOUT)
+            self._sock = socket.create_connection((protocol.HOST, identity.port), timeout=CONNECT_TIMEOUT)
         except OSError as e:
             raise AgentError(f'cannot reach the child-session agent: {e}') from e
         try:
             self._sock.settimeout(CALL_TIMEOUT)
             self._reader = self._sock.makefile('rb')
-            protocol.send_message(self._sock, {'cmd': 'hello', 'token': info['token'],
+            protocol.send_message(self._sock, {'cmd': 'hello', 'token': identity.token,
                                                'version': protocol.PROTOCOL_VERSION})
             reply, _ = protocol.read_message(self._reader)
-            if not isinstance(reply, dict) or reply.get('error') or reply.get('ok') is not True:
-                raise AgentError('invalid child-session agent handshake')
-            session = win_api.child_session_id()
-            if (type(reply.get('session')) is not int or reply['session'] != session
-                    or type(info.get('session')) is not int or info['session'] != session):
-                raise AgentError(f'agent handshake does not match child session {session}')
-            if type(reply.get('elevated')) is not bool:
-                raise AgentError('agent handshake is missing valid elevation information')
-            if not reply['elevated'] and (require_admin or host.settings().get('elevate', True) is not False):
-                raise AgentError(f'agent in session {session} lacks required admin rights')
+            self._validate_status(reply, identity)
         except Exception:
             self.close()
             raise
         self._agent = identity
-        logger.info(f'connected to child-session agent pid={info.get("pid")} session={reply.get("session")} '
+        self.connection_id = object()
+        logger.info(f'connected to child-session agent pid={identity.pid} session={identity.session} '
                     f'elevated={reply.get("elevated")}')
 
     def request(self, cmd: str, **kwargs):
@@ -96,8 +133,14 @@ class AgentClient:
                     self._connect()
                     protocol.send_message(self._sock, dict(kwargs, cmd=cmd))
                     reply, payload = protocol.read_message(self._reader)
+                    if self.windows_session and cmd in ('ping', 'window_info'):
+                        if self._agent is None:
+                            raise AgentNotReady('missing authenticated agent identity')
+                        self._validate_status(reply, self._agent, window=cmd == 'window_info')
                     break
                 except AgentError as e:
+                    if isinstance(e, AgentNotReady):
+                        self.close()
                     self.last_error = str(e)
                     raise
                 except (OSError, ConnectionError, ValueError) as e:
@@ -120,6 +163,17 @@ class AgentClient:
         except AgentError:
             return None
 
+    def probe(self, *, window=False):
+        """Keep an unsuitable agent visible to the UI without authorizing commands."""
+        with self._lock:
+            try:
+                info = self.call('window_info' if window else 'ping')
+            except AgentNotReady as exc:
+                return exc.status
+            except AgentError:
+                return None
+            return dict(info, _connection=self.connection_id)
+
     def frame(self):
         reply, payload = self.request('frame')
         if not payload:
@@ -127,11 +181,15 @@ class AgentClient:
         return np.frombuffer(payload, np.uint8).reshape(reply['h'], reply['w'], 3)
 
     def wait_until_reachable(self, timeout: float, exit_event=None, cancelled=None) -> bool:
+        def stopped():
+            return (exit_event is not None and exit_event.is_set()) or (cancelled and cancelled())
+
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if (exit_event is not None and exit_event.is_set()) or (cancelled and cancelled()):
+            if stopped():
                 return False
+            # Each platform validates its own handshake and ping.
             if self.try_call('ping') is not None:
-                return True
+                return time.monotonic() < deadline and not stopped()
             time.sleep(1)
         return False

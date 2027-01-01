@@ -27,6 +27,32 @@ class AgentError(Exception):
     """The agent replied with an error, or could not be reached."""
 
 
+def agent_identity_issue(reply, session, project, pid=None):
+    """Legacy agents authenticate through the project's state file but omit project and PID."""
+    if type(session) is not int or type(reply.get('session')) is not int or reply['session'] != session:
+        return f'agent does not match child session {session}'
+    if 'project' in reply and reply['project'] != project_key(project):
+        return 'agent belongs to a different project'
+    if 'pid' in reply and (type(reply['pid']) is not int or reply['pid'] <= 0
+                           or (pid is not None and reply['pid'] != pid)):
+        return 'child-session agent instance changed'
+    return None
+
+
+def agent_issue(reply, session, project, elevate, *, pid=None, window=False):
+    """Check a Windows hello, ping or window report. Only window reports may omit ok."""
+    if not isinstance(reply, dict) or reply.get('error') or reply.get('ok', window) is not True:
+        return 'invalid child-session agent response'
+    issue = agent_identity_issue(reply, session, project, pid)
+    if issue:
+        return issue
+    if type(reply.get('elevated')) is not bool:
+        return 'invalid child-session agent elevation'
+    if elevate is not False and not reply['elevated']:
+        return f'agent in session {session} lacks required admin rights'
+    return None
+
+
 def state_dir() -> str:
     base = os.environ.get('LOCALAPPDATA') or tempfile.gettempdir()
     path = os.path.join(base, 'ok-script', 'child_session')

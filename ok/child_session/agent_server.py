@@ -239,10 +239,14 @@ class Agent:
         win32gui.EnumWindows(collect, None)
         return result[:limit]
 
+    def _identity(self):
+        return {'project': protocol.project_key(self.project_dir), 'pid': os.getpid(),
+                'session': self.session, 'elevated': self.elevated}
+
     def window_info(self):
         import win32gui
         hwnd = self.window.hwnd
-        info = {'session': self.session, 'elevated': self.elevated, 'hwnd': hwnd, 'exists': bool(hwnd)}
+        info = dict(self._identity(), hwnd=hwnd, exists=bool(hwnd))
         if hwnd:
             width, height = self.window.client_size()
             foreground = win32gui.GetForegroundWindow()
@@ -316,9 +320,9 @@ class Agent:
     # --- commands -------------------------------------------------------------
 
     def handle(self, cmd, req):
-        hwnd = self.window.hwnd
         if cmd in ('hello', 'ping'):
-            return {'ok': True, 'version': AGENT_VERSION, 'session': self.session, 'elevated': self.elevated}, None
+            return dict(self._identity(), ok=True, version=AGENT_VERSION), None
+        hwnd = self.window.hwnd
         if cmd == 'configure':
             self.window.configure(req.get('window') or {})
             return {'ok': True}, None
