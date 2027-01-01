@@ -2028,6 +2028,27 @@ class TestAgentClientElevation(unittest.TestCase):
         self.assertFalse(host.sign_out_child_session(self.client))
         self.assertNotIn('sign_out', self.sent_commands())
 
+    def test_sign_out_checks_inflight_reports_even_when_the_service_goes_down(self):
+        valid = dict(ok=True, session=42, elevated=True, agent_pid=7, project=protocol.project_key('project'))
+        for cmd in ('hello', 'ping', 'window_info'):
+            for change in ({'session': 43}, {'agent_pid': 8}, {'elevated': False},
+                           {'project': 'other'}, {'instance': 'replacement'}, {}):
+                with self.subTest(cmd=cmd, change=change):
+                    self.session.return_value = 42
+                    self.read.return_value = (valid, None)
+                    self.client.call('ping')
+                    self.send.reset_mock()
+
+                    def receive(reader):
+                        self.session.return_value = None
+                        return dict(valid, **change), None
+
+                    with patch.object(protocol, 'read_message', side_effect=receive):
+                        self.assertIsNone(self.client.try_call(cmd))
+                    self.assertEqual(not change, host.sign_out_child_session(self.client))
+                    self.assertEqual(int(not change), self.sent_commands().count('sign_out'))
+                    self.client.close()
+
     def test_sign_out_rechecks_the_handshake_and_does_not_replay_a_lost_reply(self):
         valid = dict(ok=True, session=42, elevated=True)
         self.read.return_value = (valid, None)
