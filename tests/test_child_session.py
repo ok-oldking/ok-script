@@ -1923,6 +1923,69 @@ class TestAgentClientElevation(unittest.TestCase):
         self.assertIsNone(self.client.try_call('click'))
         self.assertEqual(['hello', 'ping'], self.sent_commands())
 
+    def test_sign_out_during_service_outage_uses_only_the_verified_agent(self):
+        self.client.agent_info.return_value['instance'] = 'original'
+        hello = dict(ok=True, session=42, elevated=True, project=protocol.project_key('project'),
+                     agent_pid=7, instance='original')
+        self.read.return_value = (hello, None)
+        self.client.call('ping')
+        self.session.return_value = None
+        with patch('ok.child_session.win_api.logoff') as logoff:
+            self.assertTrue(host.sign_out_child_session(self.client))
+            self.assertEqual(['hello', 'ping', 'sign_out'], self.sent_commands())
+            self.client.close()
+            self.send.reset_mock()
+            self.assertTrue(host.sign_out_child_session(self.client))
+            self.assertEqual(['hello', 'sign_out'], self.sent_commands())
+            logoff.assert_not_called()
+        self.assertIsNone(self.client.try_call('click'))
+        self.assertIsNone(self.client.try_call('launch', path='app.exe'))
+        self.assertEqual(['hello', 'sign_out', 'hello'], self.sent_commands())
+
+    def test_sign_out_does_not_trust_an_unverified_or_replaced_agent_during_outage(self):
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        self.session.return_value = None
+        self.assertFalse(host.sign_out_child_session(self.client))
+        self.session.return_value = 42
+        self.client.call('ping')
+        self.session.return_value = None
+        self.client.agent_info.return_value['token'] = 'replacement'
+        self.assertFalse(host.sign_out_child_session(self.client))
+        self.assertNotIn('sign_out', self.sent_commands())
+
+    def test_sign_out_refuses_changed_session_even_if_service_then_becomes_unavailable(self):
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        self.client.call('ping')
+        self.session.return_value = 43
+        self.assertIsNone(self.client.try_call('sign_out'))
+        self.session.return_value = None
+        self.assertFalse(host.sign_out_child_session(self.client))
+        self.assertNotIn('sign_out', self.sent_commands())
+
+    def test_sign_out_cannot_reuse_a_contradicted_identity(self):
+        valid = dict(ok=True, session=42, elevated=True)
+        self.read.return_value = (valid, None)
+        self.client.call('ping')
+        self.read.return_value = (dict(valid, session=43), None)
+        self.assertIsNone(self.client.try_call('ping'))
+        self.session.return_value = None
+        self.read.return_value = (valid, None)
+        self.assertFalse(host.sign_out_child_session(self.client))
+        self.assertNotIn('sign_out', self.sent_commands())
+
+    def test_sign_out_rechecks_the_handshake_and_does_not_replay_a_lost_reply(self):
+        valid = dict(ok=True, session=42, elevated=True)
+        self.read.return_value = (valid, None)
+        self.client.call('ping')
+        self.client.close()
+        self.session.return_value = None
+        self.read.side_effect = [(valid, None), ConnectionError('reply lost')]
+        self.assertFalse(host.sign_out_child_session(self.client))
+        self.assertEqual(['hello', 'ping', 'hello', 'sign_out'], self.sent_commands())
+        self.read.side_effect = [(dict(valid, elevated=False), None)]
+        self.assertFalse(host.sign_out_child_session(self.client))
+        self.assertEqual(1, self.sent_commands().count('sign_out'))
+
     def test_wait_rechecks_cancellation_and_deadline_after_ping(self):
         self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
         with patch('ok.child_session.client.time') as clock:
@@ -2390,6 +2453,14 @@ class TestSignOutChildSession(unittest.TestCase):
         with patch('ok.child_session.win_api.child_session_id', return_value=16), \
                 patch('ok.child_session.win_api.logoff', return_value=False):
             self.assertFalse(host.sign_out_child_session(client))
+
+    def test_sign_out_requires_an_explicit_acknowledgement(self):
+        client = Mock()
+        with patch('ok.child_session.win_api.child_session_id', return_value=None):
+            for reply in ({}, {'ok': False}, {'ok': 1}, {'ok': True, 'unknown': True}):
+                with self.subTest(reply=reply):
+                    client.try_call.return_value = reply
+                    self.assertFalse(host.sign_out_child_session(client))
 
 
 class TestChildSessionTabRecovery(unittest.TestCase):

@@ -51,6 +51,8 @@ class AgentClient:
         self._sock = None
         self._reader = None
         self._agent = None
+        # Preserve the last WTS-verified identity across a socket close for sign-out only.
+        self._verified_agent = None
         self.connection_id = None
         self.last_error = None
 
@@ -85,34 +87,47 @@ class AgentClient:
         return _AgentIdentity(info['pid'], info['port'], info['token'], info['session'],
                               host.settings().get('elevate', True) is not False, info.get('instance'))
 
-    def _validate_status(self, reply, identity, *, window=False):
+    def _check_session(self, identity, *, sign_out=False):
         from ok.child_session import win_api
         session = win_api.child_session_id()
-        if (session != identity.session or self._identity() != identity
-                or not isinstance(reply, dict) or reply.get('instance') != identity.instance):
+        if type(session) is int and session == identity.session:
+            return
+        # TermService may be down. Never infer the target from a state file alone.
+        if session is None and sign_out and self._verified_agent == identity:
+            return
+        if session is not None:
+            self._verified_agent = None
+        raise AgentNotReady('Windows child session changed')
+
+    def _validate_status(self, reply, identity, *, window=False, sign_out=False):
+        self._check_session(identity, sign_out=sign_out)
+        # A contradictory report revokes the fallback until the next verified handshake.
+        self._verified_agent = None
+        if (self._identity() != identity or not isinstance(reply, dict)
+                or reply.get('instance') != identity.instance):
             raise AgentNotReady('child session, agent or elevation requirement changed')
-        issue = protocol.agent_issue(reply, session, self.project_dir, identity.require_admin,
+        issue = protocol.agent_issue(reply, identity.session, self.project_dir, identity.require_admin,
                                      agent_pid=identity.agent_pid, window=window)
         if issue:
             error = AgentNotReady(issue, reply)
             if (identity.require_admin and reply.get('elevated') is False and reply.get('retire_idle') is True
                     and isinstance(identity.instance, str) and identity.instance
                     and reply.get('agent_pid') == identity.agent_pid and 'project' in reply
-                    and protocol.agent_issue(reply, session, self.project_dir, False,
+                    and protocol.agent_issue(reply, identity.session, self.project_dir, False,
                                              agent_pid=identity.agent_pid) is None):
                 error.status['retire_idle'] = True
             raise error
+        self._verified_agent = identity
 
-    def _connect(self):
-        from ok.child_session import win_api
-
+    def _connect(self, *, sign_out=False):
         identity = self._identity()
+        if identity != self._verified_agent:
+            self._verified_agent = None
         if identity is None:
             self.close()
             raise AgentError('child-session agent is not running')
         if self._sock is not None and self._agent == identity:
-            if win_api.child_session_id() != identity.session:
-                raise AgentNotReady('Windows child session changed')
+            self._check_session(identity, sign_out=sign_out)
             return
         self.close()
         try:
@@ -126,7 +141,7 @@ class AgentClient:
                                                'require_admin': identity.require_admin,
                                                'version': protocol.PROTOCOL_VERSION})
             reply, _ = protocol.read_message(self._reader)
-            self._validate_status(reply, identity)
+            self._validate_status(reply, identity, sign_out=sign_out)
         except Exception:
             self.close()
             raise
@@ -142,7 +157,10 @@ class AgentClient:
         with self._lock:
             for attempt in range(1, attempts + 1):
                 try:
-                    self._connect()
+                    if self.windows_session and cmd == 'sign_out':
+                        self._connect(sign_out=True)
+                    else:
+                        self._connect()
                     if expected_connection is not None and self.connection_id is not expected_connection:
                         raise AgentNotReady('child-session connection changed before command dispatch')
                     protocol.send_message(self._sock, dict(kwargs, cmd=cmd))

@@ -158,8 +158,9 @@ def sign_out_child_session(client=None) -> bool:
     if session is not None and win_api.logoff(session, wait=False):
         logger.info(f'signed out child session {session}')
         return True
-    if client is not None and client.try_call('sign_out') is not None:
-        logger.info(f'child session {session} signs itself out through the agent')
+    reply = client.try_call('sign_out') if client is not None else None
+    if isinstance(reply, dict) and reply.get('ok') is True and reply.get('unknown', False) is False:
+        logger.info('child session agent accepted the sign-out request')
         return True
     if session is not None:
         logger.warning(f'could not sign out child session {session}')
