@@ -73,11 +73,9 @@ can still be waiting for the agent. Turning the option off allows either an
 ordinary or an elevated agent.
 
 Stop tasks and release held keys and mouse buttons before changing permissions.
-When switching to admin, the host can ask an idle ordinary agent to exit and
-launch a replacement without signing out the desktop. A busy agent or an older
-agent without this capability stays in place. Close other clients using this
-project and retry starting the task. For an older agent, close it normally
-when idle and start again with the updated version.
+If an ordinary agent is already running when you switch to admin, close
+the old agent normally when idle and retry. The host waits for a suitable
+agent and leaves the existing process running.
 
 If startup times out, check `logs/child_session_agent.log` in the project and
 `%LOCALAPPDATA%\ok-script\child_session\agent-boot.log`. Check for denied access,

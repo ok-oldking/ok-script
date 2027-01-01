@@ -128,14 +128,7 @@ class AgentClient:
             self._verified_agent = None
         self._check_session(identity, session, sign_out=sign_out)
         if issue:
-            error = AgentNotReady(issue, reply)
-            if (identity.require_admin and reply.get('elevated') is False and reply.get('retire_idle') is True
-                    and isinstance(identity.instance, str) and identity.instance
-                    and reply.get('agent_pid') == identity.agent_pid and 'project' in reply
-                    and protocol.agent_issue(reply, identity.session, self.project_dir, False,
-                                             agent_pid=identity.agent_pid) is None):
-                error.status['retire_idle'] = True
-            raise error
+            raise AgentNotReady(issue, reply)
         self._verified_agent = _VerifiedAgent(identity, reply['elevated'])
 
     def _connect(self, *, sign_out=False, expected_session=None):
@@ -246,7 +239,11 @@ class AgentClient:
             if stopped():
                 return False
             # Each platform validates its own handshake and ping.
-            if self.try_call('ping') is not None:
+            status = self.probe()
+            # Only an authenticated report from the expected agent can require manual retry.
+            if status and status.get('error') == protocol.ADMIN_REQUIRED:
+                return False
+            if status is not None and status.get('_connection') is not None:
                 return time.monotonic() < deadline and not stopped()
             time.sleep(1)
         return False

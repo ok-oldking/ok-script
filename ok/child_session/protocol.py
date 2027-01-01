@@ -2,7 +2,7 @@
 
 Each request is one JSON line. Each reply is one JSON line; when it has ``len`` > 0,
 that many bytes of payload follow (a raw BGR frame). The first request on a connection
-must be ``hello`` with the agent's token. Windows status and idle retirement
+must be ``hello`` with the agent's token. Windows status
 messages identify the agent process with ``agent_pid``.
 
 Both sessions belong to the same Windows user, so they share ``%LOCALAPPDATA%``:
@@ -23,6 +23,7 @@ from contextlib import contextmanager
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 8192 * 8192 * 3
 HOST = '127.0.0.1'
+ADMIN_REQUIRED = 'child-session agent lacks required admin rights'
 
 
 class AgentError(Exception):
@@ -53,7 +54,7 @@ def agent_issue(reply, session, project, elevate, *, agent_pid=None, window=Fals
     if type(reply.get('elevated')) is not bool:
         return 'invalid child-session agent elevation'
     if elevate is not False and not reply['elevated']:
-        return f'agent in session {session} lacks required admin rights'
+        return ADMIN_REQUIRED
     return None
 
 

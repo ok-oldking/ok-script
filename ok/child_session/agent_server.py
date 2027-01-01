@@ -1,10 +1,8 @@
 """The agent's work inside the child session. Started by ``agent.py``."""
 
 import ctypes
-import json
 import os
 import secrets
-import select
 import socket
 import subprocess
 import sys
@@ -197,23 +195,6 @@ class GameWindow:
         return (self.hwnd,) + self.client_size()
 
 
-def _button(action, key):
-    """Identify equivalent keyboard and mouse aliases for release tracking."""
-    from ok.child_session.agent_input import KEY_MAP
-    from ok.device.interaction_methods.keys import get_mouse_button
-
-    if side := get_mouse_button(key):
-        return 'mouse', side
-    if action in ('mouse_down', 'mouse_up', 'click', 'swipe'):
-        return 'mouse', key if key in ('right', 'middle') else 'left'
-    if len(key) == 1:
-        # Single characters are passed verbatim to pynput, including case.
-        return 'key', 'space' if key == ' ' else key
-    name = KEY_MAP.get(key.lower(), key.lower())
-    # The Windows controller maps these spellings to the same key.
-    return 'key', {'shift': 'shift_l', 'cmd_l': 'cmd'}.get(name, name)
-
-
 class Agent:
     def __init__(self, project_dir, log):
         self.project_dir = project_dir
@@ -222,13 +203,6 @@ class Agent:
         self.window = GameWindow(self.exit_event, log)
         self.token = secrets.token_hex(16)
         self.instance = secrets.token_hex(16)
-        self._admission = threading.Condition()
-        self._connections = set()
-        self._background_actions = 0
-        self._clients = set()
-        self._retiring = False
-        self._input_lock = threading.Lock()
-        self._held = {}
         self.session = win_api.current_session_id()
         self.elevated = win_api.is_elevated()
         self._capture = None
@@ -300,37 +274,6 @@ class Agent:
 
     # --- background cleanup (this session only) -------------------------------
 
-    def _background_action(self, action, *args, delay=None):
-        # Reserve only the operation that affects the desktop, not the
-        # lifetime of a periodic monitor. Never hold admission over Win32.
-        with self._admission:
-            if self._retiring or self.exit_event.is_set():
-                return False
-            self._background_actions += 1
-
-        def release():
-            with self._admission:
-                self._background_actions -= 1
-                self._admission.notify_all()
-
-        def run():
-            try:
-                action(*args)
-            finally:
-                release()
-
-        if delay is None:
-            run()
-        else:
-            # The client can disconnect as soon as it receives the reply.
-            # Keep the reservation from scheduling through callback completion.
-            try:
-                threading.Timer(delay, run).start()
-            except Exception:
-                release()
-                raise
-        return True
-
     def close_startup_apps(self):
         import psutil
         if not self.close_apps:
@@ -342,13 +285,12 @@ class Agent:
                 name = (proc.info['name'] or '').lower()
                 if name in self.close_apps and win_api.process_session_id(proc.info['pid']) == self.session:
                     try:
-                        if not self._background_action(proc.kill):
-                            return
+                        proc.kill()
                         closed += 1
                         self.log(f'closed startup app {proc.info["name"]} pid={proc.info["pid"]}')
                     except Exception as e:
                         self.log(f'could not close {proc.info["name"]}: {e}')
-            self.exit_event.wait(2)
+            time.sleep(2)
         self.log(f'startup app cleanup finished, closed {closed}')
 
     def dismiss_system_app_errors(self):
@@ -369,8 +311,7 @@ class Agent:
                 win32gui.EnumWindows(collect, None)
                 for h in found:
                     title = win32gui.GetWindowText(h)
-                    if not self._background_action(win32gui.PostMessage, h, win32con.WM_CLOSE, 0, 0):
-                        return
+                    win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
                     self.log('dismissed system app error box:', title.rsplit('\\', 1)[-1])
             except Exception as e:
                 self.log('dismiss error:', repr(e))
@@ -380,7 +321,7 @@ class Agent:
 
     def handle(self, cmd, req):
         if cmd in ('hello', 'ping'):
-            return dict(self._identity(), ok=True, version=AGENT_VERSION, retire_idle=True), None
+            return dict(self._identity(), ok=True, version=AGENT_VERSION), None
         hwnd = self.window.hwnd
         if cmd == 'configure':
             self.window.configure(req.get('window') or {})
@@ -430,30 +371,14 @@ class Agent:
                 return {'error': 'game window not found in the child session'}, None
             from ok.child_session.agent_input import NotInFront
             try:
-                with self._input_lock:
-                    # A driver can fail after a press but before its matching release.
-                    self.input.pending = None
-                    try:
-                        input_commands[cmd]()
-                    finally:
-                        if self.input.pending:
-                            kind, key = self.input.pending
-                            self._held[_button(kind + '_down', key)] = getattr(self.input, kind + '_up'), hwnd, key
-                    if cmd in ('key_down', 'mouse_down'):
-                        kind = cmd.split('_')[0]
-                        key = req.get('key', 'left')
-                        self._held[_button(cmd, key)] = getattr(self.input, kind + '_up'), hwnd, key
-                    elif cmd in ('key_up', 'mouse_up', 'click', 'send_key', 'swipe'):
-                        key = 'left' if cmd == 'swipe' else req.get('key', 'left')
-                        self._held.pop(_button(cmd, key), None)
+                input_commands[cmd]()
             except NotInFront as e:
                 self.log(f'{cmd} not sent: {e}')
                 return {'error': str(e)}, None
             return {'ok': True}, None
         if cmd == 'sign_out':
             # Reply first: signing out ends this process.
-            if not self._background_action(self.sign_out, delay=0.5):
-                return {'error': 'agent stopping'}, None
+            threading.Timer(0.5, self.sign_out).start()
             return {'ok': True}, None
         if cmd == 'restart':
             self.restart()
@@ -478,124 +403,35 @@ class Agent:
         self.log('restarting')
         self.exit_event.set()
 
-    def _busy_reason(self, conn):
-        # Admission is closed to new clients. Each existing client stays
-        # registered through its reply and scheduling of any disconnect cleanup.
-        if self._retiring or self.exit_event.is_set():
-            return 'agent stopping'
-        if self._clients != {conn}:
-            return 'another client is connected'
-        if self._background_actions:
-            return 'background cleanup in progress'
-        if self._capture_lock.locked():
-            return 'capture in progress'
-        if self._input_lock.locked() or self._held:
-            return 'input held or cleanup in progress'
-        return None
-
-    def _retire_idle(self, conn, req):
-        with self._admission:
-            if reason := self._busy_reason(conn):
-                return {'busy': True, 'error': f'agent busy: {reason}'}
-            if self.elevated or any(type(req.get(k)) is not type(v) or req[k] != v
-                                    for k, v in self._identity().items()):
-                return {'error': 'agent identity changed'}
-            with protocol.config_lock(self.project_dir):
-                state = protocol.read_json(protocol.agent_file(self.project_dir))
-                if (not self._owns_state(state)
-                        or _startup_config(self.project_dir).get('elevate') is not True):
-                    return {'error': 'agent state or elevation policy changed'}
-                self._retiring = True
-            self.log(f'retiring idle agent pid={os.getpid()} session={self.session}')
-            return dict(self._identity(), ok=True, retiring=True)
-
-    def _owns_state(self, state):
-        if not isinstance(state, dict) or state.get('token') != self.token:
-            return False
-        identity = self._identity()
-        # The state file keeps its original PID key.
-        identity['pid'] = identity.pop('agent_pid')
-        # Older state files are scoped by their path and omit the project key.
-        if 'project' not in state:
-            del identity['project']
-        return all(type(state.get(k)) is type(v) and state[k] == v for k, v in identity.items())
-
     def serve_connection(self, conn):
-        # Only authenticated peers can reserve work. Track all readers so
-        # shutdown can wake even a peer that has not yet sent its hello.
-        with self._admission:
-            if self.exit_event.is_set() or self._retiring:
-                conn.close()
-                return
-            self._connections.add(conn)
-        try:
-            with conn:
-                self._serve_commands(conn)
-        finally:
-            with self._admission:
-                self._clients.discard(conn)
-                self._connections.discard(conn)
-                self._admission.notify_all()
-
-    def _requests(self, conn):
-        # Windows shutdown may leave a synchronous receive pending. Poll
-        # between chunks, including when the peer only sent part of a line.
-        pending = bytearray()
-        while not self.exit_event.is_set():
-            timeout = conn.gettimeout()
-            deadline = time.monotonic() + timeout if timeout is not None else None
-            while not self.exit_event.is_set():
-                wait = .5 if deadline is None else min(.5, deadline - time.monotonic())
-                if wait <= 0:
-                    raise socket.timeout('agent connection idle')
-                if select.select([conn], [], [], wait)[0]:
-                    break
-            else:
-                return
-            chunk = conn.recv(65536)
-            if not chunk:
-                return
-            for part in chunk.splitlines(keepends=True):
-                if self.exit_event.is_set():
-                    return
-                pending.extend(part)
-                if part.endswith(b'\n'):
-                    yield protocol.parse_message_line(bytes(pending))
-                    pending.clear()
-
-    def _serve_commands(self, conn):
+        reader = conn.makefile('rb')
         authed = False
-        retiring = False
         try:
-            for req in self._requests(conn):
+            while not self.exit_event.is_set():
+                line = reader.readline()
+                if not line:
+                    return
+                req = protocol.parse_message_line(line)
                 cmd = req.pop('cmd', None)
                 if not authed:
                     if cmd != 'hello' or req.get('token') != self.token:
                         protocol.send_message(conn, {'error': 'unauthorized'})
                         return
-                    with self._admission:
-                        if self._retiring or self.exit_event.is_set():
-                            return
-                        self._clients.add(conn)
                     authed = True
                 try:
-                    if cmd == 'retire_idle':
-                        reply, payload = self._retire_idle(conn, req), None
-                        retiring = reply.get('retiring') is True
-                    else:
-                        reply, payload = self.handle(cmd, req)
+                    reply, payload = self.handle(cmd, req)
                 except Exception as e:
                     self.log(f'command {cmd} failed: {e!r}')
                     reply, payload = {'error': f'{cmd} failed: {e!r}'}, None
                 protocol.send_message(conn, reply, payload)
-                if cmd in ('quit', 'restart', 'retire_idle') or (
+                if cmd in ('quit', 'restart') or (
                         cmd == 'hello' and req.get('require_admin') and not self.elevated):
                     return
         except (OSError, ValueError) as e:
             self.log(f'connection closed: {e!r}')
         finally:
-            if retiring:
-                self.exit_event.set()
+            reader.close()
+            conn.close()
 
     def _listen(self):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -639,52 +475,15 @@ class Agent:
         finally:
             self.exit_event.set()
             server.close()
-            self._shutdown()
-
-    def _shutdown(self):
-        """Drain owned resources before withdrawing this instance's publication."""
-        self.exit_event.set()
-        with self._admission:
-            connections = tuple(self._connections)
-        # Serving threads own their readers, sockets and disconnect cleanup.
-        for conn in connections:
-            try:
-                conn.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-        with self._admission:
-            drained = self._admission.wait_for(
-                lambda: not self._connections and not self._background_actions, timeout=2)
-        try:
-            acquired = self._capture_lock.acquire(timeout=1)
-            if acquired:
-                try:
-                    if self._capture is not None:
-                        self._capture.close()
-                        self._capture = None
-                finally:
-                    self._capture_lock.release()
-        finally:
-            if self._input_lock.acquire(timeout=1):
-                try:
-                    for button, (release, hwnd, key) in list(self._held.items()):
-                        try:
-                            release(hwnd, key)
-                        except Exception as exc:
-                            self.log(f'input release failed: {exc!r}')
-                        else:
-                            del self._held[button]
-                finally:
-                    self._input_lock.release()
-            else:
-                drained = False
-        if not drained or not acquired or self._held:
-            raise RuntimeError('agent cleanup incomplete, retaining publication')
-        with protocol.config_lock(self.project_dir):
-            path = protocol.agent_file(self.project_dir)
-            if self._owns_state(protocol.read_json(path)):
-                os.remove(path)
-        self.log('agent stopped')
+            if self._capture is not None:
+                with self._capture_lock:
+                    self._capture.close()
+            with protocol.config_lock(self.project_dir):
+                info = protocol.read_json(protocol.agent_file(self.project_dir)) or {}
+                if (info.get('pid') == os.getpid() and info.get('token') == self.token
+                        and info.get('instance') == self.instance):
+                    os.remove(protocol.agent_file(self.project_dir))
+            self.log('agent stopped')
 
 
 def _startup_config(project_dir):

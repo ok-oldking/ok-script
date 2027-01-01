@@ -225,26 +225,19 @@ class Input:
         self._front(hwnd, x, y)
         if x >= 0 and y >= 0:
             self._land(hwnd, x, y)
-        self._press_mouse(key)
-        try:
-            time.sleep(max(down_time, 0.01))
-        finally:
-            self.mouse_up(hwnd, key)
-
-    def _press_mouse(self, key):
         button = self._button(key)
-        self.pending = 'mouse', key
         self.mouse.press(button)
+        time.sleep(max(down_time, 0.01))
+        self.mouse.release(button)
 
     def mouse_down(self, hwnd, x=-1, y=-1, key='left'):
         self._front(hwnd, x, y)
         if x >= 0 and y >= 0:
             self._land(hwnd, x, y)
-        self._press_mouse(key)
+        self.mouse.press(self._button(key))
 
     def mouse_up(self, hwnd, key='left'):
         self.mouse.release(self._button(key))
-        self.pending = None
 
     def move(self, hwnd, x, y):
         self._front(hwnd, x, y)
@@ -269,39 +262,35 @@ class Input:
         """Drag with the left button; duration in seconds. See ok.device.interaction_methods.drag."""
         from ok.device.interaction_methods.drag import perform_drag
         self._front(hwnd, from_x, from_y)
+        button = self._button('left')
 
         def move(x, y):
             self.mouse.position = self._screen(hwnd, x, y)
 
         perform_drag(from_x, from_y, to_x, to_y, duration, settle_time=settle_time, move_held=move,
                      move=lambda x, y: self._land(hwnd, x, y),
-                     down=lambda x, y: self._press_mouse('left'),
-                     up=lambda x, y: self.mouse_up(hwnd))
+                     down=lambda x, y: self.mouse.press(button),
+                     up=lambda x, y: self.mouse.release(button))
 
     # --- keyboard -------------------------------------------------------------
 
     def key_down(self, hwnd, key):
         self._front(hwnd)
         if is_mouse_button(key):
-            self._press_mouse(key)
+            self.mouse.press(self._button(key))
         else:
-            value = self._key(key)
-            self.pending = 'key', key
-            self.keyboard.press(value)
+            self.keyboard.press(self._key(key))
 
     def key_up(self, hwnd, key):
         if is_mouse_button(key):
             self.mouse.release(self._button(key))
         else:
             self.keyboard.release(self._key(key))
-        self.pending = None
 
     def send_key(self, hwnd, key, down_time=0.02):
         self.key_down(hwnd, key)
-        try:
-            time.sleep(max(down_time, 0.01))
-        finally:
-            self.key_up(hwnd, key)
+        time.sleep(max(down_time, 0.01))
+        self.key_up(hwnd, key)
 
     def input_text(self, hwnd, text):
         self._front(hwnd)

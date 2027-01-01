@@ -147,6 +147,19 @@ def remove_autostart(project: str) -> bool:
         return False
 
 
+def can_change_permissions(executor):
+    # A GUI settings change must not wait behind a queue handoff.
+    if not executor.lock.acquire(blocking=False):
+        return False
+    try:
+        return not (executor.current_task is not None or executor.current_job is not None
+                    or executor.exclusive_owner is not None or executor._job_queue or executor.onetime_task_queue
+                    or any(task.enabled for task in executor.onetime_tasks)
+                    or any(task.running or task.enabled and not executor.paused for task in executor.get_all_tasks()))
+    finally:
+        executor.lock.release()
+
+
 def sign_out_child_session(client=None) -> bool:
     """Sign out this user's child session, which closes the game in it.
 

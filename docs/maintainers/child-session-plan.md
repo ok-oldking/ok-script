@@ -117,10 +117,10 @@ removes an old Run entry.
   payload (frames as raw BGR with width/height/stride in the header).
 - Auth: a random token and the port written to a per-project file under
   `%LOCALAPPDATA%`, readable by both sessions (same user). Reject connections without it.
-- Windows agent identity: `hello`, `ping` and `window_info` replies and the
-  `retire_idle` exchange use `agent_pid`. The host checks it against `pid` in
+- Windows agent identity: `hello`, `ping` and `window_info` replies
+  use `agent_pid`. The host checks it against `pid` in
   `<key>.agent.json`. Older agents that omit process and project identity can
-  still report status, but cannot be retired automatically.
+  still report status.
 - Commands: `hello`, `find_window`, `window_info`, `launch(path, args)`, `frame`,
   `click`, `mouse_down/up`, `move`, `scroll`, `key_down/up`, `send_key`, `input_text`,
   `swipe`, `shutdown`. Failures return an error message the host logs and raises.

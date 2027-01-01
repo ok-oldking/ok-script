@@ -1827,11 +1827,25 @@ class TestAgentClientElevation(unittest.TestCase):
         self.assertIsNone(self.client.try_call('launch', path='app.exe'))
         self.assertEqual(['hello'], self.sent_commands())
 
-    def test_wait_does_not_finish_on_ordinary_ping(self):
-        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': False}, None)
+    def test_wait_stops_when_an_ordinary_agent_requires_manual_retry(self):
+        ordinary = {'ok': True, 'session': 42, 'elevated': False}
+        state = self.client.agent_info.return_value
+        self.client.agent_info.side_effect = [None, state, state]
+        self.read.return_value = (ordinary, None)
         with patch('ok.child_session.client.time') as clock:
-            clock.monotonic.side_effect = [0, 0, 2]
-            self.assertFalse(self.client.wait_until_reachable(1))
+            clock.monotonic.side_effect = [0, 0, 1, 301]
+            self.assertFalse(self.client.wait_until_reachable(300))
+        clock.sleep.assert_called_once_with(1)
+        self.assertEqual(['hello'], self.sent_commands())
+
+    def test_wait_keeps_polling_after_an_unrelated_ordinary_agent(self):
+        other = {'ok': True, 'session': 41, 'elevated': False}
+        ready = {'ok': True, 'session': 42, 'elevated': True}
+        self.read.side_effect = [(other, None), (ready, None), (ready, None)]
+        with patch('ok.child_session.client.time') as clock:
+            clock.monotonic.side_effect = [0, 0, 1, 1]
+            self.assertTrue(self.client.wait_until_reachable(300))
+        clock.sleep.assert_called_once_with(1)
 
     def test_status_replies_match_the_agent_state_without_disclosing_the_token(self):
         from ok.child_session.agent_server import Agent
@@ -2177,15 +2191,6 @@ class TestAgentLaunchTokens(unittest.TestCase):
         self.assertIs(verified[0], self.create.call_args.args[0])
         self.assertEqual([2, 3], [c.args[0].value for c in self.kernel.CloseHandle.call_args_list])
 
-    def test_ordinary_unsplit_token_cannot_start_admin_agent(self):
-        self.info[self.launcher._TOKEN_ELEVATION_TYPE] = 1
-        self.info[self.launcher._TOKEN_ELEVATION] = 0
-        ok, pid, msg = self.launch()
-        self.assertEqual((False, 0), (ok, pid))
-        self.assertIn('not elevated', msg)
-        self.create.assert_not_called()
-        self.kernel.CloseHandle.assert_called_once()
-
     def test_missing_link_or_failed_query_never_uses_the_limited_token(self):
         del self.info[self.launcher._TOKEN_LINKED_TOKEN]
         with patch('ctypes.get_last_error', return_value=5):
@@ -2195,17 +2200,22 @@ class TestAgentLaunchTokens(unittest.TestCase):
         self.api.DuplicateTokenEx.assert_not_called()
         self.create.assert_not_called()
 
-    def test_linked_primary_requires_verified_elevation(self):
-        for verified in (0, None):
-            with self.subTest(verified=verified):
-                self.kernel.reset_mock()
-                if verified is None:
-                    del self.info[self.launcher._TOKEN_ELEVATION]
-                else:
-                    self.info[self.launcher._TOKEN_ELEVATION] = verified
-                self.assertEqual((False, 0), self.launch()[:2])
-                self.create.assert_not_called()
-                self.assertEqual([2, 3], [c.args[0].value for c in self.kernel.CloseHandle.call_args_list])
+    def test_admin_launch_requires_verified_elevation_on_the_primary_token(self):
+        for kind in (1, 3):  # unsplit or linked
+            for verified in (0, None):
+                with self.subTest(kind=kind, verified=verified):
+                    self.kernel.reset_mock()
+                    self.info[self.launcher._TOKEN_ELEVATION_TYPE] = kind
+                    if verified is None:
+                        del self.info[self.launcher._TOKEN_ELEVATION]
+                    else:
+                        self.info[self.launcher._TOKEN_ELEVATION] = verified
+                    ok, pid, msg = self.launch()
+                    self.assertEqual((False, 0), (ok, pid))
+                    self.assertIn('TokenElevation' if verified is None else 'not elevated', msg)
+                    self.create.assert_not_called()
+                    closed = [c.args[0].value for c in self.kernel.CloseHandle.call_args_list]
+                    self.assertEqual([3] if kind == 1 else [2, 3], closed)
 
     def test_linked_duplication_failure_closes_handle_without_fallback(self):
         self.api.DuplicateTokenEx.side_effect = None
@@ -2343,20 +2353,6 @@ class TestChildSessionLauncher(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual('uac ok', msg)
         host_uac.assert_called_once_with(5, r'E:\proj', elevate=False)
-
-    def test_required_elevation_cannot_fall_back_to_ordinary_process(self):
-        from ok.child_session import launcher
-        token = launcher.wintypes.HANDLE(1)
-        with patch.object(launcher, '_token_user_sid', return_value='S-1-5-21-1-2-3-1001'), \
-                patch.object(launcher, '_advapi32') as advapi, patch.object(launcher, '_kernel32'), \
-                patch.object(launcher, '_try_get_linked_elevated_token', return_value=None), \
-                patch.object(launcher, '_create_process_as_user', return_value=(True, 7, 'user')) as create:
-            advapi.return_value.GetTokenInformation.return_value = False
-            advapi.return_value.DuplicateTokenEx.return_value = True
-            ok, pid, msg = launcher._launch_from_token(token, 42, 'agent', 'project', elevate=True)
-        self.assertEqual((False, 0), (ok, pid))
-        self.assertTrue(msg)
-        create.assert_not_called()
 
     def test_launch_skips_service_account_tokens(self):
         import win32api
@@ -2680,7 +2676,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._on_start_requested()
             worker.return_value.start.assert_called_once()
         tab._apply_status({'generation': previous, 'session': 42, 'agent': {'session': 42, 'elevated': True}})
-        self.assertFalse(tab._agent_responded)
+        self.assertFalse(tab._agent_ready)
         self.assertTrue(tab.agent_timeout.isActive())
         self.assertIsNone(tab._agent_launch_error)
 
@@ -2688,7 +2684,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         tab = self.start_pending_session()
         tab.view.is_connected = True
         tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': True}})
-        self.assertTrue(tab._agent_responded)
+        self.assertTrue(tab._agent_ready)
         with patch('threading.Thread') as worker, patch.object(tab, 'start_session') as reconnect:
             tab._stopping = True
             tab._on_start_requested()
@@ -2697,7 +2693,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._on_start_requested()
             worker.return_value.start.assert_called_once()
             reconnect.assert_not_called()
-        self.assertFalse(tab._agent_responded)
+        self.assertFalse(tab._agent_ready)
 
     def test_existing_admin_agent_skips_direct_launch(self):
         tab = self.start_pending_session()
@@ -2709,32 +2705,34 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             launch.assert_not_called()
         self.assertIsNone(tab._agent_launch_error)
 
-    def test_existing_ordinary_legacy_agent_requires_explicit_failure(self):
-        tab = self.start_pending_session()
-        tab.view.is_connected = True
-        client = tab.device_manager.child_session_client()
-        client.probe.return_value = {'ok': True, 'version': 1, 'session': 42, 'elevated': False}
-        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
-                patch('ok.child_session.launcher.launch_agent_in_session') as launch:
-            tab._launch_agent_worker(tab._launch_generation, True)
-        self.assertTrue(tab._agent_launch_error)
-        self.assertFalse(tab._agent_responded)
-        launch.assert_not_called()
-        for method in (client.call, client.try_call):
-            for call in method.call_args_list:
-                self.assertNotIn(call.args[0], ('quit', 'restart', 'sign_out'))
+    def test_only_verified_ordinary_agents_require_manual_retry(self):
+        from ok.ui.qt.child_session.child_session_tab import _tr
+        message = _tr('Administrator rights are required. Close the old agent when idle and retry.')
+        for info, manual in ((dict(ok=True, version=1, session=42, elevated=False), True),
+                             (dict(error=protocol.ADMIN_REQUIRED, session=42, elevated=False), True),
+                             (dict(error='wrong session', session=41, elevated=False), False)):
+            with self.subTest(info=info), patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                    patch('ok.child_session.launcher.launch_agent_in_session') as launch:
+                tab = self.start_pending_session()
+                tab.view.is_connected = True
+                client = tab.device_manager.child_session_client()
+                client.probe.return_value = info
+                tab._launch_agent_worker(tab._launch_generation, True)
+                self.assertEqual(message if manual else info['error'], tab._agent_launch_error)
+                self.assertFalse(tab._agent_ready)
+                launch.assert_not_called()
+                client.call.assert_not_called()
+                client.try_call.assert_not_called()
 
     def test_ordinary_response_keeps_waiting_for_delayed_admin(self):
         tab = self.start_pending_session()
         tab.view.is_connected = True
         tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': False}})
         self.assertFalse(tab._agent_ready)
-        self.assertFalse(tab._agent_responded)
         self.assertTrue(tab.agent_timeout.isActive())
         host.remove_autostart.assert_not_called()
         tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': True}})
         self.assertTrue(tab._agent_ready)
-        self.assertTrue(tab._agent_responded)
         self.assertFalse(tab.agent_timeout.isActive())
         host.remove_autostart.assert_called_once_with(tab.project)
 
@@ -2750,12 +2748,10 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             with self.subTest(info=info):
                 tab._apply_status({'session': 42, 'agent': info})
                 self.assertFalse(tab._agent_ready)
-                self.assertFalse(tab._agent_responded)
                 self.assertTrue(tab.agent_timeout.isActive())
                 host.remove_autostart.assert_not_called()
         tab._apply_status({'session': 42, 'agent': current})
         self.assertTrue(tab._agent_ready)
-        self.assertTrue(tab._agent_responded)
 
     def test_queued_status_only_accepts_the_current_connection(self):
         import threading
@@ -2772,7 +2768,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
                 worker.start()
                 worker.join(timeout=2)
                 self.assertFalse(worker.is_alive())
-                self.assertFalse(tab._agent_responded)
+                self.assertFalse(tab._agent_ready)
                 if replaced:
                     client.connection_id = object()
                 self.app.processEvents()
@@ -2793,23 +2789,6 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         self.assertFalse(tab.elevate_switch.isChecked())
         self.assertEqual(generation, tab._launch_generation)
 
-    def test_agent_retirement_requires_fresh_admin_status_before_success(self):
-        tab = self.start_pending_session()
-        tab.view.is_connected = True
-        client = tab.device_manager.child_session_client()
-        ordinary = {'session': 42, 'elevated': False, 'retire_idle': True}
-        client.probe.side_effect = [ordinary, None]
-        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
-                patch('ok.child_session.recovery.retire_idle') as retire, \
-                patch('ok.child_session.launcher.launch_agent_in_session', return_value=(True, 'scheduled')) as launch:
-            tab._launch_agent_worker(tab._launch_generation, True)
-            retire.assert_called_once()
-            launch.assert_called_once_with(42, tab.project, elevate=True)
-        self.assertFalse(tab._agent_responded)
-        self.assertTrue(tab.agent_timeout.isActive())
-        tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': True}})
-        self.assertTrue(tab._agent_responded)
-
     def test_permission_change_invalidates_status_and_pending_worker(self):
         tab = self.start_pending_session()
         tab.view.is_connected = True
@@ -2824,34 +2803,8 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         tab._apply_status(status)
         tab._on_agent_launch_failed(previous, 'stale failure')
         self.assertFalse(tab._agent_ready)
-        self.assertFalse(tab._agent_responded)
         self.assertTrue(tab.agent_timeout.isActive())
         self.assertIsNone(tab._agent_launch_error)
-
-    def test_busy_recovery_expires_fallback_and_ignores_late_success(self):
-        from ok.child_session import recovery
-
-        tab = self.start_pending_session()
-        tab.view.is_connected = True
-        guard = tab._startup_guard
-        generation = tab._launch_generation
-        client = tab.device_manager.child_session_client()
-        client.probe.return_value = dict(session=42, elevated=False, retire_idle=True)
-        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
-                patch.object(recovery, 'retire_idle', side_effect=recovery.AgentBusy('busy')) as retire, \
-                patch('ok.child_session.launcher.launch_agent_in_session') as launch:
-            tab._launch_agent_worker(generation, True)
-            retire.assert_called_once()
-            launch.assert_not_called()
-        error = tab._agent_launch_error
-        self.assertTrue(error)
-        tab._on_agent_timeout()
-        tab._apply_status(dict(generation=generation, session=42, agent=dict(session=42, elevated=True)))
-        self.assertEqual(error, tab._agent_launch_error)
-        self.assertFalse(tab._agent_ready)
-        guard.restore.assert_called_once()
-        host.remove_autostart.assert_called_once_with(tab.project)
-        self.assertFalse(tab.agent_timeout.isActive())
 
     def test_connected_retry_rewrites_failed_config_before_launch(self):
         tab = self.make_tab()
@@ -2891,7 +2844,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._launch_agent_worker(tab._launch_generation, True)
             launch.assert_not_called()
         self.assertIsNotNone(tab._agent_launch_error)
-        self.assertFalse(tab._agent_responded)
+        self.assertFalse(tab._agent_ready)
 
     def test_dispose_cleans_up_pending_start_and_ignores_late_signals(self):
         tab = self.start_pending_session()
@@ -2905,7 +2858,6 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         host.remove_autostart.assert_called_once_with(tab.project)
         self.assertFalse(tab.agent_timeout.isActive())
         self.assertFalse(tab._agent_ready)
-        self.assertFalse(tab._agent_responded)
         self.assertIsNone(tab._agent_launch_error)
 
     def test_lost_agent_and_disconnect_revoke_ready_state(self):
@@ -2917,15 +2869,58 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         tab._apply_status({'session': 42, 'agent': None})
         tab._on_agent_launch_failed(previous, 'stale failure')
         self.assertFalse(tab._agent_ready)
-        self.assertFalse(tab._agent_responded)
         self.assertIsNone(tab._agent_launch_error)
+        self.assertTrue(tab.agent_timeout.isActive())
         tab._apply_status(status)
         self.assertTrue(tab._agent_ready)
+        self.assertFalse(tab.agent_timeout.isActive())
+        tab._apply_status({'session': 42, 'agent': None})
+        self.assertTrue(tab.agent_timeout.isActive())
         tab.view.is_connected = False
         tab._on_disconnected(1)
+        self.assertFalse(tab.agent_timeout.isActive())
         tab._apply_status(status)
         self.assertFalse(tab._agent_ready)
-        self.assertFalse(tab._agent_responded)
+
+    def test_agent_loss_times_out_once_without_restarting_on_each_poll(self):
+        from ok.ui.qt.child_session.child_session_tab import STATE_NOT_STARTED, _tr
+
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        ready = dict(session=42, agent=dict(session=42, elevated=True))
+        lost = dict(session=42, agent=None)
+        tab._apply_status(ready)
+        failed = Mock()
+        tab.agent_launch_failed.connect(failed)
+        with patch.object(tab, '_start_agent_launcher') as launch:
+            tab._apply_status(lost)
+            self.assertTrue(tab.agent_timeout.isActive())
+            timer_id = tab.agent_timeout.timerId()
+            tab._apply_status(lost)
+            self.assertEqual(timer_id, tab.agent_timeout.timerId())
+            tab.agent_timeout.timeout.emit()
+            tab._apply_status(lost)
+            launch.assert_not_called()
+        failed.assert_called_once()
+        self.assertTrue(tab._agent_launch_error)
+        self.assertEqual(_tr(STATE_NOT_STARTED), tab.state_pill.text())
+        self.assertFalse(tab.agent_timeout.isActive())
+        self.assertTrue(tab.view.is_connected)
+        tab._apply_status(ready)
+        self.assertTrue(tab._agent_ready)
+        self.assertIsNone(tab._agent_launch_error)
+
+    def test_task_can_retry_immediately_during_agent_loss_timeout(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        tab._launcher_generation = tab._launch_generation
+        tab._apply_status(dict(session=42, agent=dict(session=42, elevated=True)))
+        tab._apply_status(dict(session=42, agent=None))
+        self.assertTrue(tab.agent_timeout.isActive())
+        with patch('threading.Thread') as worker:
+            tab._on_start_requested()
+            tab._on_start_requested()
+            worker.return_value.start.assert_called_once()
 
     def test_invalid_agent_status_cannot_clear_launch_error(self):
         for info in ({'session': 41, 'elevated': True}, {'session': 42},
@@ -2937,7 +2932,6 @@ class TestChildSessionTabRecovery(unittest.TestCase):
                 tab._apply_status({'session': 42, 'agent': info})
                 self.assertEqual('launch denied', tab._agent_launch_error)
                 self.assertFalse(tab._agent_ready)
-                self.assertFalse(tab._agent_responded)
 
     def test_elevation_disabled_accepts_either_privilege(self):
         for elevated in (False, True):
@@ -2947,7 +2941,6 @@ class TestChildSessionTabRecovery(unittest.TestCase):
                 tab.view.is_connected = True
                 tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': elevated}})
                 self.assertTrue(tab._agent_ready)
-                self.assertTrue(tab._agent_responded)
                 host.remove_autostart.assert_called_once_with(tab.project)
 
     def test_unresponsive_agent_expires_shortcut_and_late_response_recovers(self):
@@ -3005,6 +2998,49 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         for _ in range(3):
             tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': True}})
         self.assertEqual(2, host.remove_autostart.call_count)
+
+    def test_stop_requires_confirmation_when_connected_window_state_is_unknown(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        tab.settings['elevate'] = False
+        tab._apply_status(dict(session=42, agent=dict(session=42, elevated=False, exists=True)))
+        with patch.object(tab, '_start_agent_launcher'):
+            tab._set_setting('elevate', True)
+        ordinary = dict(session=42, elevated=False, error='requires admin')
+        with patch('ok.ui.qt.child_session.child_session_tab.confirm', return_value=False) as confirm, \
+                patch.object(tab.view, 'disconnect_session') as disconnect, \
+                patch.object(host, 'sign_out_child_session') as sign_out:
+            for info in (ordinary, None, dict(session=42, elevated=True)):
+                with self.subTest(info=info):
+                    tab._apply_status(dict(session=42, agent=info))
+                    tab.stop_session()
+                    confirm.assert_called_once()
+                    confirm.reset_mock()
+                    disconnect.assert_not_called()
+                    sign_out.assert_not_called()
+                    self.assertFalse(tab._stopping)
+            confirm.return_value = True
+            tab.stop_session()
+            disconnect.assert_called_once()
+            sign_out.assert_called_once()
+
+    def test_stop_skips_confirmation_only_for_current_no_window_report(self):
+        for connection in ('current', 'replaced', 'missing'):
+            with self.subTest(connection=connection):
+                tab = self.start_pending_session()
+                tab.view.is_connected = True
+                client = tab.device_manager.child_session_client()
+                info = dict(session=42, elevated=True, exists=False)
+                if connection != 'missing':
+                    info['_connection'] = client.connection_id
+                tab._apply_status(dict(session=42, agent=info))
+                if connection == 'replaced':
+                    client.connection_id = object()
+                with patch('ok.ui.qt.child_session.child_session_tab.confirm', return_value=False) as confirm, \
+                        patch.object(tab.view, 'disconnect_session'), patch.object(host, 'sign_out_child_session') as sign_out:
+                    tab.stop_session()
+                    self.assertEqual(connection != 'current', confirm.called)
+                    self.assertEqual(connection == 'current', sign_out.called)
 
     def test_stop_cleans_up_pending_shortcut_before_disconnect_callback(self):
         from ok.child_session import host
