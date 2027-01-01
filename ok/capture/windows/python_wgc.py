@@ -31,7 +31,10 @@ class PythonWGCSession:
         self.frame_event = threading.Event()
         self.frame_requested = threading.Event()
         self.last_frame_time = time.time()
+        self._received_at = 0.0
         self.closed = False
+        self.failure = ""
+        self._allocation_retry_at = 0.0
         self.cputex = None
         self.frame_pool = None
         self.session = None
@@ -105,7 +108,7 @@ class PythonWGCSession:
         self.frame_event.wait(timeout)
         with self.lock:
             frame, self.last_frame = self.last_frame, None
-            if frame is not None and time.time() - self.last_frame_time > 2:
+            if frame is not None and time.monotonic() - self._received_at > 2:
                 self.request()
                 return None
             return frame
@@ -123,19 +126,35 @@ class PythonWGCSession:
             if self.closed:
                 return
             try:
-                self.last_frame_time = time.time()
                 if self.frame_pool is not None:
                     next_frame = self.frame_pool.TryGetNextFrame()
+                if next_frame is not None:
+                    self.last_frame_time = time.time()
                 # Keep close() from releasing the D3D context while the frame is mapped.
                 if next_frame is not None and self.frame_requested.is_set():
+                    received_at = time.monotonic()
+                    if self._allocation_retry_at and received_at < self._allocation_retry_at:
+                        return
                     frame = self.convert_dx_frame(next_frame)
             except Exception as e:
+                # OpenCV reports a failed BGR output allocation as StsNoMem (-4).
+                # Drop one frame first. A persistent failure must wake the
+                # reader and let it retire this session outside the callback.
+                if isinstance(e, MemoryError) or (isinstance(e, cv2.error) and getattr(e, "code", None) == -4):
+                    if self._allocation_retry_at:
+                        self.failure = "frame allocation failed twice"
+                        self._on_closed()
+                    else:
+                        self._allocation_retry_at = time.monotonic() + 0.25
+                    return
                 logger.error(f"frame_arrived_callback error {e}", e)
                 return
             finally:
                 if next_frame is not None and hasattr(next_frame, 'Close'):
                     next_frame.Close()
             if frame is not None:
+                self._allocation_retry_at = 0.0
+                self._received_at = received_at
                 self.last_frame = frame
                 self.frame_requested.clear()
                 self.frame_event.set()

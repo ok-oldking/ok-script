@@ -229,7 +229,7 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         return reason if isinstance(reason, str) else ''
 
     def _retire_failed_session(self, session):
-        """Retire a failed native device, without retrying a cancelled request."""
+        """Retire a failed capture session, without retrying a cancelled request."""
         reason = self._failure_reason(session)
         if not reason:
             return False
@@ -240,7 +240,7 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
             # create a new device on every task tick.
             self._gpu_failures = min(self._gpu_failures + 1, 5)
             delay = min(5., .5 * 2 ** (self._gpu_failures - 1))
-            logger.warning(f'Native WGC session failed: {reason}. Retrying in {delay:g}s')
+            logger.warning(f'WGC session failed: {reason}. Retrying in {delay:g}s')
             self.close()
             self._gpu_retry_at = time.monotonic() + delay
         return True
@@ -378,6 +378,13 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
         finally:
             self.get_frame_lock.release()
 
+    def _frame_is_current(self, session, generation, deadline):
+        window = self.hwnd_window
+        return (self.session is session and not session.closed
+                and not self.exit_event.is_set() and generation == self._frame_cancel_generation
+                and time.monotonic() < deadline and window is not None and window.exists
+                and self.capture_target_signature == window.capture_target_signature)
+
     def _do_get_frame(self, frame_deadline=None, recognition=None, region=None):
         if self.exit_event.is_set():
             return None
@@ -424,6 +431,8 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
             if self.session is session:
                 session.cancel()
 
+        if not self._frame_is_current(session, generation, frame_deadline):
+            return None
         self._gpu_failures = 0
         take_slow_read = getattr(session, 'take_slow_read', None)
         if take_slow_read is not None:
@@ -432,13 +441,13 @@ class WindowsGraphicsCaptureMethod(BaseWindowsCaptureMethod):
                 self._next_stall_log = time.monotonic() + 5
                 logger.warning(f'Native WGC GPU readback stalled for {elapsed} ms')
 
-        if recognition is not None or region is not None:
-            return frame
-        frame = self.crop_image(frame)
-        frame = composite_hwnds(frame, self.hwnd_window, self.contexts, bitblt.render_full)
-        if frame is not None and frame.shape[0] > 0 and frame.shape[1] > 0:
-            return frame
-        return None
+        if recognition is None and region is None:
+            frame = self.crop_image(frame)
+            frame = composite_hwnds(frame, self.hwnd_window, self.contexts, bitblt.render_full)
+            if frame is None or frame.shape[0] <= 0 or frame.shape[1] <= 0:
+                return None
+        # Closing or retargeting can race both the wait and composition.
+        return frame if self._frame_is_current(session, generation, frame_deadline) else None
 
     def crop_image(self, frame):
         if frame is not None:
