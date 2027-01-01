@@ -1729,9 +1729,10 @@ class TestAgentElevation(unittest.TestCase):
 class TestAgentClientElevation(unittest.TestCase):
     def setUp(self):
         from ok.child_session.client import AgentClient
-        self.enterContext(patch.object(host, 'settings', return_value={'elevate': True}))
-        self.enterContext(patch('ok.child_session.win_api.child_session_id', return_value=42))
-        self.enterContext(patch('socket.create_connection'))
+        self.settings = {'elevate': True}
+        self.enterContext(patch.object(host, 'settings', return_value=self.settings))
+        self.session = self.enterContext(patch('ok.child_session.win_api.child_session_id', return_value=42))
+        self.connect = self.enterContext(patch('socket.create_connection'))
         self.send = self.enterContext(patch.object(protocol, 'send_message'))
         self.read = self.enterContext(patch.object(protocol, 'read_message'))
         self.client = AgentClient('project')
@@ -1752,6 +1753,45 @@ class TestAgentClientElevation(unittest.TestCase):
         self.read.side_effect = [({'ok': True, 'session': 42, 'elevated': True}, None), ({'ok': True}, None)]
         self.assertTrue(self.client.call('click', x=1, y=2)['ok'])
         self.assertEqual(['hello', 'click'], self.sent_commands())
+
+    def test_invalid_handshake_closes_connection_before_business_request(self):
+        valid = {'ok': True, 'session': 42, 'elevated': True}
+        for reply in (dict(valid, ok=False), dict(valid, session=41), dict(valid, elevated='true'),
+                      dict(valid, elevated=1), {'ok': True, 'session': 42}, None):
+            with self.subTest(reply=reply):
+                self.connect.reset_mock()
+                self.send.reset_mock()
+                self.read.return_value = (reply, None)
+                self.assertIsNone(self.client.try_call('launch', path='app.exe'))
+                self.assertTrue(self.client.last_error)
+                self.assertEqual(['hello'], self.sent_commands())
+                self.connect.return_value.makefile.return_value.close.assert_called_once()
+                self.connect.return_value.close.assert_called_once()
+
+    def test_ordinary_connection_must_reauthenticate_when_elevation_is_required(self):
+        self.settings['elevate'] = False
+        self.client.agent_info.return_value['elevated'] = False
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': False}, None)
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.settings['elevate'] = True
+        self.assertIsNone(self.client.try_call('click', x=1, y=2))
+        self.assertEqual(['hello', 'ping', 'hello'], self.sent_commands())
+
+    def test_session_change_during_handshake_blocks_launch(self):
+        self.session.return_value = 43
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        self.assertIsNone(self.client.try_call('launch', path='app.exe'))
+        self.assertEqual(['hello'], self.sent_commands())
+
+    def test_elevation_enabled_during_handshake_blocks_ordinary_agent(self):
+        def reply(reader):
+            self.settings['elevate'] = True
+            return {'ok': True, 'session': 42, 'elevated': False}, None
+
+        self.settings['elevate'] = False
+        self.read.side_effect = reply
+        self.assertIsNone(self.client.try_call('launch', path='app.exe'))
+        self.assertEqual(['hello'], self.sent_commands())
 
     def test_wait_does_not_finish_on_ordinary_ping(self):
         self.read.return_value = ({'ok': True, 'session': 42, 'elevated': False}, None)
