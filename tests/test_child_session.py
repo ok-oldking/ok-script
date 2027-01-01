@@ -2049,6 +2049,28 @@ class TestAgentClientElevation(unittest.TestCase):
                     self.assertEqual(int(not change), self.sent_commands().count('sign_out'))
                     self.client.close()
 
+    def test_sign_out_pins_actual_elevation_across_reconnect_when_admin_is_optional(self):
+        self.settings['elevate'] = False
+        self.client.agent_info.return_value['instance'] = 'current'
+        for elevated in (True, False):
+            with self.subTest(elevated=elevated):
+                self.session.return_value = 42
+                valid = dict(ok=True, session=42, elevated=elevated, instance='current',
+                             agent_pid=7, project=protocol.project_key('project'))
+                self.read.return_value = (valid, None)
+                self.client.call('ping')
+                self.client.close()
+                self.session.return_value = None
+                self.assertTrue(host.sign_out_child_session(self.client))
+                self.client.close()
+                self.send.reset_mock()
+                self.read.return_value = (dict(valid, elevated=not elevated), None)
+                self.assertFalse(host.sign_out_child_session(self.client))
+                self.assertIsNone(self.client.verified_session)
+                self.read.return_value = (valid, None)
+                self.assertFalse(host.sign_out_child_session(self.client))
+                self.assertEqual(['hello'], self.sent_commands())
+
     def test_sign_out_rechecks_the_handshake_and_does_not_replay_a_lost_reply(self):
         valid = dict(ok=True, session=42, elevated=True)
         self.read.return_value = (valid, None)

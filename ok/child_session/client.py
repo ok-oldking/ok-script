@@ -27,6 +27,12 @@ class _AgentIdentity:
     instance: str | None
 
 
+@dataclass(frozen=True)
+class _VerifiedAgent:
+    identity: _AgentIdentity
+    elevated: bool
+
+
 class AgentNotReady(AgentError):
     """An agent answered, but cannot be used for business commands."""
 
@@ -64,7 +70,7 @@ class AgentClient:
     def verified_session(self):
         """Snapshot the last verified sign-out target without waiting for a pending call."""
         agent = self._verified_agent
-        return agent.session if agent is not None else None
+        return agent.identity.session if agent is not None else None
 
     def close(self):
         with self._lock:
@@ -97,7 +103,8 @@ class AgentClient:
         if type(session) is int and session == identity.session:
             return
         # TermService may be down. Never infer the target from a state file alone.
-        if session is None and sign_out and self._verified_agent == identity:
+        verified = self._verified_agent
+        if session is None and sign_out and verified is not None and verified.identity == identity:
             return
         if session is not None:
             self._verified_agent = None
@@ -108,8 +115,11 @@ class AgentClient:
         session = win_api.child_session_id()
         # Check the report even if WTS disappeared while the request was in flight.
         # Only a consistent report may preserve a previously verified sign-out target.
+        verified = self._verified_agent
         if (self._identity() != identity or not isinstance(reply, dict)
-                or reply.get('instance') != identity.instance):
+                or reply.get('instance') != identity.instance
+                or (verified is not None and verified.identity == identity
+                    and reply.get('elevated') is not verified.elevated)):
             self._verified_agent = None
             raise AgentNotReady('child session, agent or elevation requirement changed')
         issue = protocol.agent_issue(reply, identity.session, self.project_dir, identity.require_admin,
@@ -126,13 +136,13 @@ class AgentClient:
                                              agent_pid=identity.agent_pid) is None):
                 error.status['retire_idle'] = True
             raise error
-        self._verified_agent = identity
+        self._verified_agent = _VerifiedAgent(identity, reply['elevated'])
 
     def _connect(self, *, sign_out=False, expected_session=None):
         from ok.child_session import win_api
 
         identity = self._identity()
-        if identity != self._verified_agent:
+        if self._verified_agent is not None and identity != self._verified_agent.identity:
             self._verified_agent = None
         if identity is None:
             self.close()
