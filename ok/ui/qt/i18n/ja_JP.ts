@@ -102,6 +102,10 @@
             <translation>アズールプロミリア</translation>
         </message>
         <message>
+            <source>Heaven Burns Red</source>
+            <translation>ヘブンバーンズレッド</translation>
+        </message>
+        <message>
             <source>Update source</source>
             <translation>アップデートの取得元</translation>
         </message>

@@ -102,6 +102,10 @@
             <translation>Azur Promilia</translation>
         </message>
         <message>
+            <source>Heaven Burns Red</source>
+            <translation>Heaven Burns Red</translation>
+        </message>
+        <message>
             <source>Update source</source>
             <translation>Fuente de actualizaciones</translation>
         </message>
