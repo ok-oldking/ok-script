@@ -590,10 +590,12 @@ class ChildSessionTab(QWidget):
                     f'generation={generation} admin_required={elevate}')
         client = self.device_manager.child_session_client()
         info = client.probe()
-        if not self._agent_launch_is_current(generation) or self._agent_ready:
-            return
+        previous = protocol.published_instance(self.project, session_id) if elevate and info is None else None
+        # The probe and state-file read can outlive the launch attempt.
         if win_api.child_session_id() != session_id:
             self._report_agent_launch_failure(generation, 'Windows child session changed')
+            return
+        if not self._agent_launch_is_current(generation) or self._agent_ready:
             return
         if info is not None:
             issue = protocol.agent_issue(info, session_id, self.project, elevate)
@@ -607,14 +609,13 @@ class ChildSessionTab(QWidget):
             else:
                 logger.info(f'child session {session_id} agent already running')
             return
-        if not self._agent_launch_is_current(generation) or self._agent_ready:
-            return
         ok, msg = launcher.launch_agent_in_session(session_id, self.project, elevate=elevate)
         if ok:
             logger.info(f'child session agent launch: {msg}')
             if elevate:
                 protocol.wait_for_publication(
-                    self.project, session_id, lambda: not self._agent_launch_is_current(generation) or self._agent_ready)
+                    self.project, session_id, previous_instance=previous,
+                    cancelled=lambda: not self._agent_launch_is_current(generation) or self._agent_ready)
         else:
             logger.warning(f'child session agent launch failed: {msg}')
             self._report_agent_launch_failure(generation, msg)

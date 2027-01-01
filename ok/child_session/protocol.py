@@ -92,16 +92,24 @@ def launch_lock(project_dir: str, session: int):
     return _file_lock(os.path.join(state_dir(), f'{project_key(project_dir)}.{session}.launch.lock'), 45, 0.1)
 
 
-def wait_for_publication(project_dir, session, cancelled=None):
+def published_instance(project_dir, session):
+    state = read_json(agent_file(project_dir))
+    if not isinstance(state, dict) or state.get('session') != session or state.get('elevated') is not True:
+        return None
+    instance = state.get('instance')
+    return instance if isinstance(instance, str) and instance else None
+
+
+def wait_for_publication(project_dir, session, cancelled=None, *, previous_instance=None):
     """Give a scheduled process time to publish before another launcher requests UAC.
 
     This only coalesces launch requests. A live handshake still decides readiness.
     """
-    path = agent_file(project_dir)
+    # A crashed agent may have left its state file in this same session.
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline and not (cancelled and cancelled()):
-        state = read_json(path)
-        if isinstance(state, dict) and state.get('session') == session and state.get('elevated') is True:
+        instance = published_instance(project_dir, session)
+        if instance and instance != previous_instance:
             return
         time.sleep(0.1)
 

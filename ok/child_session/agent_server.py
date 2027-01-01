@@ -571,15 +571,17 @@ def run(project_dir, elevated_relaunch=False, any_session=False, no_elevate=Fals
             if no_elevate:
                 log('configuration requires admin rights but --no-elevate prevents a prompt, exiting')
                 return 1
-            with protocol.launch_lock(project_dir, win_api.current_session_id()):
+            session = win_api.current_session_id()
+            with protocol.launch_lock(project_dir, session):
                 if _already_starting(project_dir):
                     log('Startup skipped elevation: another agent already holds the service mutex')
                     return 0
                 if _startup_config(project_dir).get('elevate') is not True:
                     continue
+                previous = protocol.published_instance(project_dir, session)
                 if not _relaunch_elevated(project_dir, log):
                     return 1
-                protocol.wait_for_publication(project_dir, win_api.current_session_id())
+                protocol.wait_for_publication(project_dir, session, previous_instance=previous)
                 return 0
         else:
             log('another agent of this project is running in this session, exiting')

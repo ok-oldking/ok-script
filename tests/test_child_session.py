@@ -23,19 +23,23 @@ class FakeClient:
 
 
 class TestProtocol(unittest.TestCase):
-    def test_launch_wait_ignores_ordinary_and_other_session_publications(self):
+    def test_launch_wait_requires_a_new_elevated_instance_in_the_target_session(self):
+        old = dict(session=42, elevated=True, instance='old')
+        states = [old, None, old, dict(old, instance=1), dict(old, elevated=False, instance='ordinary'),
+                  dict(old, session=43, instance='other'), dict(old, instance='new')]
         with patch.object(protocol, 'agent_file', return_value='unused'), patch.object(protocol, 'time') as clock, \
-                patch.object(protocol, 'read_json') as read:
+                patch.object(protocol, 'read_json', side_effect=states) as read:
             clock.monotonic.return_value = 0
-            read.side_effect = [None, {'session': 42, 'elevated': False}, {'session': 43, 'elevated': True},
-                                {'session': 42, 'elevated': True}]
-            protocol.wait_for_publication('project', 42)
-            self.assertEqual(4, read.call_count)
-            protocol.wait_for_publication('project', 42, cancelled=lambda: True)
-            self.assertEqual(4, read.call_count)
-            clock.monotonic.side_effect = [0, 16]
-            protocol.wait_for_publication('project', 42)
-            self.assertEqual(4, read.call_count)
+            protocol.wait_for_publication('project', 42, previous_instance='old')
+            self.assertEqual(len(states), read.call_count)
+            self.assertEqual(len(states) - 1, clock.sleep.call_count)
+
+    def test_cancelled_or_expired_launch_wait_skips_polling(self):
+        with patch.object(protocol, 'published_instance') as read, patch.object(protocol, 'time') as clock:
+            clock.monotonic.side_effect = [0, 0, 0, 16]
+            protocol.wait_for_publication('project', 42, previous_instance=None, cancelled=lambda: True)
+            protocol.wait_for_publication('project', 42, previous_instance=None)
+            read.assert_not_called()
 
     def test_launch_lock_is_scoped_by_project_and_session_and_allows_publication(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder), \
@@ -1674,9 +1678,16 @@ class TestAgentElevation(unittest.TestCase):
         self.assert_no_service()
 
     def test_successful_relaunch_leaves_service_to_new_process(self):
-        self.relaunch.return_value = True
+        state = dict(session=42, elevated=True, instance='old')
+        self.config.side_effect = lambda path: state if path.endswith('.agent.json') else {'elevate': True}
+
+        def relaunch(*args):
+            state['instance'] = 'new'
+            return True
+
+        self.relaunch.side_effect = relaunch
         self.assertEqual(0, self.server.run('project'))
-        self.publication.assert_called_once_with('project', 42)
+        self.publication.assert_called_once_with('project', 42, previous_instance='old')
         self.relaunch.assert_called_once()
         self.assert_no_service()
 
@@ -2627,6 +2638,23 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             host.remove_autostart.assert_not_called()
         return tab
 
+    def test_host_snapshots_previous_instance_before_requesting_launch(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        path = protocol.agent_file(tab.project)
+        state = dict(session=42, elevated=True, instance='old')
+        protocol.write_json(path, state)
+
+        def launch(*args, **kwargs):
+            protocol.write_json(path, dict(state, instance='new'))
+            return True, 'started'
+
+        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                patch('ok.child_session.launcher.launch_agent_in_session', side_effect=launch):
+            tab._launch_agent_worker(tab._launch_generation, True)
+        protocol.wait_for_publication.assert_called_once()
+        self.assertEqual('old', protocol.wait_for_publication.call_args.kwargs['previous_instance'])
+
     def test_agent_response_cleans_up_shortcut_after_direct_launch_or_fallback(self):
         from ok.ui.qt.child_session import child_session_tab
         for success in (True, False):
@@ -2974,13 +3002,15 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         failed.assert_called_once_with('denied')
         host.remove_autostart.assert_called_once_with(tab.project)
 
-    def test_disconnect_during_ping_prevents_launch(self):
-        tab = self.start_pending_session()
-        tab.device_manager.child_session_client().probe.side_effect = lambda: tab._on_disconnected(1)
-        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
-                patch('ok.child_session.launcher.launch_agent_in_session') as launch:
-            tab._launch_agent_worker(tab._launch_generation, True)
-        launch.assert_not_called()
+    def test_disconnect_during_startup_checks_prevents_launch(self):
+        for step in ('probe', 'published_instance'):
+            with self.subTest(step=step), patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                    patch('ok.child_session.launcher.launch_agent_in_session') as launch:
+                tab = self.start_pending_session()
+                target = protocol if step == 'published_instance' else tab.device_manager.child_session_client()
+                with patch.object(target, step, side_effect=lambda *args: tab._on_disconnected(1)):
+                    tab._launch_agent_worker(tab._launch_generation, True)
+                launch.assert_not_called()
 
     def test_reconnect_can_launch_while_previous_worker_is_still_pending(self):
         tab = self.start_pending_session()
