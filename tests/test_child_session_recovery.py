@@ -225,6 +225,48 @@ def _command(sock, reader, cmd, **params):
     return reply
 
 
+def test_pending_sign_out_blocks_retirement_after_client_disconnect(pair, monkeypatch):
+    timer = Mock()
+    monkeypatch.setattr(threading, 'Timer', timer)
+
+    def check_busy():
+        with pytest.raises(recovery.AgentBusy, match='background'):
+            pair.retire()
+        pair.join()
+        assert not pair.agent.exit_event.is_set()
+
+    sign_out = Mock(side_effect=check_busy)
+    monkeypatch.setattr(win_api, 'sign_out_current_session', sign_out)
+    with monkeypatch.context() as outage:
+        outage.setattr(host, 'settings', lambda: {'elevate': False})
+        outage.setattr(win_api, 'logoff', Mock(side_effect=AssertionError('unexpected WTS logoff')))
+        assert pair.client.call('ping')['ok']
+        outage.setattr(win_api, 'child_session_id', lambda: None)
+        assert host.sign_out_child_session(pair.client)
+        pair.client.close()
+        pair.join()
+    timer.return_value.start.assert_called_once_with()
+    sign_out.assert_not_called()
+    check_busy()
+    timer.call_args.args[1]()
+    sign_out.assert_called_once_with()
+    pair.retire()
+
+
+@pytest.mark.parametrize('failure', ['start', 'callback'])
+def test_failed_sign_out_releases_the_background_reservation(pair, monkeypatch, failure):
+    timer = Mock()
+    monkeypatch.setattr(threading, 'Timer', timer)
+    monkeypatch.setattr(pair.agent, 'sign_out', Mock(side_effect=RuntimeError('callback')))
+    if failure == 'start':
+        timer.return_value.start.side_effect = RuntimeError('start')
+    with pytest.raises(RuntimeError, match=failure):
+        pair.agent.handle('sign_out', {})
+        timer.call_args.args[1]()
+    assert pair.agent._background_actions == 0
+    pair.retire()
+
+
 def test_shutdown_drains_idle_reader_and_releases_owned_inputs(pair):
     with pair.connect() as sock, sock.makefile('rb') as reader:
         _command(sock, reader, 'hello', token=pair.agent.token, require_admin=False)

@@ -300,20 +300,36 @@ class Agent:
 
     # --- background cleanup (this session only) -------------------------------
 
-    def _background_action(self, action, *args):
+    def _background_action(self, action, *args, delay=None):
         # Reserve only the operation that affects the desktop, not the
         # lifetime of a periodic monitor. Never hold admission over Win32.
         with self._admission:
             if self._retiring or self.exit_event.is_set():
                 return False
             self._background_actions += 1
-        try:
-            action(*args)
-            return True
-        finally:
+
+        def release():
             with self._admission:
                 self._background_actions -= 1
                 self._admission.notify_all()
+
+        def run():
+            try:
+                action(*args)
+            finally:
+                release()
+
+        if delay is None:
+            run()
+        else:
+            # The client can disconnect as soon as it receives the reply.
+            # Keep the reservation from scheduling through callback completion.
+            try:
+                threading.Timer(delay, run).start()
+            except Exception:
+                release()
+                raise
+        return True
 
     def close_startup_apps(self):
         import psutil
@@ -436,7 +452,8 @@ class Agent:
             return {'ok': True}, None
         if cmd == 'sign_out':
             # Reply first: signing out ends this process.
-            threading.Timer(0.5, self.sign_out).start()
+            if not self._background_action(self.sign_out, delay=0.5):
+                return {'error': 'agent stopping'}, None
             return {'ok': True}, None
         if cmd == 'restart':
             self.restart()
