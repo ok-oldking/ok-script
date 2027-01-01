@@ -60,6 +60,30 @@ class TestStartController(unittest.TestCase):
                 client.wait_until_reachable.assert_called_with(expected, controller.exit_event, controller._cancelled)
             client.call.assert_not_called()
 
+    def test_child_task_cannot_launch_through_ordinary_agent_when_admin_required(self):
+        from ok.child_session.client import AgentClient
+        controller = self.make_controller()
+        controller._wait_until_started_window_stable = Mock(return_value=True)
+        controller._wait_until_device_ready = Mock(return_value=True)
+        client = AgentClient('project')
+        self.addCleanup(client.close)
+        info = {'session': 42, 'elevated': False}
+        client.agent_info = Mock(return_value=dict(info, pid=7, port=12345, token='test'))
+        client.wait_until_reachable = Mock(return_value=False)
+        with patch.object(start_controller_module, 'og') as og, \
+                patch.object(start_controller_module, 'communicate') as signals, \
+                patch('ok.child_session.host.settings', return_value={'elevate': True}), \
+                patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                patch('socket.create_connection'), patch('ok.child_session.protocol.send_message') as send, \
+                patch('ok.child_session.protocol.read_message', return_value=(dict(info, ok=True), None)):
+            og.device_manager.child_session_client.return_value = client
+            og.device_manager.hwnd_window = None
+            og.device_manager.get_exe_path.return_value = r'C:\app.exe'
+            started = controller._start_child_session({'device': 'windows'})
+        self.assertNotIn('launch', [call.args[1]['cmd'] for call in send.call_args_list])
+        self.assertFalse(started)
+        signals.child_session_connect.emit.assert_called_once()
+
     def test_start_marks_starting_before_background_handler_runs(self):
         controller = self.make_controller()
         controller.handler = Mock()
