@@ -1,6 +1,7 @@
 # macOS window automation
 
 Use native arm64 Python 3.12 on Apple Silicon with macOS 13 or newer.
+The `qt` extra needs macOS 14 or newer because of its published wheels.
 From a checkout, build a local package in an isolated environment.
 
 ```sh
