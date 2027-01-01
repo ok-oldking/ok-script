@@ -60,6 +60,12 @@ class AgentClient:
         """The agent's state file (port, pid, session, elevated), or None."""
         return protocol.read_json(protocol.agent_file(self.project_dir))
 
+    @property
+    def verified_session(self):
+        """Snapshot the last verified sign-out target without waiting for a pending call."""
+        agent = self._verified_agent
+        return agent.session if agent is not None else None
+
     def close(self):
         with self._lock:
             self.connection_id = None
@@ -119,13 +125,17 @@ class AgentClient:
             raise error
         self._verified_agent = identity
 
-    def _connect(self, *, sign_out=False):
+    def _connect(self, *, sign_out=False, expected_session=None):
         identity = self._identity()
         if identity != self._verified_agent:
             self._verified_agent = None
         if identity is None:
             self.close()
             raise AgentError('child-session agent is not running')
+        if expected_session is not None and (type(expected_session) is not int
+                                             or identity.session != expected_session):
+            self._verified_agent = None
+            raise AgentNotReady('sign-out target session changed')
         if self._sock is not None and self._agent == identity:
             self._check_session(identity, sign_out=sign_out)
             return
@@ -158,7 +168,7 @@ class AgentClient:
             for attempt in range(1, attempts + 1):
                 try:
                     if self.windows_session and cmd == 'sign_out':
-                        self._connect(sign_out=True)
+                        self._connect(sign_out=True, expected_session=kwargs.pop('expected_session', None))
                     else:
                         self._connect()
                     if expected_connection is not None and self.connection_id is not expected_connection:
