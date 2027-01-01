@@ -232,11 +232,9 @@ class MainWindow(KitWindow):
             self.notification_tab = notification_tab
             self.add_page(notification_tab, "bell", self.app.tr(NOTIFICATION_OPTION_NAME), SECTION_GAME)
 
-        # Optional: run the Windows game in a child session (apps opt in with 'child_session').
-        self.child_session_tab = None
-        if config.get('child_session') and config.get('windows') and og.device_manager.child_session_config:
-            from ok.ui.qt.child_session.child_session_tab import ChildSessionTab
-            self.child_session_tab = ChildSessionTab(config, og.device_manager)
+        from ok.ui.qt.child_session import child_session_page
+        self.child_session_tab = child_session_page(config, og.device_manager)
+        if self.child_session_tab is not None:
             self.add_page(self.child_session_tab, "monitor", self.tr('Child Session'), SECTION_RUN)
 
         def settings_page():

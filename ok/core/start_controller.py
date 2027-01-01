@@ -183,6 +183,12 @@ class StartController:
             communicate.starting_emulator.emit(
                 True, self.tr('Cannot start: the app is controlled by {owner}').format(owner=owner), 0)
             return False
+        manager = getattr(og, 'device_manager', None)
+        if isinstance(getattr(manager, 'macos_window_config', None), dict):
+            device = manager.get_preferred_device()
+            if (not device or device.get('device') == 'macos') and not (
+                    getattr(manager, 'child_session_config', None) and manager.uses_child_session()):
+                return self._start_macos(task, exit_after)
         communicate.starting_emulator.emit(False, None, self.start_timeout)
         tasks_to_enable = []
         try:
@@ -265,6 +271,115 @@ class StartController:
         except Exception as e:
             logger.error(f'do_start exception: {e}', e)
             communicate.starting_emulator.emit(True, self.tr('Start failed: {error}').format(error=e), 0)
+            return False
+
+    def _start_macos(self, task, exit_after):
+        """Prepare and arm only after the bound target remains frontmost."""
+        manager = og.device_manager
+        executor = og.executor
+        previous = []
+        handoff_started = False
+        try:
+            if executor.current_task is not None and executor.current_task is not task:
+                raise RuntimeError('已有任务运行，请先停止')
+            active = getattr(manager, 'interaction', None)
+            if (active is not None and getattr(active, 'guard', None) is not None
+                    and active.guard.is_open
+                    and any(item.enabled for item in executor.get_all_tasks())):
+                raise RuntimeError('已有任务运行，请先停止')
+            communicate.starting_emulator.emit(False, None, self.start_timeout)
+            if self._cancelled() or self.exit_event.is_set():
+                communicate.starting_emulator.emit(True, None, 0)
+                return False
+            manager.prepare_macos_capture(timeout=8.0)
+            target = manager.window_target
+            deadline = time.monotonic() + min(self.start_timeout, 30)
+            while not target.is_foreground():
+                if self._cancelled() or self.exit_event.is_set():
+                    communicate.starting_emulator.emit(True, None, 0)
+                    return False
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('等待游戏前台超时 / Timed out waiting for game foreground')
+                self._cancel_requested.wait(.1)
+            seconds = getattr(task, 'config', {}).get('Preparation Seconds', 8)
+            if type(seconds) is not int or not 0 <= seconds <= 300:
+                raise RuntimeError('准备时间须为 0–300 的整数秒')
+            deadline = time.monotonic() + seconds
+            while True:
+                if self._cancelled() or self.exit_event.is_set():
+                    communicate.starting_emulator.emit(True, None, 0)
+                    return False
+                if manager.window_target is not target or not target.is_foreground():
+                    raise RuntimeError('准备期间游戏失去前台，启动已取消')
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._cancel_requested.wait(min(.1, remaining))
+            if error := self.check_device_error():
+                raise RuntimeError(error)
+            lock, pending = self._pending
+            with lock:
+                has_pending = bool(pending)
+            if (task is None and not has_pending
+                    and not any(item.enabled or getattr(item, 'enable_after_start', False)
+                                for item in executor.get_all_tasks())):
+                # The main start control may prepare only. Keep input disarmed
+                # until an actual task or enabled trigger needs it.
+                communicate.starting_emulator.emit(True, None, 0)
+                return True
+            interaction = manager.interaction
+            handoff_started = True
+            interaction.on_run()
+            if self._cancelled() or self.exit_event.is_set():
+                interaction.invalidate('start cancelled')
+                communicate.starting_emulator.emit(True, None, 0)
+                return False
+            tasks = [item for item in executor.get_all_tasks()
+                     if getattr(item, 'enable_after_start', False)]
+            lock, pending = self._pending
+            with lock:
+                if task is not None and task in pending:
+                    tasks.append(task)
+                tasks.extend(pending)
+                pending.clear()
+            # Keep the upstream task objects and their configuration; no
+            # keyboard or mouse input is sent until all gates pass.
+            tasks = list(dict.fromkeys(tasks))
+            if not tasks and task is not None:
+                interaction.invalidate('start cancelled')
+                return False
+            for item in tasks:
+                item.ensure_device_capabilities()
+                previous.append((item, item.enabled, item.exit_after_task, item.paused))
+                if item is task and exit_after:
+                    item.exit_after_task = True
+                self._mark_task_enabled(item)
+            # The watchdog and every post use this same lock. Once a watchdog
+            # closes the gate, this launch must not silently reopen it.
+            with interaction.guard.lock:
+                interaction.guard.check()
+                if self._cancelled() or self.exit_event.is_set():
+                    raise RuntimeError('启动已取消')
+                executor.start()
+                for item in tasks:
+                    if item.paused:
+                        item._paused = False
+                        communicate.task.emit(item)
+            communicate.starting_emulator.emit(True, None, 0)
+            return True
+        except Exception as error:
+            for item, enabled, previous_exit, paused in previous:
+                if not enabled and item.enabled:
+                    item._enabled = False
+                    item.executor.remove_onetime_task(item)
+                item.exit_after_task = previous_exit
+                item._paused = paused
+                communicate.task.emit(item)
+            interaction = getattr(manager, 'interaction', None)
+            if handoff_started and interaction is not None:
+                interaction.invalidate('macOS start failed')
+            logger.error(f'macOS start failed: {error}', error)
+            communicate.starting_emulator.emit(True, str(error), 0)
             return False
 
     def _wait_until_device_ready(self, refresh_first=True):
@@ -465,6 +580,25 @@ class StartController:
     def start_device(self, initial_refresh_done=False):
         device = og.device_manager.get_preferred_device()
         logger.info(f'start_device: {device}')
+
+        if device and device.get('device') == 'macos':
+            if getattr(og.device_manager, 'child_session_config', None) and og.device_manager.uses_child_session():
+                og.device_manager.do_start(notify=False)
+                client = og.device_manager.child_session_client()
+                client.call('ping')
+                client.frame()
+                if not client.call('window_info').get('foreground'):
+                    raise RuntimeError('The configured child window must be in the foreground')
+                communicate.starting_emulator.emit(True, None, 0)
+                return True
+            interaction = og.device_manager.interaction
+            if (interaction is not None and interaction.guard.is_open
+                    and og.device_manager.capture_method.connected()):
+                return True
+            if og.executor.current_task is not None:
+                raise RuntimeError('游戏或画面已中断，请在主控重新启动任务')
+            og.device_manager.prepare_macos_capture(timeout=8.0)
+            return True
 
         if device and device['device'] == 'windows' and og.device_manager.uses_child_session():
             return self._start_child_session(device, initial_refresh_done)

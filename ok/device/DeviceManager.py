@@ -12,7 +12,9 @@ from ok.device.interaction import (PostMessageInteraction, GenshinInteraction, F
                                    PynputInteraction, PyDirectInteraction, BrowserInteraction, ADBInteraction)
 from ok.device.interaction_methods.child_session import ChildSessionInteraction
 from ok.core.events import communicate
-from ok.util.os_support import IS_WINDOWS
+from ok.util.os_support import IS_WINDOWS, IS_MACOS
+from ok.device.capabilities import DeviceCapabilities, NO_DEVICE_CAPABILITIES
+from ok.device.services import create_cursor_service
 
 # The child-session capture method and interaction share this name (app config 'child_session').
 CHILD_SESSION = 'ChildSession'
@@ -69,6 +71,8 @@ class DeviceManager:
         self.capture_method = None
         self.global_config = global_config
         self._adb_lock = threading.Lock()
+        self._device_lifecycle_lock = threading.RLock()
+        self._closing = False
         if app_config.get('adb'):
             self.packages = app_config.get('adb').get('packages')
         else:
@@ -82,14 +86,27 @@ class DeviceManager:
             logger.warning('ignoring the windows capture config: it is only supported on Windows')
             windows_config = None
         self.windows_capture_config = windows_config
+        self.macos_window_config = app_config.get('macos') if IS_MACOS else None
+        self.macos_capture_area = app_config.get('macos_capture_area', 'content')
+        if self.macos_window_config is not None and self.macos_capture_area not in ('content', 'window', 'fullscreen'):
+            raise ValueError("macos_capture_area must be 'content', 'window' or 'fullscreen'")
+        self.macos_session_config = app_config.get('macos_session')
+        self.window_target = None
+        self.window_discovery = None
+        self.permission_service = None
+        self.cursor_service = create_cursor_service()
+        self.coordinate_mode = supported_resolution.get('coordinate_mode', 'legacy')
+        if self.macos_window_config is not None and self.coordinate_mode not in ('legacy', 'anchored'):
+            raise ValueError('unknown supported_resolution coordinate_mode')
         self.adb_capture_config = app_config.get('adb')
         self.browser_config = app_config.get('browser')
         self.in_child_session = _running_in_child_session() if windows_config else False
-        # Optional: run the Windows game in a child session (requires a 'windows' config
-        # and cannot be used when the app is already running inside a child session).
+        # A Windows-only child session configuration must not enable the Mac helper.
+        child_config = app_config.get('child_session')
         self.child_session_config = (
-            app_config.get('child_session')
-            if windows_config and not self.in_child_session
+            child_config
+            if (windows_config or (self.macos_window_config and child_config
+                                   and child_config.get('socket_path'))) and not self.in_child_session
             else None
         )
         self._child_session_client = None
@@ -101,11 +118,13 @@ class DeviceManager:
         self.device_dict = {}
         self.exit_event = exit_event
         self.resolution_dict = {}
-        default_capture = 'windows' if windows_config else (
-            'browser' if app_config.get('browser') else 'adb')
-        self.config = Config("devices",
-                             {"preferred": "", "pc_full_path": "", 'capture': default_capture, 'selected_exe': '',
-                              'selected_hwnd': 0, 'interaction': ''})
+        default_capture = 'windows' if windows_config else ('macos' if self.macos_window_config is not None else (
+            'browser' if app_config.get('browser') else 'adb'))
+        defaults = {"preferred": "", "pc_full_path": "", 'capture': default_capture, 'selected_exe': '',
+                    'selected_hwnd': 0, 'interaction': ''}
+        if self.macos_window_config is not None:
+            defaults['macos_target_hint'] = {}
+        self.config = Config("devices", defaults)
         self.handler = Handler(exit_event, 'RefreshAdb')
         if self.windows_capture_config is not None:
             if isinstance(self.windows_capture_config.get('exe'), str):
@@ -168,9 +187,12 @@ class DeviceManager:
         else:
             self.hwnd_window = None
 
+        self.update_macos_device()
         logger.info('__init__ end')
 
     def stop_hwnd(self):
+        if IS_MACOS and getattr(self.hwnd_window, 'is_child_session', False):
+            return self.child_session_client().quit_game()
         if self.hwnd_window:
             logger.info(f'stop_hwnd {self.hwnd_window.exe_full_path}')
             if self.hwnd_window.exe_full_path:
@@ -199,6 +221,17 @@ class DeviceManager:
 
     def close(self):
         """Stop capture resources before Qt/Python teardown begins."""
+        if getattr(self, 'macos_window_config', None) is not None:
+            with self._device_lifecycle_lock:
+                self._closing = True
+                if self.interaction is not None:
+                    self.interaction.on_destroy()
+                    self.interaction = None
+                if self.capture_method is not None:
+                    self.capture_method.close()
+                    self.capture_method = None
+            self.end_child_session()
+            return
         hwnd_window = self.hwnd_window
         if hwnd_window is not None:
             hwnd_window.stop()
@@ -225,6 +258,10 @@ class DeviceManager:
         if not self.child_session_config or getattr(self, '_child_session_ended', False):
             return
         self._child_session_ended = True
+        if IS_MACOS:
+            if self._child_session_client is not None:
+                self._child_session_client.close()
+            return
         if not getattr(self, '_child_session_started', False):
             logger.info('child session was not started by this app; leaving it signed in')
             return
@@ -238,6 +275,151 @@ class DeviceManager:
     def select_hwnd(self, exe, hwnd):
         self.config['selected_exe'] = exe
         self.config['selected_hwnd'] = hwnd
+
+    def _require_macos_window_config(self):
+        if not IS_MACOS or self.macos_window_config is None:
+            raise RuntimeError('macOS desktop window target is not configured')
+
+    def _macos_hints(self):
+        from ok.device.window_target import WindowMatchHints
+        self._require_macos_window_config()
+        return WindowMatchHints.from_mapping(self.macos_window_config)
+
+    def _macos_stable_hint(self):
+        from ok.device.window_target import StableWindowHint
+        return StableWindowHint.from_mapping(self.config.get('macos_target_hint', {}))
+
+    def _ensure_macos_window_services(self):
+        self._require_macos_window_config()
+        if self.window_discovery is None:
+            from ok.device.window_target import create_macos_window_discovery
+            self.window_discovery = create_macos_window_discovery()
+        if self.permission_service is None:
+            from ok.device.services import create_permission_service
+            self.permission_service = create_permission_service()
+
+    def discover_macos_windows(self, manual_window_id=None):
+        self._preflight_macos_window()
+        return self.window_discovery.select(
+            self._macos_hints(), stable_hint=self._macos_stable_hint(),
+            manual_window_id=manual_window_id)
+
+    def _preflight_macos_window(self):
+        for status in self.macos_permission_status():
+            if not status.granted:
+                self._invalidate_macos_capture(status.state.value)
+                raise PermissionError(
+                    f'{status.kind.value}: {status.state.value} ({status.settings_path})')
+
+    def bind_macos_window(self, manual_window_id=None):
+        with self._device_lifecycle_lock:
+            self._invalidate_macos_capture('macOS target selection started')
+            selection = self.discover_macos_windows(manual_window_id)
+            self.window_target = None
+            self.update_macos_device()
+            if selection.selected is None:
+                return selection
+            self.window_target = self.window_discovery.bind(
+                selection.selected, self._macos_hints(), stable_hint=selection.stable_hint)
+            self.config['macos_target_hint'] = selection.stable_hint.to_mapping()
+            self.update_macos_device()
+            return selection
+
+    def refresh_macos_window_target(self):
+        with self._device_lifecycle_lock:
+            self._require_macos_window_config()
+            if self.window_target is None:
+                return self.bind_macos_window()
+            self._invalidate_macos_capture('macOS target refresh started')
+            try:
+                self._preflight_macos_window()
+                return self.window_target.refresh()
+            finally:
+                self.update_macos_device()
+
+    def prepare_macos_capture(self, timeout=8.0, *, manual_window_id=None):
+        """Bind and prepare a fresh capture without activating or arming input."""
+        with self._device_lifecycle_lock:
+            if self._closing or self.exit_event.is_set():
+                raise RuntimeError('macOS device is stopping')
+            if manual_window_id is not None:
+                selection = self.bind_macos_window(manual_window_id=manual_window_id)
+                if selection.selected is None:
+                    raise RuntimeError(f'MAC_GAME_WINDOW_NOT_FOUND: {selection.status.value}')
+            self.prepare_macos_device()
+            return self.capture_method.wait_until_ready(timeout=timeout)
+
+    def prepare_macos_device(self):
+        with self._device_lifecycle_lock:
+            self._require_macos_window_config()
+            if self._closing or self.exit_event.is_set():
+                raise RuntimeError('macOS device is stopping')
+            if self.window_target is None:
+                selection = self.bind_macos_window()
+                if selection.selected is None:
+                    raise RuntimeError(f'MAC_GAME_WINDOW_NOT_FOUND: {selection.status.value}')
+            else:
+                self._preflight_macos_window()
+                if not self.window_target.exists():
+                    result = self.refresh_macos_window_target()
+                    if not result.current.exists:
+                        raise RuntimeError('MAC_TARGET_UNAVAILABLE: manually select the game window')
+            if getattr(self, 'macos_session_config', None) is not None:
+                self._validate_paired_macos_target()
+            self.config['preferred'] = 'macos'
+            self._do_start_locked(notify=False)
+
+    def _validate_paired_macos_target(self):
+        """Never direct an isolated session to an unrelated manually selected app."""
+        target = self.window_target
+        snapshot = target.snapshot
+        candidate = snapshot.candidate if snapshot.exists else None
+        hints = self._macos_hints()
+        if hints.bundle_identifiers:
+            identities = hints.bundle_identifiers
+            identity = getattr(candidate, 'bundle_identifier', None)
+        else:
+            identities = hints.application_names
+            identity = getattr(candidate, 'application_name', None)
+        if (candidate is None or not identity or not identities
+                or identity.casefold() not in {item.casefold() for item in identities}):
+            raise RuntimeError('MAC_GAME_WINDOW_IDENTITY_MISMATCH: select the configured game')
+        if hints.title_patterns and not any(
+                re.search(pattern, candidate.title or '', re.IGNORECASE)
+                for pattern in hints.title_patterns):
+            raise RuntimeError('MAC_GAME_WINDOW_TITLE_MISMATCH: select the configured game')
+
+    def macos_permission_status(self):
+        self._ensure_macos_window_services()
+        return self.permission_service.snapshot()
+
+    def request_macos_permission(self, kind):
+        self._ensure_macos_window_services()
+        return self.permission_service.request(kind)
+
+    def _invalidate_macos_capture(self, reason):
+        self._invalidate_macos_input(reason)
+        invalidator = getattr(self.capture_method, 'invalidate', None)
+        if callable(invalidator):
+            invalidator(reason)
+
+    def _invalidate_macos_input(self, reason):
+        invalidator = getattr(self.interaction, 'invalidate', None)
+        if callable(invalidator):
+            invalidator(reason)
+
+    def _on_macos_capture_input_invalidated(self, capture, reason):
+        if capture is self.capture_method:
+            self._invalidate_macos_input(reason)
+
+    def _on_macos_interaction_invalidated(self, reason):
+        logger.error(f'macOS foreground automation paused: {reason}')
+        if self.executor is not None and not self.exit_event.is_set():
+            self.executor.pause()
+
+    def macos_capture_diagnostics(self):
+        diagnostics = getattr(self.capture_method, 'diagnostics', None)
+        return diagnostics() if callable(diagnostics) else None
 
     def refresh(self):
         logger.debug('calling refresh')
@@ -414,9 +596,38 @@ class DeviceManager:
             "resolution": f"{width}x{height}"
         }
 
+    def update_macos_device(self):
+        if self.macos_window_config is None:
+            return
+        if getattr(self, 'child_session_config', None) and self._active_capture() == CHILD_SESSION:
+            entry = dict(address='', imei='macos', device='macos', nick='macOS Child Session',
+                         capture=CHILD_SESSION, connected=False, capture_state='child_session')
+            self._report_child_session_window(entry)
+            entry['target_bound'] = entry['connected']
+            self.device_dict['macos'] = entry
+            return
+        target = self.window_target
+        target_bound = bool(target is not None and target.exists())
+        candidate = target.snapshot.candidate if target_bound else None
+        diagnostics = self.macos_capture_diagnostics()
+        state = getattr(getattr(diagnostics, 'state', None), 'value', None)
+        self.device_dict['macos'] = {
+            'address': '', 'imei': 'macos', 'device': 'macos',
+            'nick': (candidate.application_name or candidate.title) if candidate else 'macOS Window',
+            'capture': 'ScreenCaptureKit', 'connected': target_bound and state == 'running',
+            'capture_state': state or 'unavailable', 'target_bound': target_bound,
+            'process_id': candidate.process_id if candidate else 0,
+            'window_id': candidate.window_id if candidate else 0,
+            'bundle_identifier': candidate.bundle_identifier if candidate else None,
+        }
+
     def child_session_client(self):
         """The agent client for the child-session capture and interaction (created on first use)."""
         if getattr(self, '_child_session_client', None) is None:
+            if IS_MACOS:
+                from ok.child_session.macos_agent import MacOSAgentClient
+                self._child_session_client = MacOSAgentClient(self.child_session_config, self.macos_window_config)
+                return self._child_session_client
             from ok.child_session.client import AgentClient
             from ok.child_session.host import project_dir
             self._child_session_client = AgentClient(project_dir())
@@ -426,7 +637,7 @@ class DeviceManager:
         """True when the PC game runs in the child session (the ChildSession capture is selected)."""
         preferred = self.get_preferred_device()
         return (bool(self.child_session_config) and preferred is not None
-                and preferred.get('device') == 'windows' and self._active_capture() == CHILD_SESSION)
+                and preferred.get('device') in ('windows', 'macos') and self._active_capture() == CHILD_SESSION)
 
     def do_refresh(self, current=False):
         try:
@@ -440,6 +651,7 @@ class DeviceManager:
         try:
             self.update_pc_device()
             self.update_browser_device()
+            self.update_macos_device()
         except Exception as e:
             logger.error('refresh error', e)
 
@@ -671,6 +883,13 @@ class DeviceManager:
         preferred = self.device_dict.get(imei)
         return preferred
 
+    @property
+    def capabilities(self):
+        interaction = self.interaction
+        getter = getattr(interaction, 'get_capabilities', None)
+        capabilities = getter() if callable(getter) else getattr(interaction, 'capabilities', None)
+        return capabilities if isinstance(capabilities, DeviceCapabilities) else NO_DEVICE_CAPABILITIES
+
     def _active_capture(self):
         temp = self.__dict__.get('_temp_capture')
         return temp if temp is not None else self.config.get('capture')
@@ -715,6 +934,8 @@ class DeviceManager:
             return names
         if kind == 'browser':
             return ['browser']
+        if kind == 'macos':
+            return ['ScreenCaptureKit'] + ([CHILD_SESSION] if getattr(self, 'child_session_config', None) else [])
         methods = ['adb']
         emulator = device.get('emulator')
         if emulator is not None:
@@ -745,6 +966,10 @@ class DeviceManager:
             return ['BrowserInteraction']
         if kind == 'adb':
             return ['ADBInteraction']
+        if kind == 'macos':
+            if getattr(self, 'child_session_config', None) and self._active_capture() == CHILD_SESSION:
+                return [CHILD_SESSION]
+            return ['QuartzForegroundInteraction']
         return ['Default Interaction']
 
     def set_hwnd_name(self, hwnd_name):
@@ -767,6 +992,10 @@ class DeviceManager:
         if self.config.get("capture") != capture:
             previous = self.config.get("capture")
             self.config['capture'] = capture
+            if IS_MACOS and capture in (CHILD_SESSION, 'ScreenCaptureKit'):
+                self.config['interaction'] = CHILD_SESSION if capture == CHILD_SESSION else 'QuartzForegroundInteraction'
+                self.start()
+                return
             # The child-session capture and input both go through the agent, so they pair up.
             if capture == CHILD_SESSION and self.config.get('interaction') != CHILD_SESSION:
                 self._interaction_before_child_session = self.config.get('interaction')
@@ -839,6 +1068,7 @@ class DeviceManager:
             self._use_child_session_capture()
             return
         self._leave_child_session()
+
         valid_methods = self.windows_capture_config.get('capture_method', [])
         if not selected_method or selected_method not in valid_methods:
              if valid_methods:
@@ -888,6 +1118,14 @@ class DeviceManager:
         return None if getattr(hwnd_window, 'is_child_session', False) else hwnd_window
 
     def do_start(self, notify=True):
+        if getattr(self, 'macos_window_config', None) is not None:
+            with self._device_lifecycle_lock:
+                if self._closing or self.exit_event.is_set():
+                    return
+                return self._do_start_locked(notify)
+        return self._do_start_locked(notify)
+
+    def _do_start_locked(self, notify=True):
         logger.debug(f'do_start')
         preferred = self.get_preferred_device()
         if preferred is None:
@@ -899,6 +1137,21 @@ class DeviceManager:
 
         # Give the PC window tracker back first; the ChildSession capture swaps it out again.
         self._leave_child_session()
+        mac_child = (preferred['device'] == 'macos' and getattr(self, 'child_session_config', None)
+                     and self._active_capture() == CHILD_SESSION)
+        if IS_MACOS and not mac_child and isinstance(self.interaction, ChildSessionInteraction):
+            self.child_session_client().close()
+            self.interaction = None
+
+        if (preferred['device'] != 'macos'
+                and getattr(self, 'macos_window_config', None) is not None):
+            from ok.device.interaction_methods.quartz import QuartzForegroundInteraction
+            if isinstance(self.interaction, QuartzForegroundInteraction):
+                # Drop the monitor and exit callback before replacing the
+                # provider; its held input must not leak across devices.
+                self.interaction.on_destroy()
+                self.interaction = None
+                self.cursor_service = create_cursor_service()
 
         if preferred['device'] == 'windows':
             title = self.windows_capture_config.get('title')
@@ -915,6 +1168,61 @@ class DeviceManager:
             elif self.interaction:
                 self.interaction.capture = self.capture_method
             preferred['connected'] = self.capture_method is not None and self.capture_method.connected()
+        elif mac_child:
+            if self.interaction is not None and not isinstance(self.interaction, ChildSessionInteraction):
+                self.interaction.on_destroy()
+                self.interaction = None
+                self.cursor_service = create_cursor_service()
+            self._use_child_session_capture()
+            if self.interaction is None:
+                self.interaction = ChildSessionInteraction(
+                    self.capture_method, self.hwnd_window, client=self.child_session_client())
+            preferred['connected'] = preferred['target_bound'] = self.capture_method.connected()
+        elif preferred['device'] == 'macos':
+            from ok.device.capture_methods.screencapturekit import ScreenCaptureKitCaptureMethod
+            from ok.device.interaction_methods.quartz import QuartzForegroundInteraction, session_isolation_check
+            target_available = self.window_target is not None and self.window_target.exists()
+            if target_available:
+                self._ensure_macos_window_services()
+                session = getattr(self, 'macos_session_config', None)
+                if session is not None and not isinstance(session, dict):
+                    raise ValueError('macos_session must be a mapping')
+                check = session_isolation_check(session.get('owner_uid')) if session is not None else None
+                if (not isinstance(self.capture_method, ScreenCaptureKitCaptureMethod)
+                        or self.capture_method.target is not self.window_target):
+                    if self.capture_method is not None:
+                        self.capture_method.close()
+                    options = {}
+                    area = getattr(self, 'macos_capture_area', 'content')
+                    if area in ('window', 'fullscreen'):
+                        from ok.device.capture_methods.screencapturekit import PyObjCScreenCaptureKitBackend
+                        options['backend'] = (PyObjCScreenCaptureKitBackend(whole_window=True)
+                                              if area == 'window' else PyObjCScreenCaptureKitBackend(fullscreen=True))
+                    self.capture_method = ScreenCaptureKitCaptureMethod(
+                        self.exit_event, self.window_target, self.permission_service,
+                        on_input_invalidated=self._on_macos_capture_input_invalidated, **options)
+                if (not isinstance(self.interaction, QuartzForegroundInteraction)
+                        or self.interaction.capture is not self.capture_method
+                        or self.interaction.target is not self.window_target):
+                    if self.interaction is not None:
+                        self.interaction.on_destroy()
+                    self.interaction = QuartzForegroundInteraction(
+                        self.capture_method, self.window_target, self.permission_service,
+                        exit_event=self.exit_event, on_invalidated=self._on_macos_interaction_invalidated,
+                        session_check=check)
+                    self.cursor_service = self.interaction.cursor_service
+            else:
+                self._invalidate_macos_input('selected macOS target is unavailable')
+                if self.interaction is not None:
+                    self.interaction.on_destroy()
+                if self.capture_method is not None:
+                    self.capture_method.close()
+                self.capture_method = None
+                self.interaction = None
+                self.cursor_service = create_cursor_service()
+            preferred['target_bound'] = target_available
+            preferred['connected'] = bool(target_available and self.capture_method
+                                           and self.capture_method.connected())
         elif preferred['device'] == 'browser':
             if not isinstance(self.capture_method, BrowserCaptureMethod):
                 if self.capture_method is not None:
@@ -1005,6 +1313,8 @@ class DeviceManager:
     @property
     def device(self):
         if preferred := self.get_preferred_device():
+            if preferred.get('device') == 'macos':
+                return None
             if self._device is None:
                 logger.debug(f'get device connect {preferred}')
                 self._device = self.adb_connect(preferred.get('address'))
@@ -1054,6 +1364,8 @@ class DeviceManager:
 
     def device_connected(self):
         preferred = self.get_preferred_device()
+        if preferred['device'] == 'macos':
+            return bool(self.capture_method and self.capture_method.connected())
         if preferred['device'] in ('windows', 'browser'):
             return True
         elif self.device is not None:

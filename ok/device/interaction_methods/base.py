@@ -8,6 +8,10 @@ class BaseInteraction:
 
     KEY_LOG_INTERVAL = 1.0
 
+    def get_capabilities(self):
+        from ok.device.capabilities import NO_DEVICE_CAPABILITIES
+        return getattr(self, 'capabilities', NO_DEVICE_CAPABILITIES)
+
     def __init__(self, capture):
         self.capture = capture
         self._last_key_log_times = {}

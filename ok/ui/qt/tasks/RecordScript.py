@@ -1,11 +1,11 @@
 import time
 
-import win32gui
 from pynput import mouse, keyboard
 
 from ok import og
 from ok.ui.qt.Communicate import communicate
 from ok.util.logger import Logger
+from ok.util.os_support import WINDOWS, require_os
 
 logger = Logger.get_logger(__name__)
 
@@ -40,6 +40,7 @@ class Recorder:
                     self.inactive_start_time = time.time()
 
     def start(self, target_title):
+        require_os('Windows script recorder', WINDOWS)
         self.is_recording = True
         self.events = []
         self.last_event_time = time.time()
@@ -89,6 +90,7 @@ class Recorder:
                 height = hw.real_height or hw.height
                 return self.normalize_coords(rel_x, rel_y, width, height)
             if self.target_hwnd:
+                import win32gui
                 # ClientToScreen with (0,0) gives the top-left of the content area in screen coordinates
                 client_pos = win32gui.ClientToScreen(self.target_hwnd, (0, 0))
                 left, top, right, bottom = win32gui.GetClientRect(self.target_hwnd)

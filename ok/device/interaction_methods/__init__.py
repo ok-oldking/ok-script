@@ -1,7 +1,7 @@
 # Input back ends. Methods that work on every OS are imported unconditionally;
 # Win32 window input (PostMessage, SendInput, pydirectinput) is only imported on
 # Windows. Add another OS's input methods in its own block.
-from ok.util.os_support import IS_WINDOWS
+from ok.util.os_support import IS_WINDOWS, IS_MACOS
 
 from ok.device.interaction_methods.adb import ADBInteraction
 from ok.device.interaction_methods.base import BaseInteraction
@@ -25,3 +25,6 @@ else:
     GenshinInteraction = unsupported_class('GenshinInteraction')
     PostMessageInteraction = unsupported_class('PostMessageInteraction')
     PyDirectInteraction = unsupported_class('PyDirectInteraction')
+
+if IS_MACOS:
+    from ok.device.interaction_methods.quartz import QuartzForegroundInteraction
