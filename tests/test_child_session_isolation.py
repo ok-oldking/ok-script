@@ -112,6 +112,28 @@ class TestIsolation(unittest.TestCase):
             self.entries.change(record, None, restore=True)
             self.assertEqual(reg.SetValueEx.call_args.args[-2:], (2, command[0]))
 
+    def test_task_com_scope_includes_disable_and_standalone_recovery(self):
+        import pythoncom
+        task = Mock(Path=r'\Sample', Xml='<Task><Settings/></Task>', Enabled=True)
+        record = dict(row=['Task', task.Path, 'Example.exe', 'hash'], original=self.entries._task_identity(task))
+        calls = []
+        with (patch.object(pythoncom, 'CoInitializeEx', side_effect=lambda mode: calls.append('init')),
+              patch.object(pythoncom, 'CoUninitialize', side_effect=lambda: calls.append('release')),
+              patch.object(self.entries, '_scheduler', side_effect=lambda: calls.append('task')),
+              patch.object(self.entries, '_call', return_value=task)):
+            self.entries.change(record, None)
+            self.entries.change(record, None, restore=True)
+        self.assertEqual(calls, ['init', 'task', 'release'] * 2)
+
+    def test_scan_does_not_uninitialize_existing_mta(self):
+        import pythoncom
+        changed = pythoncom.com_error(-2147417850, 'RPC_E_CHANGED_MODE', None, None)
+        with (patch.object(pythoncom, 'CoInitializeEx', side_effect=changed),
+              patch.object(pythoncom, 'CoUninitialize') as release):
+            with self.entries._com_scope():
+                pass
+            release.assert_not_called()
+
     def test_task_identity_and_state(self):
         task = Mock(Path=r'\Sample', Xml='<Task><Settings/></Task>', Enabled=True)
         record = dict(row=['Task', task.Path, 'Example.exe', 'hash'], original=self.entries._task_identity(task))

@@ -1,4 +1,5 @@
 """Current-user Windows login entries. Never run a command from a saved plan."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -194,11 +195,25 @@ def _packages():
 SOURCES = {'Run': _runs, 'Startup': _shortcuts, 'Task': _tasks, 'MSIX': _packages}
 
 
+@contextmanager
+def _com_scope():
+    import pythoncom
+    try:
+        pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
+    except pythoncom.com_error as exc:
+        if exc.hresult != -2147417850:  # RPC_E_CHANGED_MODE: already initialized as MTA
+            raise
+        yield
+    else:
+        try:
+            yield
+        finally:
+            pythoncom.CoUninitialize()
+
+
 def scan(kinds):
     """Return display rows with opaque fingerprints. Keep command lines out of settings."""
-    import pythoncom
-    pythoncom.CoInitialize()
-    try:
+    with _com_scope():
         entries, errors = {}, []
         for kind in kinds:
             try:
@@ -211,8 +226,6 @@ def scan(kinds):
             except Exception:
                 errors.append(kind)
         return entries, errors
-    finally:
-        pythoncom.CoUninitialize()
 
 
 def _check_package(full):
@@ -256,17 +269,19 @@ def change(entry, held, restore=False):
         if _fingerprint(dst) != original[1]:
             raise ValueError('Shortcut verification failed')
     elif kind == 'Task':
-        folder, task_name = name.rsplit('\\', 1)
-        task = _call(_call(_scheduler(), 'GetFolder', folder or '\\'), 'GetTask', task_name)
-        if task.Path != name or _task_identity(task) != original:
-            raise ValueError('Task changed')
-        if restore and task.Enabled:
-            return
-        if bool(task.Enabled) == restore or (restore and not entry.get('applied')):
-            raise ValueError('Task state changed')
-        task.Enabled = restore
-        if bool(task.Enabled) != restore:
-            raise ValueError('Task verification failed')
+        # Recovery can run in a fresh process with no preceding inventory.
+        with _com_scope():
+            folder, task_name = name.rsplit('\\', 1)
+            task = _call(_call(_scheduler(), 'GetFolder', folder or '\\'), 'GetTask', task_name)
+            if task.Path != name or _task_identity(task) != original:
+                raise ValueError('Task changed')
+            if restore and task.Enabled:
+                return
+            if bool(task.Enabled) == restore or (restore and not entry.get('applied')):
+                raise ValueError('Task state changed')
+            task.Enabled = restore
+            if bool(task.Enabled) != restore:
+                raise ValueError('Task verification failed')
     elif kind == 'MSIX':
         path, full, stamp = original
         _check_package(full)
