@@ -1806,6 +1806,7 @@ class TestAgentClientElevation(unittest.TestCase):
         agent.session = 42
         agent.elevated = True
         agent.token = 'private'
+        agent.instance = 'instance'
         agent.window = Mock(hwnd=0)
         for cmd in ('hello', 'ping', 'window_info'):
             with self.subTest(cmd=cmd):
@@ -2327,6 +2328,7 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         dm = Mock()
         dm.get_preferred_device.return_value = None
         dm.child_session_client.return_value.probe.return_value = None
+        dm.executor = None
         patches = [patch('ok.child_session.host.settings', return_value={}),
                    patch('ok.child_session.host.sync_agent_config'),
                    patch('ok.child_session.host.remove_autostart', return_value=True),
@@ -2528,6 +2530,36 @@ class TestChildSessionTabRecovery(unittest.TestCase):
                 self.assertEqual(not replaced, tab._agent_ready)
                 self.assertEqual(replaced, tab.agent_timeout.isActive())
         host.remove_autostart.assert_called_once_with(tab.project)
+
+    def test_permission_change_does_not_disconnect_a_running_task(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        tab.settings['elevate'] = False
+        tab.device_manager.executor = Mock(current_task=object())
+        generation = tab._launch_generation
+        with patch('threading.Thread') as worker:
+            tab._set_setting('elevate', True)
+            worker.assert_not_called()
+        self.assertFalse(tab.settings['elevate'])
+        self.assertFalse(tab.elevate_switch.isChecked())
+        self.assertEqual(generation, tab._launch_generation)
+
+    def test_agent_retirement_requires_fresh_admin_status_before_success(self):
+        tab = self.start_pending_session()
+        tab.view.is_connected = True
+        client = tab.device_manager.child_session_client()
+        ordinary = {'session': 42, 'elevated': False, 'retire_idle': True}
+        client.probe.side_effect = [ordinary, None]
+        with patch('ok.child_session.win_api.child_session_id', return_value=42), \
+                patch('ok.child_session.recovery.retire_idle') as retire, \
+                patch('ok.child_session.launcher.launch_agent_in_session', return_value=(True, 'scheduled')) as launch:
+            tab._launch_agent_worker(tab._launch_generation, True)
+            retire.assert_called_once()
+            launch.assert_called_once_with(42, tab.project, elevate=True)
+        self.assertFalse(tab._agent_responded)
+        self.assertTrue(tab.agent_timeout.isActive())
+        tab._apply_status({'session': 42, 'agent': {'session': 42, 'elevated': True}})
+        self.assertTrue(tab._agent_responded)
 
     def test_permission_change_invalidates_status_and_pending_worker(self):
         tab = self.start_pending_session()

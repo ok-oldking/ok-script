@@ -203,6 +203,11 @@ class Agent:
         self.exit_event = threading.Event()
         self.window = GameWindow(self.exit_event, log)
         self.token = secrets.token_hex(16)
+        self.instance = secrets.token_hex(16)
+        self._admission = threading.Lock()
+        self._clients = set()
+        self._retiring = False
+        self._held = set()
         self.session = win_api.current_session_id()
         self.elevated = win_api.is_elevated()
         self._capture = None
@@ -240,7 +245,7 @@ class Agent:
         return result[:limit]
 
     def _identity(self):
-        return {'project': protocol.project_key(self.project_dir), 'pid': os.getpid(),
+        return {'project': protocol.project_key(self.project_dir), 'pid': os.getpid(), 'instance': self.instance,
                 'session': self.session, 'elevated': self.elevated}
 
     def window_info(self):
@@ -321,7 +326,7 @@ class Agent:
 
     def handle(self, cmd, req):
         if cmd in ('hello', 'ping'):
-            return dict(self._identity(), ok=True, version=AGENT_VERSION), None
+            return dict(self._identity(), ok=True, version=AGENT_VERSION, retire_idle=True), None
         hwnd = self.window.hwnd
         if cmd == 'configure':
             self.window.configure(req.get('window') or {})
@@ -372,6 +377,14 @@ class Agent:
             from ok.child_session.agent_input import NotInFront
             try:
                 input_commands[cmd]()
+                if cmd in ('key_down', 'key_up', 'mouse_down', 'mouse_up'):
+                    kind, action = cmd.split('_')
+                    button = (kind, req.get('key', 'left'))
+                    with self._admission:
+                        if action == 'down':
+                            self._held.add(button)
+                        else:
+                            self._held.discard(button)
             except NotInFront as e:
                 self.log(f'{cmd} not sent: {e}')
                 return {'error': str(e)}, None
@@ -403,9 +416,29 @@ class Agent:
         self.log('restarting')
         self.exit_event.set()
 
+    def _retire_idle(self, conn, req):
+        # A connection stays registered through every command and its reply,
+        # including a long capture or input even when its peer disconnects.
+        with self._admission:
+            if self._retiring or self.exit_event.is_set() or self._clients != {conn} or self._held:
+                return {'error': 'agent busy: release held input and close other clients before retrying'}
+            if self.elevated or any(req.get(k) != v for k, v in self._identity().items()):
+                return {'error': 'agent identity changed'}
+            with protocol.config_lock(self.project_dir):
+                state = protocol.read_json(protocol.agent_file(self.project_dir))
+                if (not isinstance(state, dict) or state.get('token') != self.token
+                        or state.get('instance') != self.instance or state.get('pid') != os.getpid()
+                        or state.get('session') != self.session
+                        or _startup_config(self.project_dir).get('elevate') is not True):
+                    return {'error': 'agent state or elevation policy changed'}
+                self._retiring = True
+            self.log(f'retiring idle agent pid={os.getpid()} session={self.session}')
+            return dict(self._identity(), ok=True, retiring=True)
+
     def serve_connection(self, conn):
         reader = conn.makefile('rb')
         authed = False
+        retiring = False
         try:
             while not self.exit_event.is_set():
                 line = reader.readline()
@@ -417,18 +450,32 @@ class Agent:
                     if cmd != 'hello' or req.get('token') != self.token:
                         protocol.send_message(conn, {'error': 'unauthorized'})
                         return
+                    with self._admission:
+                        if self._retiring or self.exit_event.is_set():
+                            return
+                        self._clients.add(conn)
                     authed = True
                 try:
-                    reply, payload = self.handle(cmd, req)
+                    if cmd == 'retire_idle':
+                        reply, payload = self._retire_idle(conn, req), None
+                        retiring = reply.get('retiring') is True
+                    else:
+                        reply, payload = self.handle(cmd, req)
                 except Exception as e:
                     self.log(f'command {cmd} failed: {e!r}')
                     reply, payload = {'error': f'{cmd} failed: {e!r}'}, None
                 protocol.send_message(conn, reply, payload)
-                if cmd == 'quit' or cmd == 'restart':
+                if cmd in ('quit', 'restart', 'retire_idle') or (
+                        cmd == 'hello' and req.get('require_admin') and not self.elevated):
                     return
         except (OSError, ValueError) as e:
             self.log(f'connection closed: {e!r}')
         finally:
+            with self._admission:
+                self._clients.discard(conn)
+                if retiring:
+                    self.exit_event.set()
+            reader.close()
             conn.close()
 
     def _listen(self):
@@ -440,7 +487,7 @@ class Agent:
             server.settimeout(1)
             port = server.getsockname()[1]
             protocol.write_json(protocol.agent_file(self.project_dir), {
-                'port': port, 'token': self.token, 'pid': os.getpid(), 'session': self.session,
+                'port': port, 'token': self.token, 'instance': self.instance, 'pid': os.getpid(), 'session': self.session,
                 'elevated': self.elevated, 'version': AGENT_VERSION, 'started': time.time()})
             return server, port
         except OSError as exc:
@@ -473,14 +520,14 @@ class Agent:
         finally:
             self.exit_event.set()
             server.close()
-            info = protocol.read_json(protocol.agent_file(self.project_dir)) or {}
-            if info.get('pid') == os.getpid():
-                try:
-                    os.remove(protocol.agent_file(self.project_dir))
-                except OSError:
-                    pass
             if self._capture is not None:
-                self._capture.close()
+                with self._capture_lock:
+                    self._capture.close()
+            with protocol.config_lock(self.project_dir):
+                info = protocol.read_json(protocol.agent_file(self.project_dir)) or {}
+                if (info.get('pid') == os.getpid() and info.get('token') == self.token
+                        and info.get('instance') == self.instance):
+                    os.remove(protocol.agent_file(self.project_dir))
             self.log('agent stopped')
 
 

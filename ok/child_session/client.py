@@ -24,6 +24,7 @@ class _AgentIdentity:
     token: str = field(repr=False)
     session: int
     require_admin: bool
+    instance: str | None
 
 
 class AgentNotReady(AgentError):
@@ -33,7 +34,7 @@ class AgentNotReady(AgentError):
         super().__init__(reason)
         self.status = {'error': reason}
         if isinstance(reply, dict):
-            for field in ('session', 'elevated', 'project', 'pid', 'version'):
+            for field in ('session', 'elevated', 'project', 'pid', 'version', 'instance'):
                 if field in reply:
                     self.status[field] = reply[field]
 
@@ -82,17 +83,24 @@ class AgentClient:
                 or not isinstance(info.get('token'), str) or not info['token']):
             return None
         return _AgentIdentity(info['pid'], info['port'], info['token'], info['session'],
-                              host.settings().get('elevate', True) is not False)
+                              host.settings().get('elevate', True) is not False, info.get('instance'))
 
     def _validate_status(self, reply, identity, *, window=False):
         from ok.child_session import win_api
         session = win_api.child_session_id()
-        if session != identity.session or self._identity() != identity:
+        if (session != identity.session or self._identity() != identity
+                or not isinstance(reply, dict) or reply.get('instance') != identity.instance):
             raise AgentNotReady('child session, agent or elevation requirement changed')
         issue = protocol.agent_issue(reply, session, self.project_dir, identity.require_admin,
                                      pid=identity.pid, window=window)
         if issue:
-            raise AgentNotReady(issue, reply)
+            error = AgentNotReady(issue, reply)
+            if (identity.require_admin and reply.get('elevated') is False and reply.get('retire_idle') is True
+                    and isinstance(identity.instance, str) and identity.instance
+                    and reply.get('pid') == identity.pid and 'project' in reply
+                    and protocol.agent_issue(reply, session, self.project_dir, False, pid=identity.pid) is None):
+                error.status['retire_idle'] = True
+            raise error
 
     def _connect(self):
         from ok.child_session import win_api
@@ -114,6 +122,7 @@ class AgentClient:
             self._sock.settimeout(CALL_TIMEOUT)
             self._reader = self._sock.makefile('rb')
             protocol.send_message(self._sock, {'cmd': 'hello', 'token': identity.token,
+                                               'require_admin': identity.require_admin,
                                                'version': protocol.PROTOCOL_VERSION})
             reply, _ = protocol.read_message(self._reader)
             self._validate_status(reply, identity)

@@ -10,13 +10,13 @@ import threading
 import time
 
 import shiboken6
-from PySide6.QtCore import QCoreApplication, QEvent, QRect, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QRect, QSignalBlocker, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from ok.child_session import AGENT_TIMEOUT_SECONDS, protocol
 from ok.util.os_support import IS_WINDOWS, WINDOWS, require_os
 if IS_WINDOWS:
-    from ok.child_session import credentials, host, launcher, win_api
+    from ok.child_session import credentials, host, launcher, recovery, win_api
 from ok.core.events import communicate
 from ok.ui.qt.child_session.rdp_view import RdpView
 from ok.ui.qt.kit.buttons import Button
@@ -235,6 +235,15 @@ class ChildSessionTab(QWidget):
     # --- settings -------------------------------------------------------------
 
     def _set_setting(self, key, value):
+        if key == 'elevate' and self.view.is_connected and self.device_manager.executor is not None:
+            try:
+                recovery.require_idle(self.device_manager.executor)
+            except protocol.AgentError as exc:
+                with QSignalBlocker(self.elevate_switch):
+                    self.elevate_switch.setChecked(self.settings.get(key, True) is not False)
+                show_toast(self, _tr('Could not start the child-session agent: {error}').format(error=exc),
+                           tone='warning')
+                return
         self.settings[key] = value
         if key == 'elevate':
             self._invalidate_agent()
@@ -573,10 +582,21 @@ class ChildSessionTab(QWidget):
             if win_api.child_session_id() != session_id:
                 self._report_agent_launch_failure(generation, 'Windows child session changed')
                 return
+            if elevate and isinstance(info, dict) and info.get('retire_idle') is True and info.get('elevated') is False:
+                logger.info(f'requesting idle agent retirement pid={info.get("pid")} session={session_id}')
+                recovery.retire_idle(client, self.device_manager.executor, self.project, session_id, info,
+                                     lambda: self._agent_launch_is_current(generation) and not self._agent_responded)
+                logger.info(f'idle agent exited in session {session_id}, requesting admin launch')
+                info = client.probe()
+                if win_api.child_session_id() != session_id:
+                    self._report_agent_launch_failure(generation, 'Windows child session changed during recovery')
+                    return
             if info is not None:
                 issue = protocol.agent_issue(info, session_id, self.project, elevate)
                 if issue:
                     reason = info.get('error') if isinstance(info, dict) else None
+                    if elevate and isinstance(info, dict) and info.get('elevated') is False:
+                        reason = 'admin required: close the old agent when idle and retry with the updated agent'
                     self._report_agent_launch_failure(generation, reason or issue)
                 elif '_connection' in info and info['_connection'] is not client.connection_id:
                     self._report_agent_launch_failure(generation, 'child-session agent instance changed')
