@@ -1773,7 +1773,165 @@ class TestAgentClientElevation(unittest.TestCase):
                 self.assertIsNone(result)
 
 
+class TestAgentLaunchTokens(unittest.TestCase):
+    def setUp(self):
+        from ok.child_session import launcher
+        self.launcher = launcher
+        self.enterContext(patch.object(launcher, '_token_user_sid', return_value='S-1-5-21-1-2-3-1001'))
+        self.api = self.enterContext(patch.object(launcher, '_advapi32')).return_value
+        self.kernel = self.enterContext(patch.object(launcher, '_kernel32')).return_value
+        self.create = self.enterContext(patch.object(launcher, '_create_process_as_user',
+                                                     return_value=(True, 7, 'created')))
+        self.info = {launcher._TOKEN_ELEVATION_TYPE: 3, launcher._TOKEN_LINKED_TOKEN: 2,
+                     launcher._TOKEN_ELEVATION: 1}
+
+        def query(token, kind, output, size, length):
+            if kind not in self.info:
+                return False
+            output._obj.value = self.info[kind]
+            length._obj.value = size
+            return True
+
+        def duplicate(source, access, attributes, level, kind, output):
+            output._obj.value = 3
+            return True
+
+        self.api.GetTokenInformation.side_effect = query
+        self.api.DuplicateTokenEx.side_effect = duplicate
+
+    def launch(self, elevate=True):
+        return self.launcher._launch_from_token(self.launcher.wintypes.HANDLE(1), 42, 'agent', 'project', elevate)
+
+    def test_full_and_unsplit_elevated_tokens_are_accepted(self):
+        for kind in (1, 2):
+            with self.subTest(kind=kind):
+                self.info[self.launcher._TOKEN_ELEVATION_TYPE] = kind
+                self.create.reset_mock()
+                self.assertEqual((True, 7, 'created'), self.launch())
+                self.create.assert_called_once()
+                self.assertTrue(self.create.call_args.kwargs['elevated'])
+                self.assertEqual(3, self.create.call_args.args[0].value)
+
+    def test_verified_linked_primary_is_used_once(self):
+        self.assertEqual((True, 7, 'created'), self.launch())
+        self.create.assert_called_once()
+        self.assertEqual(2, self.api.DuplicateTokenEx.call_args.args[0].value)
+        verified = self.api.GetTokenInformation.call_args.args
+        self.assertEqual(self.launcher._TOKEN_ELEVATION, verified[1])
+        self.assertIs(verified[0], self.create.call_args.args[0])
+        self.assertEqual([2, 3], [c.args[0].value for c in self.kernel.CloseHandle.call_args_list])
+
+    def test_ordinary_unsplit_token_cannot_start_admin_agent(self):
+        self.info[self.launcher._TOKEN_ELEVATION_TYPE] = 1
+        self.info[self.launcher._TOKEN_ELEVATION] = 0
+        ok, pid, msg = self.launch()
+        self.assertEqual((False, 0), (ok, pid))
+        self.assertIn('not elevated', msg)
+        self.create.assert_not_called()
+        self.kernel.CloseHandle.assert_called_once()
+
+    def test_missing_link_or_failed_query_never_uses_the_limited_token(self):
+        del self.info[self.launcher._TOKEN_LINKED_TOKEN]
+        with patch('ctypes.get_last_error', return_value=5):
+            ok, pid, msg = self.launch()
+        self.assertEqual((False, 0), (ok, pid))
+        self.assertIn('error 5', msg)
+        self.api.DuplicateTokenEx.assert_not_called()
+        self.create.assert_not_called()
+
+    def test_linked_primary_requires_verified_elevation(self):
+        for verified in (0, None):
+            with self.subTest(verified=verified):
+                self.kernel.reset_mock()
+                if verified is None:
+                    del self.info[self.launcher._TOKEN_ELEVATION]
+                else:
+                    self.info[self.launcher._TOKEN_ELEVATION] = verified
+                self.assertEqual((False, 0), self.launch()[:2])
+                self.create.assert_not_called()
+                self.assertEqual([2, 3], [c.args[0].value for c in self.kernel.CloseHandle.call_args_list])
+
+    def test_linked_duplication_failure_closes_handle_without_fallback(self):
+        self.api.DuplicateTokenEx.side_effect = None
+        self.api.DuplicateTokenEx.return_value = False
+        ok, pid, msg = self.launch()
+        self.assertEqual((False, 0), (ok, pid))
+        self.assertIn('DuplicateTokenEx', msg)
+        self.api.DuplicateTokenEx.assert_called_once()
+        self.create.assert_not_called()
+        self.kernel.CloseHandle.assert_called_once()
+        self.assertEqual(2, self.kernel.CloseHandle.call_args.args[0].value)
+
+    def test_linked_process_creation_failure_does_not_retry_as_ordinary_user(self):
+        self.create.return_value = (False, 0, 'creation denied')
+        self.assertEqual(self.create.return_value, self.launch())
+        self.create.assert_called_once()
+        self.assertTrue(self.create.call_args.kwargs['elevated'])
+        self.api.DuplicateTokenEx.assert_called_once()
+        self.assertEqual(2, self.api.DuplicateTokenEx.call_args.args[0].value)
+        self.assertEqual([2, 3], [c.args[0].value for c in self.kernel.CloseHandle.call_args_list])
+
+    def test_ordinary_request_does_not_ask_for_a_linked_token(self):
+        self.assertEqual((True, 7, 'created'), self.launch(elevate=False))
+        self.api.GetTokenInformation.assert_not_called()
+        self.assertFalse(self.create.call_args.kwargs['elevated'])
+
+
 class TestChildSessionLauncher(unittest.TestCase):
+    def test_wts_launch_failure_is_preserved_without_desktop_processes(self):
+        from ok.child_session import launcher
+
+        def query(session, token):
+            token._obj.value = 1
+            return True
+
+        with patch.object(launcher, '_try_enable_privilege'), patch.object(launcher, '_wtsapi32') as wts, \
+                patch.object(launcher, '_kernel32') as kernel, patch.object(launcher, '_advapi32'), \
+                patch.object(launcher, '_find_anchor_pids', return_value=[]), \
+                patch.object(launcher, '_launch_from_token', return_value=(False, 0, 'admin rights required')):
+            wts.return_value.WTSQueryUserToken.side_effect = query
+            ok, pid, msg = launcher.launch_in_session(42, __file__, 'agent', elevate=True)
+        self.assertEqual((False, 0), (ok, pid))
+        self.assertIn('admin rights required', msg)
+        kernel.return_value.CloseHandle.assert_called_once()
+
+    def test_uac_helper_only_confirms_scheduling_after_a_successful_exit(self):
+        from ok.child_session import launcher
+
+        def execute(info):
+            info._obj.hProcess = 10
+            return True
+
+        with patch.object(launcher, '_kernel32') as kernel, patch('ctypes.WinDLL') as shell:
+            shell.return_value.ShellExecuteExW.side_effect = execute
+            api = kernel.return_value
+            for wait, readable, success, message in ((0x102, True, False, 'timed out'),
+                                                      (0xFFFFFFFF, True, False, 'waiting'),
+                                                      (0, False, False, 'GetExitCodeProcess'),
+                                                      (0, True, True, 'scheduled')):
+                with self.subTest(wait=wait, readable=readable):
+                    api.reset_mock()
+                    api.WaitForSingleObject.return_value = wait
+                    api.GetExitCodeProcess.return_value = readable
+                    ok, msg = launcher._launch_via_host_uac(42, 'project')
+                    self.assertIs(success, ok)
+                    self.assertIn(message, msg)
+                    if wait:
+                        api.GetExitCodeProcess.assert_not_called()
+                    api.CloseHandle.assert_called_once_with(10)
+
+    def test_system_helper_reports_failure_if_no_elevated_process_is_created(self):
+        from ok.child_session import agent, launcher
+        with patch.object(agent, '_bootstrap'), patch.object(agent, '_boot_log') as log, \
+                patch.object(agent, '_use_physical_pixels'), patch.object(agent, 'time') as clock, \
+                patch.object(launcher, 'launch_in_session', return_value=(False, 0, 'not elevated')) as launch:
+            clock.monotonic.side_effect = [0, 0, 13]
+            self.assertEqual(1, agent.main(['--project', 'project', '--launch-in-session', '42']))
+        launch.assert_called_once()
+        self.assertTrue(launch.call_args.kwargs['elevate'])
+        self.assertIn('--elevated', launch.call_args.args[2])
+        self.assertIn('not elevated', log.call_args.args[0])
+
     def test_build_system_task_xml_uses_system_principal_and_escapes(self):
         from ok.child_session import launcher
         xml = launcher._build_system_task_xml(
