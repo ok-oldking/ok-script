@@ -197,6 +197,8 @@ class StartController:
                 logger.info(f"enable param task {task}")
 
             if task and task.enabled and task.paused:
+                if not self._child_task_ready():
+                    return False
                 logger.info(f"resume paused task {task}")
                 if exit_after:
                     task.exit_after_task = True
@@ -206,6 +208,8 @@ class StartController:
                 return True
 
             if task and og.executor.current_task and og.executor.current_task != task:
+                if not self._child_task_ready():
+                    return False
                 logger.info(f"queue task while another task is running {task}")
                 if exit_after:
                     task.exit_after_task = True
@@ -233,6 +237,8 @@ class StartController:
                     return False
             else:
                 logger.info('windows.start_exe is False, skip start_device')
+                if not self._child_task_ready(wait=True):
+                    return False
                 self.resize_to_requested_size()
             self.check_auto_hdr()
             self._start_gpu_driver_post_processing_check()
@@ -452,20 +458,53 @@ class StartController:
                 args = f'{args or ""} {launch_arguments}'.strip()
         return args
 
-    def _start_child_session(self, device, initial_refresh_done=False):
-        """Make sure the agent in the child session is reachable, then launch the game there."""
-        from ok.child_session import AGENT_TIMEOUT_SECONDS
-        from ok.child_session.protocol import AgentError
-        client = og.device_manager.child_session_client()
-        if client.try_call('ping') is None:
-            logger.info('child session agent not reachable, asking the UI to connect')
+    def _child_task_ready(self, *, wait=False):
+        """Even paths that skip starting the executable need a usable Windows agent."""
+        manager = og.device_manager
+        if not IS_WINDOWS or not getattr(manager, 'child_session_config', None) or not manager.uses_child_session():
+            return True
+        return self._check_child_agent(manager.child_session_client(), wait=wait)
+
+    def _check_child_agent(self, client, *, wait=False, connection=None):
+        from ok.child_session import AGENT_TIMEOUT_SECONDS, host, protocol, win_api
+
+        def agent_ready():
+            reply = client.try_call('ping')
+            return bool(reply) and protocol.agent_issue(
+                reply, win_api.child_session_id(), host.project_dir(), host.settings().get('elevate', True)) is None
+
+        if self.exit_event.is_set() or self._cancelled():
+            return False
+        ready = agent_ready()
+        if self.exit_event.is_set() or self._cancelled():
+            return False
+        if not ready and wait:
+            logger.info('child session agent not ready, asking the UI to connect')
             communicate.child_session_connect.emit()
             agent_timeout = max(self.start_timeout, AGENT_TIMEOUT_SECONDS)
             communicate.starting_emulator.emit(False, None, int(agent_timeout))
-            if not client.wait_until_reachable(agent_timeout, self.exit_event, self._cancelled):
-                communicate.starting_emulator.emit(
-                    True, self.tr('Child session is not ready. Open the Child Session tab and connect.'), 0)
+            ready = client.wait_until_reachable(agent_timeout, self.exit_event, self._cancelled)
+            if self.exit_event.is_set() or self._cancel_requested.is_set():
                 return False
+            if ready:
+                ready = agent_ready()
+                if self.exit_event.is_set() or self._cancelled():
+                    return False
+        if connection is not None and client.connection_id is not connection:
+            logger.warning('child-session agent changed while preparing the task')
+            ready = False
+        if not ready:
+            communicate.starting_emulator.emit(
+                True, self.tr('Child session is not ready. Open the Child Session tab and connect.'), 0)
+        return ready
+
+    def _start_child_session(self, device, initial_refresh_done=False):
+        """Make sure the agent in the child session is ready, then launch the game there."""
+        from ok.child_session.protocol import AgentError
+        client = og.device_manager.child_session_client()
+        if not self._check_child_agent(client, wait=True):
+            return False
+        connection = client.connection_id
         og.device_manager.do_refresh(True)
         window = og.device_manager.hwnd_window
         if window is None or not window.exists:
@@ -475,6 +514,8 @@ class StartController:
                     True, self.tr('Game path does not exist, Please open game manually!'), 0)
                 return False
             args = self._launch_arguments(device)
+            if not self._check_child_agent(client, connection=connection):
+                return False
             logger.info(f'starting game in the child session {path} {args or ""}')
             try:
                 client.call('launch', path=path, args=args or '', cwd=os.path.dirname(path))
@@ -491,6 +532,8 @@ class StartController:
         window = og.device_manager.hwnd_window
         if window is not None and getattr(window, 'is_child_session', False) and not window.bring_to_front():
             logger.warning('could not bring the game window in front in the child session')
+        if not self._check_child_agent(client, connection=connection):
+            return False
         communicate.starting_emulator.emit(True, None, 0)
         return True
 
