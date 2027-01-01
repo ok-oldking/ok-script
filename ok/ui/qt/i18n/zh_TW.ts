@@ -4294,6 +4294,10 @@ Critical: sound even in silent mode</source>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>遠端桌面服務沒有重新啟動，請稍後再次啟動子工作階段。</translation>
         </message>
+        <message>
+            <source>Startup isolation failed. Check the selection and pending backup.</source>
+            <translation>啟動前隔離失敗。請檢查所選啟動項目和待還原的備份。</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
@@ -4447,6 +4451,117 @@ Critical: sound even in silent mode</source>
         <message>
             <source>Enter a CD-KEY, or choose another source.</source>
             <translation>請輸入 CDK，或選擇其他更新來源。</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupIsolation</name>
+        <message>
+            <source>Advanced</source>
+            <translation>進階</translation>
+        </message>
+        <message>
+            <source>Startup isolation</source>
+            <translation>啟動前隔離</translation>
+        </message>
+        <message>
+            <source>Isolate selected items before login</source>
+            <translation>登入前隔離所選啟動項目</translation>
+        </message>
+        <message>
+            <source>Temporarily disable the selected entries for this Windows account until sign-out.</source>
+            <translation>暫時停用此 Windows 帳戶的所選項目，登出子工作階段後還原。</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>管理</translation>
+        </message>
+        <message>
+            <source>Startup items</source>
+            <translation>啟動項目</translation>
+        </message>
+        <message>
+            <source>Saving a selection does not turn isolation on.</source>
+            <translation>儲存選擇後仍需手動開啟隔離。</translation>
+        </message>
+        <message>
+            <source>Backup pending. Check Manage after sign-out.</source>
+            <translation>有備份待還原。登出後請在「管理」中查看。</translation>
+        </message>
+        <message>
+            <source>On · {count} selected</source>
+            <translation>已開啟 · 已選 {count} 項</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>已關閉</translation>
+        </message>
+        <message>
+            <source>Could not start recovery.</source>
+            <translation>無法啟動還原程式。</translation>
+        </message>
+        <message>
+            <source>Save selection</source>
+            <translation>儲存選擇</translation>
+        </message>
+        <message>
+            <source>Reading startup items…</source>
+            <translation>正在讀取啟動項目…</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>來源</translation>
+        </message>
+        <message>
+            <source>Entry</source>
+            <translation>名稱</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>程式</translation>
+        </message>
+        <message>
+            <source>Retry recovery after sign-out</source>
+            <translation>登出後重試還原</translation>
+        </message>
+        <message>
+            <source>Incomplete inventory. Cannot save: {sources}</source>
+            <translation>以下來源讀取不完整，無法儲存：{sources}</translation>
+        </message>
+        <message>
+            <source>Only eligible entries are shown. Saving drops missing or changed entries.</source>
+            <translation>僅顯示可隔離項目。儲存時會移除已失效或有變更的選擇。</translation>
+        </message>
+        <message>
+            <source>Temporarily disable startup items?</source>
+            <translation>暫時停用啟動項目？</translation>
+        </message>
+        <message>
+            <source>This also affects other logins to the same account. Restore after sign-out.</source>
+            <translation>這也會影響同一帳戶的其他登入。子工作階段登出後自動還原。</translation>
+        </message>
+        <message>
+            <source>Disable and connect</source>
+            <translation>停用並連線</translation>
+        </message>
+        <message>
+            <source>Preparing startup isolation…</source>
+            <translation>正在準備啟動前隔離…</translation>
+        </message>
+        <message>
+            <source>Registry</source>
+            <translation>登錄檔</translation>
+        </message>
+        <message>
+            <source>Startup folder</source>
+            <translation>啟動資料夾</translation>
+        </message>
+        <message>
+            <source>Logon task</source>
+            <translation>登入工作</translation>
+        </message>
+        <message>
+            <source>Packaged app</source>
+            <translation>封裝應用程式</translation>
         </message>
     </context>
 </TS>

@@ -4298,6 +4298,10 @@ Crítica: sonar incluso en modo silencio</translation>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>El servicio de Escritorio remoto no se reinició. Vuelve a iniciar la sesión secundaria más tarde.</translation>
         </message>
+        <message>
+            <source>Startup isolation failed. Check the selection and pending backup.</source>
+            <translation>Error de aislamiento. Revisa la selección y la copia pendiente de restauración.</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
@@ -4451,6 +4455,117 @@ Crítica: sonar incluso en modo silencio</translation>
         <message>
             <source>Enter a CD-KEY, or choose another source.</source>
             <translation>Introduce un CD-KEY o elige otra fuente.</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupIsolation</name>
+        <message>
+            <source>Advanced</source>
+            <translation>Opciones avanzadas</translation>
+        </message>
+        <message>
+            <source>Startup isolation</source>
+            <translation>Aislamiento de inicio</translation>
+        </message>
+        <message>
+            <source>Isolate selected items before login</source>
+            <translation>Aislar los elementos seleccionados antes de iniciar sesión</translation>
+        </message>
+        <message>
+            <source>Temporarily disable the selected entries for this Windows account until sign-out.</source>
+            <translation>Desactiva los elementos seleccionados de esta cuenta de Windows hasta que se cierre la sesión secundaria.</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>Administrar</translation>
+        </message>
+        <message>
+            <source>Startup items</source>
+            <translation>Elementos de inicio</translation>
+        </message>
+        <message>
+            <source>Saving a selection does not turn isolation on.</source>
+            <translation>Guardar la selección no activa el aislamiento.</translation>
+        </message>
+        <message>
+            <source>Backup pending. Check Manage after sign-out.</source>
+            <translation>Hay una copia pendiente de restauración. Consulta «Administrar» tras cerrar sesión.</translation>
+        </message>
+        <message>
+            <source>On · {count} selected</source>
+            <translation>Activado · Selección de {count} elementos</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>Desactivado</translation>
+        </message>
+        <message>
+            <source>Could not start recovery.</source>
+            <translation>No se pudo iniciar la restauración.</translation>
+        </message>
+        <message>
+            <source>Save selection</source>
+            <translation>Guardar selección</translation>
+        </message>
+        <message>
+            <source>Reading startup items…</source>
+            <translation>Leyendo los elementos de inicio…</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>Origen</translation>
+        </message>
+        <message>
+            <source>Entry</source>
+            <translation>Nombre</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>Programa</translation>
+        </message>
+        <message>
+            <source>Retry recovery after sign-out</source>
+            <translation>Reintentar la restauración tras cerrar sesión</translation>
+        </message>
+        <message>
+            <source>Incomplete inventory. Cannot save: {sources}</source>
+            <translation>No se puede guardar. Lista incompleta de: {sources}</translation>
+        </message>
+        <message>
+            <source>Only eligible entries are shown. Saving drops missing or changed entries.</source>
+            <translation>Solo se muestran los elementos aptos. Al guardar se descartan los que hayan cambiado o desaparecido.</translation>
+        </message>
+        <message>
+            <source>Temporarily disable startup items?</source>
+            <translation>¿Desactivar temporalmente los elementos de inicio?</translation>
+        </message>
+        <message>
+            <source>This also affects other logins to the same account. Restore after sign-out.</source>
+            <translation>También afecta a otros inicios de sesión de esta cuenta. Los elementos se restaurarán al cerrar la sesión secundaria.</translation>
+        </message>
+        <message>
+            <source>Disable and connect</source>
+            <translation>Desactivar y conectar</translation>
+        </message>
+        <message>
+            <source>Preparing startup isolation…</source>
+            <translation>Preparando el aislamiento de inicio…</translation>
+        </message>
+        <message>
+            <source>Registry</source>
+            <translation>Registro</translation>
+        </message>
+        <message>
+            <source>Startup folder</source>
+            <translation>Carpeta de inicio</translation>
+        </message>
+        <message>
+            <source>Logon task</source>
+            <translation>Tarea de inicio de sesión</translation>
+        </message>
+        <message>
+            <source>Packaged app</source>
+            <translation>Aplicación empaquetada</translation>
         </message>
     </context>
 </TS>

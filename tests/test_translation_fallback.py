@@ -14,6 +14,31 @@ def _locales():
 
 
 class TestTranslationFallback(unittest.TestCase):
+    def test_startup_isolation_compiled_translations(self):
+        from PySide6.QtCore import QTranslator
+        from ok.ui.qt import resources
+
+        catalog = ET.parse(I18N_DIR / 'en_US.ts')
+        sources = catalog.findall("./context[name='StartupIsolation']/message/source")
+        self.assertTrue(sources)
+        messages = [('StartupIsolation', node.text) for node in sources]
+        messages.append(('ChildSessionTab', 'Startup isolation failed. Check the selection and pending backup.'))
+        for locale in _locales():
+            paths = [str(I18N_DIR / f'{locale}.qm')]
+            if locale != 'en_US':
+                paths.append(f':/i18n/{locale}.qm')
+            for path in paths:
+                translator = QTranslator()
+                self.assertTrue(translator.load(path), path)
+                for context, source in messages:
+                    with self.subTest(path=path, source=source):
+                        translated = translator.translate(context, source)
+                        self.assertTrue(translated)
+                        self.assertCountEqual(
+                            [field for _, field, _, _ in string.Formatter().parse(source) if field],
+                            [field for _, field, _, _ in string.Formatter().parse(translated) if field])
+
+
     def test_error_templates_are_available_in_the_contexts_used_at_runtime(self):
         from PySide6.QtCore import QTranslator
         from ok.ui.qt import resources

@@ -64,6 +64,42 @@ The child session uses the `windows` section to find and start the game, includi
 - **View only** blocks your mouse and keyboard from reaching the session while the
   agent runs, so a hand over the view cannot disturb a task.
 
+## Optional startup isolation (Windows, experimental)
+
+Open **Child session → Settings → Startup isolation → Advanced → Manage**.
+Select eligible entries, save, and turn on **Isolate selected items before login**.
+Review the list before each connection, including automatic connections. Cancel to
+leave the session stopped. With isolation off (default) or no selection, the
+existing startup guard runs as before. With a selection, the guard is replaced
+for that login. Agent-side process cleanup remains independent.
+
+The same Windows account shares its startup settings across desktops. During
+isolation, other logins to that account are affected too. Use a local console
+without other sessions. Only select programs you recognize. The inventory is
+filtered and cannot guarantee that a program has no other way to start.
+
+| Source | Temporary change |
+| --- | --- |
+| Current-user Run | Remove the selected value and retain its type and command |
+| User Startup folder | Move a local shortcut on the same volume |
+| Task Scheduler | Disable a single-action, single-logon task for the current user |
+| Packaged startup tasks | Change an enabled per-user MSIX State from 2 to 0 |
+
+MSIX state relies on Windows implementation details and may differ across builds.
+The worker uses the host's privileges. If preparation fails, the connection is
+blocked and rollback waits for Windows to confirm no child or other session remains.
+Disconnecting the viewer alone does not sign out. Reconnecting to the same
+child in the same host reuses its active isolation without disabling entries again.
+Sign out before switching modes.
+
+A separate Python process watches the host. If both stop, reopen the child-session
+page after sign-out or choose **Retry recovery after sign-out**. Keep the
+DPAPI-protected journal and any held shortcuts in
+`%LOCALAPPDATA%/ok-script/child_session/startup-isolation` until recovery finishes.
+A conflicting edit or an ambiguous interrupted write can leave a pending backup
+requiring manual inspection. Recovery cannot distinguish edits that leave exactly
+the same observable state, such as deleting a Run value that was already absent.
+
 ## Limitations
 
 - Tasks that call Win32 functions or Pynput on the host directly (for example to
