@@ -9,6 +9,10 @@ from ok.child_session.client import CONNECT_TIMEOUT
 from ok.child_session.protocol import AgentError
 
 
+class AgentBusy(AgentError):
+    """Existing work or clients prevent safe retirement."""
+
+
 @contextmanager
 def _ordinary_process(pid, session):
     """Pin the original process for the entire exchange, including the exit wait."""
@@ -41,7 +45,7 @@ def require_idle(executor):
     if (executor is None or executor.current_task is not None or executor.current_job is not None
             or executor.exclusive_owner is not None or executor._job_queue
             or any(t.running or t.enabled and not executor.paused for t in executor.get_all_tasks())):
-        raise AgentError('agent busy: stop active tasks and jobs before retrying')
+        raise AgentBusy('agent busy: stop active tasks and jobs before retrying')
 
 
 def retire_idle(client, executor, project, session, info, current):
@@ -82,7 +86,9 @@ def retire_idle(client, executor, project, session, info, current):
                 protocol.send_message(conn, dict(expected, cmd='retire_idle'))
                 reply, _ = protocol.read_message(reader)
                 if not matches(reply) or reply.get('retiring') is not True:
-                    raise AgentError('agent refused recovery: check active clients, held input and settings')
+                    if isinstance(reply, dict) and reply.get('busy') is True:
+                        raise AgentBusy('agent refused recovery: another client or input is active')
+                    raise AgentError('agent refused recovery: identity or elevation policy changed')
             # Process exit also releases the session-local singleton handle.
             if not exited(5000):
                 raise AgentError('timed out waiting for the original agent to exit')

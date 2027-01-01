@@ -4109,6 +4109,22 @@ Critical: sound even in silent mode</translation>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>Could not start the child-session agent: {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>The agent is busy. Stop tasks, release held input and close other clients before retrying.</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>Timed out waiting for a ready agent.</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>Administrator rights are required. Close the old agent when idle and retry.</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>Enable</translation>
         </message>

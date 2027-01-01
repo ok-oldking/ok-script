@@ -421,7 +421,7 @@ class Agent:
         # including a long capture or input even when its peer disconnects.
         with self._admission:
             if self._retiring or self.exit_event.is_set() or self._clients != {conn} or self._held:
-                return {'error': 'agent busy: release held input and close other clients before retrying'}
+                return {'busy': True, 'error': 'agent busy: release held input and close other clients before retrying'}
             if self.elevated or any(req.get(k) != v for k, v in self._identity().items()):
                 return {'error': 'agent identity changed'}
             with protocol.config_lock(self.project_dir):

@@ -4105,6 +4105,22 @@ Critical: sound even in silent mode</source>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>无法启动子会话代理程序，原因是 {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>代理程序正忙。请停止任务、松开按住的按键和鼠标按钮，并关闭其他客户端后重试。</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>等待代理程序就绪超时。</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>需要管理员权限。请在旧代理程序空闲时将其关闭，然后重试。</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>启用</translation>
         </message>

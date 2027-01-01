@@ -45,6 +45,12 @@ class TestTranslationFallback(unittest.TestCase):
             'StartTab': ['Please Start First'],
             'StartButton': ['Error', 'No Task to Run, Please Enable Task First!'],
             'MainWindow': ['Import failed: {error}'],
+            'ChildSessionTab': [
+                'Could not start the child-session agent: {error}',
+                'The agent is busy. Stop tasks, release held input and close other clients before retrying.',
+                'Timed out waiting for a ready agent.',
+                'Administrator rights are required. Close the old agent when idle and retry.',
+            ],
             'EditTaskTab': [
                 'Error deleting task: {error}', 'Error creating task: {error}', 'Error copying task: {error}',
                 'Could not find source file for {}', 'Failed to read source file: {}',

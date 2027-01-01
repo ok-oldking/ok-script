@@ -45,6 +45,10 @@ def _tr(text: str) -> str:
     return QCoreApplication.translate("ChildSessionTab", text)
 
 
+def _busy_message():
+    return _tr('The agent is busy. Stop tasks, release held input and close other clients before retrying.')
+
+
 def _mute_in_background() -> bool:
     """The 'Mute Game while in Background' basic option."""
     try:
@@ -238,11 +242,10 @@ class ChildSessionTab(QWidget):
         if key == 'elevate' and self.view.is_connected and self.device_manager.executor is not None:
             try:
                 recovery.require_idle(self.device_manager.executor)
-            except protocol.AgentError as exc:
+            except recovery.AgentBusy:
                 with QSignalBlocker(self.elevate_switch):
                     self.elevate_switch.setChecked(self.settings.get(key, True) is not False)
-                show_toast(self, _tr('Could not start the child-session agent: {error}').format(error=exc),
-                           tone='warning')
+                show_toast(self, _busy_message(), tone='warning')
                 return
         self.settings[key] = value
         if key == 'elevate':
@@ -505,7 +508,7 @@ class ChildSessionTab(QWidget):
             self._stopping = True
             self.view.disconnect_session()
         if self._agent_launch_error is None:
-            self._on_agent_launch_failed(self._launch_generation, 'timed out waiting for the agent')
+            self._on_agent_launch_failed(self._launch_generation, _tr('Timed out waiting for a ready agent.'))
 
     def _prepare_autostart(self):
         # Keep the fallback installed until a suitable agent responds.
@@ -578,11 +581,16 @@ class ChildSessionTab(QWidget):
             with protocol.launch_lock(self.project, session_id):
                 if self._agent_launch_is_current(generation) and not self._agent_responded:
                     self._launch_or_reuse(generation, elevate, session_id)
+        except recovery.AgentBusy as exc:
+            logger.warning(f'child session recovery blocked: {exc}')
+            self._report_agent_launch_failure(generation, _busy_message())
         except Exception as e:
             logger.error('child session agent launch worker failed', e)
             self._report_agent_launch_failure(generation, str(e))
 
     def _launch_or_reuse(self, generation, elevate, session_id):
+        logger.info(f'host agent check project={protocol.project_key(self.project)} session={session_id} '
+                    f'generation={generation} admin_required={elevate}')
         client = self.device_manager.child_session_client()
         info = client.probe()
         if not self._agent_launch_is_current(generation) or self._agent_responded:
@@ -604,7 +612,7 @@ class ChildSessionTab(QWidget):
             if issue:
                 reason = info.get('error') if isinstance(info, dict) else None
                 if elevate and isinstance(info, dict) and info.get('elevated') is False:
-                    reason = 'admin required: close the old agent when idle and retry with the updated agent'
+                    reason = _tr('Administrator rights are required. Close the old agent when idle and retry.')
                 self._report_agent_launch_failure(generation, reason or issue)
             elif '_connection' in info and info['_connection'] is not client.connection_id:
                 self._report_agent_launch_failure(generation, 'child-session agent instance changed')
@@ -627,6 +635,7 @@ class ChildSessionTab(QWidget):
         if not self._agent_launch_is_current(generation) or self._agent_responded or self._agent_launch_error is not None:
             return
         self._agent_launch_error = message
+        logger.warning(f'child session agent not ready generation={generation}: {message}')
         self.agent_launch_failed.emit(message)
         self.refresh()
         self._clear_error_toast()

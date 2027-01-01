@@ -4103,6 +4103,22 @@ Critical: sound even in silent mode</source>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>子セッションのエージェントを起動できませんでした（{error}）</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>エージェントは使用中です。タスクを停止し、押しているキーやマウスボタンを離し、他のクライアントを閉じてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>エージェントの準備が整う前にタイムアウトしました。</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>管理者権限が必要です。以前のエージェントが待機状態になってから終了し、再試行してください。</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>有効にする</translation>
         </message>
