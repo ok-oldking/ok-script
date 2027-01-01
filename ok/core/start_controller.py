@@ -518,7 +518,8 @@ class StartController:
                 return False
             logger.info(f'starting game in the child session {path} {args or ""}')
             try:
-                client.call('launch', path=path, args=args or '', cwd=os.path.dirname(path))
+                client.call('launch', expected_connection=connection, path=path, args=args or '',
+                            cwd=os.path.dirname(path))
             except AgentError as e:
                 logger.error(f'child session launch failed: {e}')
                 communicate.starting_emulator.emit(True, self.tr("Start game failed, please start game first"), 0)

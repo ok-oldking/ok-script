@@ -125,12 +125,16 @@ class AgentClient:
         logger.info(f'connected to child-session agent pid={identity.pid} session={identity.session} '
                     f'elevated={reply.get("elevated")}')
 
-    def request(self, cmd: str, **kwargs):
+    def request(self, cmd: str, *, expected_connection=None, **kwargs):
         """Send one command; returns ``(reply, payload)``. Raises AgentError."""
+        # A failed write or missing reply does not tell us whether the agent acted.
+        attempts = self.attempts if cmd in ('ping', 'window_info', 'top_windows', 'frame') else 1
         with self._lock:
-            for attempt in range(1, self.attempts + 1):
+            for attempt in range(1, attempts + 1):
                 try:
                     self._connect()
+                    if expected_connection is not None and self.connection_id is not expected_connection:
+                        raise AgentNotReady('child-session connection changed before command dispatch')
                     protocol.send_message(self._sock, dict(kwargs, cmd=cmd))
                     reply, payload = protocol.read_message(self._reader)
                     if self.windows_session and cmd in ('ping', 'window_info'):
@@ -145,7 +149,7 @@ class AgentClient:
                     raise
                 except (OSError, ConnectionError, ValueError) as e:
                     self.close()
-                    if attempt == self.attempts:
+                    if attempt == attempts:
                         self.last_error = str(e)
                         raise AgentError(f'child-session agent call {cmd} failed: {e}') from e
             if reply.get('error'):

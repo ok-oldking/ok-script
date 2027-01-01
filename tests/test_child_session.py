@@ -1871,6 +1871,20 @@ class TestAgentClientElevation(unittest.TestCase):
             self.assertFalse(self.client.wait_until_reachable(1, cancelled=Mock(side_effect=[False, True])))
             clock.sleep.assert_not_called()
 
+    def test_lost_ping_reply_can_reconnect_and_validate_again(self):
+        hello = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        self.read.side_effect = [hello, ConnectionError('reply lost'), hello, hello]
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.assertEqual(['hello', 'ping', 'hello', 'ping'], self.sent_commands())
+
+    def test_launch_cannot_cross_a_reconnect_after_the_last_ping(self):
+        self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
+        self.client.call('ping')
+        connection = self.client.connection_id
+        self.client.agent_info.return_value['token'] = 'replacement'
+        self.assertIsNone(self.client.try_call('launch', path='app.exe', expected_connection=connection))
+        self.assertEqual(['hello', 'ping', 'hello'], self.sent_commands())
+
     def test_lost_reply_must_not_replay_side_effects_on_replacement(self):
         hello = ({'ok': True, 'session': 42, 'elevated': True}, None)
         for cmd, args in (('click', {'x': 1, 'y': 2}), ('launch', {'path': 'app.exe'})):
