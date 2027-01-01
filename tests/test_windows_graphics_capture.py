@@ -366,7 +366,8 @@ class TestWindowsGraphicsCaptureGetFrame(unittest.TestCase):
         method.session.last_frame_time = time.time()
         method.start_or_stop = lambda: True
         method.crop_image = lambda captured: captured
-        method.hwnd_window = None
+        method._hwnd_window = SimpleNamespace(exists=True, capture_target_signature=1)
+        method.capture_target_signature = 1
         method.contexts = []
         return method
 
