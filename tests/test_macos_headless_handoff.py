@@ -58,6 +58,31 @@ def setup(monkeypatch):
     return controller, target, interaction, manager, task, executor
 
 
+@pytest.mark.parametrize("start_exe", [True, False])
+def test_child_task_uses_only_the_macos_device_path(monkeypatch, start_exe):
+    controller, _, interaction, manager, task, executor = setup(monkeypatch)
+    monkeypatch.setattr(module, "IS_WINDOWS", False)
+    controller.start_exe = start_exe
+    controller.check_auto_hdr = controller._start_gpu_driver_post_processing_check = Mock()
+    controller.resize_to_requested_size = Mock()
+    manager.child_session_config = {"agent_uid": 502}
+    manager.uses_child_session = lambda: True
+    manager.do_refresh = manager.do_start = Mock()
+    manager.child_session_client = Mock()
+    agent = manager.child_session_client.return_value
+    agent.call.side_effect = [{"ok": True}, {"ok": True, "foreground": True}]
+    assert controller.do_start(task)
+    assert task.enabled
+    executor.start.assert_called_once()
+    manager.prepare_macos_capture.assert_not_called()
+    interaction.on_run.assert_not_called()
+    if start_exe:
+        assert [call.args[0] for call in agent.call.call_args_list] == ["ping", "window_info"]
+        agent.frame.assert_called_once()
+    else:
+        manager.child_session_client.assert_not_called()
+
+
 def test_headless_start_preflights_before_queueing_and_never_activates(monkeypatch):
     controller, target, interaction, manager, task, executor = setup(monkeypatch)
     assert controller.do_start(task)

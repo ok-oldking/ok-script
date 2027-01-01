@@ -147,6 +147,19 @@ def remove_autostart(project: str) -> bool:
         return False
 
 
+def can_change_permissions(executor):
+    # A GUI settings change must not wait behind a queue handoff.
+    if not executor.lock.acquire(blocking=False):
+        return False
+    try:
+        return not (executor.current_task is not None or executor.current_job is not None
+                    or executor.exclusive_owner is not None or executor._job_queue or executor.onetime_task_queue
+                    or any(task.enabled for task in executor.onetime_tasks)
+                    or any(task.running or task.enabled and not executor.paused for task in executor.get_all_tasks()))
+    finally:
+        executor.lock.release()
+
+
 def sign_out_child_session(client=None) -> bool:
     """Sign out this user's child session, which closes the game in it.
 
@@ -154,12 +167,18 @@ def sign_out_child_session(client=None) -> bool:
     crashed), so then the agent inside the session signs it out itself.
     """
     from ok.child_session import win_api
+    previous = getattr(client, 'verified_session', None)
     session = win_api.child_session_id()
     if session is not None and win_api.logoff(session, wait=False):
         logger.info(f'signed out child session {session}')
         return True
-    if client is not None and client.try_call('sign_out') is not None:
-        logger.info(f'child session {session} signs itself out through the agent')
+    # A failed WTS call must not redirect the fallback to a newly connected session.
+    target = session if session is not None else previous
+    if client is None or target is None:
+        return False
+    reply = client.try_call('sign_out', expected_session=target)
+    if isinstance(reply, dict) and reply.get('ok') is True and reply.get('unknown', False) is False:
+        logger.info('child session agent accepted the sign-out request')
         return True
     if session is not None:
         logger.warning(f'could not sign out child session {session}')
@@ -182,9 +201,10 @@ def write_agent_config(project: str, windows_config: dict, close_apps, elevate: 
     data = {
         'window': window_spec(windows_config),
         'close_apps': [str(name) for name in (close_apps or []) if str(name).strip()],
-        'elevate': bool(elevate),
+        'elevate': elevate is not False,
     }
-    protocol.write_json(protocol.config_file(project), data)
+    with protocol.config_lock(project):
+        protocol.write_json(protocol.config_file(project), data)
     return data
 
 

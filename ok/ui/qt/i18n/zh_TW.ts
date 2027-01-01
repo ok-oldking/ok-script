@@ -4103,6 +4103,22 @@ Critical: sound even in silent mode</source>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>無法啟動子工作階段代理程式，原因是 {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>代理程式忙碌中。請停止工作、放開按住的按鍵和滑鼠按鈕，並關閉其他用戶端後再試。</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>等待代理程式就緒逾時。</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>需要系統管理員權限。請在舊代理程式閒置時將其關閉，然後再試。</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>啟用</translation>
         </message>
@@ -4139,8 +4155,8 @@ Critical: sound even in silent mode</source>
             <translation>以系統管理員身分執行代理程式</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>遊戲以系統管理員身分執行時需要；每次工作階段登入時 Windows 會詢問一次。</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>遊戲以系統管理員身分執行時需開啟此選項。Windows 可能會在主機或子工作階段中顯示 UAC 提示。</translation>
         </message>
         <message>
             <source>Close in the child session</source>

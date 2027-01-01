@@ -4103,6 +4103,22 @@ Critical: sound even in silent mode</source>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>子セッションのエージェントを起動できませんでした（{error}）</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>エージェントは使用中です。タスクを停止し、押しているキーやマウスボタンを離し、他のクライアントを閉じてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>エージェントの準備が整う前にタイムアウトしました。</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>管理者権限が必要です。以前のエージェントが待機状態になってから終了し、再試行してください。</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>有効にする</translation>
         </message>
@@ -4139,8 +4155,8 @@ Critical: sound even in silent mode</source>
             <translation>エージェントを管理者として実行</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>ゲームが管理者として実行される場合に必要です。セッションのサインインごとに Windows が一度確認します。</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>ゲームを管理者として実行する場合に必要です。ホストまたは子セッションで Windows の UAC 確認画面が表示されることがあります。</translation>
         </message>
         <message>
             <source>Close in the child session</source>

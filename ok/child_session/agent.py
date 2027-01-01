@@ -5,10 +5,10 @@ launch, capture and input to the host ok-script over localhost TCP:
 
     pythonw.exe <ok>/child_session/agent.py --project <project dir>
 
-It exits at once outside a child session, relaunches itself elevated when configured
-(one UAC prompt inside the child session), closes the configured startup apps and the
-error boxes of Windows system apps in its own session only, and writes its port and
-token to a per-project file in ``%LOCALAPPDATA%``.
+It exits at once outside a child session. When elevation is required, the Startup
+process requests elevation once and exits even if the request fails. Only an agent
+with sufficient rights publishes its port and token in ``%LOCALAPPDATA%`` and closes
+configured startup apps and system error boxes in its own session.
 """
 
 import argparse
@@ -64,21 +64,27 @@ def _use_physical_pixels() -> None:
 def main(argv=None):
     parser = argparse.ArgumentParser(description='ok-script child-session agent')
     parser.add_argument('--project', required=True)
-    parser.add_argument('--elevated', action='store_true', help='internal: this is the elevated relaunch')
+    elevation = parser.add_mutually_exclusive_group()
+    elevation.add_argument('--elevated', action='store_true',
+                           help='internal: require admin rights without another elevation prompt')
     parser.add_argument('--any-session', action='store_true', help='testing: run outside a child session')
     parser.add_argument('--launch-in-session', type=int, default=None,
                         help='internal: SYSTEM helper mode to spawn the agent inside the given session id')
     parser.add_argument('--launch-helper', type=int, default=None,
                         help='internal: elevated host helper mode to schedule the one-shot SYSTEM launch')
-    parser.add_argument('--no-elevate', action='store_true',
-                        help='internal: do not request linked elevated token when spawning into the child session')
+    elevation.add_argument('--no-elevate', action='store_true',
+                           help='internal: do not request elevation, even if the configuration changes')
     args = parser.parse_args(argv)
     _use_physical_pixels()
     project_dir = os.path.abspath(args.project)
-    _boot_log(f'start {sys.executable} project={project_dir} elevated_flag={args.elevated} '
-              f'launch_in_session={args.launch_in_session} launch_helper={args.launch_helper}')
     try:
         _bootstrap(project_dir)
+        from ok.child_session import protocol
+        source = ('SYSTEM' if args.launch_in_session is not None else 'host helper' if args.launch_helper is not None
+                  else 'direct or elevated relaunch' if args.elevated or args.no_elevate else 'Startup or manual')
+        _boot_log(f'source={source} project={protocol.project_key(project_dir)} elevated_flag={args.elevated} '
+                  f'no_elevate={args.no_elevate} launch_in_session={args.launch_in_session} '
+                  f'launch_helper={args.launch_helper}')
         if args.launch_in_session is not None:
             from ok.child_session import host, launcher
             deadline = time.monotonic() + 12.0
@@ -103,7 +109,8 @@ def main(argv=None):
             _boot_log(f'launch-helper result ok={ok} msg={msg}')
             return 0 if ok else 1
         from ok.child_session.agent_server import run
-        return run(project_dir, elevated_relaunch=args.elevated, any_session=args.any_session)
+        return run(project_dir, elevated_relaunch=args.elevated, any_session=args.any_session,
+                   no_elevate=args.no_elevate)
     except BaseException:
         _boot_log('crashed:\n' + traceback.format_exc())
         raise

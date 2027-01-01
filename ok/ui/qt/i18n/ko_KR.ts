@@ -4108,6 +4108,22 @@ Critical: sound even in silent mode</source>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>하위 세션 에이전트를 시작할 수 없습니다. {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>에이전트가 사용 중입니다. 작업을 중지하고 누른 키와 마우스 버튼을 놓은 후 다른 클라이언트를 닫고 다시 시도하세요.</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>에이전트 준비 대기 시간이 초과되었습니다.</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>관리자 권한이 필요합니다. 기존 에이전트가 유휴 상태일 때 종료하고 다시 시도하세요.</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>사용</translation>
         </message>
@@ -4144,8 +4160,8 @@ Critical: sound even in silent mode</source>
             <translation>에이전트를 관리자로 실행</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>게임이 관리자로 실행될 때 필요합니다. 세션 로그인마다 Windows가 한 번 묻습니다.</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>게임을 관리자 권한으로 실행할 때 필요합니다. 호스트 또는 자식 세션에 Windows UAC 확인 창이 표시될 수 있습니다.</translation>
         </message>
         <message>
             <source>Close in the child session</source>

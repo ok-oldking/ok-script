@@ -48,16 +48,311 @@ class TestStartController(unittest.TestCase):
         controller.starting = False
         return controller
 
+    def mock_windows_session(self, elevate=True):
+        import ok.child_session as package
+        self.enterContext(patch.object(start_controller_module, 'IS_WINDOWS', True))
+        host = SimpleNamespace(settings=lambda: {'elevate': elevate}, project_dir=lambda: 'project')
+        api = SimpleNamespace(child_session_id=lambda: 42)
+        self.enterContext(patch.object(package, 'host', host, create=True))
+        self.enterContext(patch.object(package, 'win_api', api, create=True))
+
     def test_child_agent_wait_covers_shortcut_fallback_and_preserves_longer_timeouts(self):
+        self.mock_windows_session()
         controller = self.make_controller()
         with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
             client = og.device_manager.child_session_client.return_value
-            client.try_call.return_value = None
+            client.probe.return_value = None
             client.wait_until_reachable.return_value = False
             for configured, expected in ((120, 300), (400, 400)):
                 controller.start_timeout = configured
                 self.assertFalse(controller._start_child_session({}))
                 client.wait_until_reachable.assert_called_with(expected, controller.exit_event, controller._cancelled)
+            client.call.assert_not_called()
+
+    def test_child_task_cannot_launch_through_ordinary_agent_when_admin_required(self):
+        from ok.child_session.client import AgentClient
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller._wait_until_started_window_stable = Mock(return_value=True)
+        controller._wait_until_device_ready = Mock(return_value=True)
+        client = AgentClient('project')
+        self.addCleanup(client.close)
+        info = {'session': 42, 'elevated': False}
+        client.agent_info = Mock(return_value=dict(info, pid=7, port=12345, token='test'))
+        client.wait_until_reachable = Mock(return_value=False)
+        with patch.object(start_controller_module, 'og') as og, \
+                patch.object(start_controller_module, 'communicate') as signals, \
+                patch('socket.create_connection'), patch('ok.child_session.protocol.send_message') as send, \
+                patch('ok.child_session.protocol.read_message', return_value=(dict(info, ok=True), None)):
+            og.device_manager.child_session_client.return_value = client
+            og.device_manager.hwnd_window = None
+            og.device_manager.get_exe_path.return_value = r'C:\app.exe'
+            started = controller._start_child_session({'device': 'windows'})
+        self.assertNotIn('launch', [call.args[1]['cmd'] for call in send.call_args_list])
+        self.assertFalse(started)
+        signals.child_session_connect.emit.assert_called_once()
+        client.wait_until_reachable.assert_not_called()
+        og.device_manager.do_refresh.assert_not_called()
+
+    def test_child_agent_is_required_even_when_executable_launch_is_disabled(self):
+        from ok.child_session import protocol
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller.start_exe = False
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            og.executor.exclusive_owner = None
+            og.device_manager.child_session_config = {'enabled': True}
+            og.device_manager.uses_child_session.return_value = True
+            client = og.device_manager.child_session_client.return_value
+            client.probe.return_value = dict(error=protocol.ADMIN_REQUIRED, session=42, elevated=False)
+            self.assertFalse(controller._do_start())
+            client.wait_until_reachable.assert_not_called()
+            og.executor.start.assert_not_called()
+
+    def test_paused_and_queued_child_tasks_require_ready_agent(self):
+        self.mock_windows_session()
+        controller = self.make_controller()
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            og.executor.exclusive_owner = None
+            og.executor.current_task = Mock()
+            og.device_manager.child_session_config = {'enabled': True}
+            og.device_manager.uses_child_session.return_value = True
+            client = og.device_manager.child_session_client.return_value
+            client.probe.return_value = dict(ok=True, session=42, elevated=False, _connection=client.connection_id)
+            for paused in (True, False):
+                task = Mock(enabled=paused, paused=paused)
+                self.assertFalse(controller._do_start(task))
+                task.unpause.assert_not_called()
+                task.info_clear.assert_not_called()
+            self.assertEqual(2, client.probe.call_count)
+            client.wait_until_reachable.assert_not_called()
+            og.executor.start.assert_not_called()
+
+    def test_child_task_rechecks_agent_and_connection_after_wait(self):
+        self.mock_windows_session()
+        controller = self.make_controller()
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            client = og.device_manager.child_session_client.return_value
+            client.wait_until_reachable.return_value = True
+            for reply in (dict(ok=True, session=42, elevated=False, _connection=client.connection_id),
+                          dict(ok=True, session=42, elevated=True), None):
+                with self.subTest(reply=reply):
+                    client.probe.side_effect = [None, reply]
+                    self.assertFalse(controller._start_child_session({}))
+                    client.wait_until_reachable.assert_called_once()
+                    client.wait_until_reachable.reset_mock()
+                    og.device_manager.do_refresh.assert_not_called()
+                    client.call.assert_not_called()
+
+    def test_tasks_page_blocks_resume_through_ordinary_agent(self):
+        self.check_page_resume(child=True, elevated=False)
+
+    def test_tasks_page_resumes_with_admin_agent(self):
+        self.check_page_resume(child=True, elevated=True)
+
+    def test_tasks_page_resumes_local_task_without_agent(self):
+        self.check_page_resume(child=False, elevated=False)
+
+    def check_page_resume(self, *, child, elevated):
+        from ok.ui.qt.tasks import tasks_page
+
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller.handler.post.side_effect = lambda callback: callback()
+        with patch.object(start_controller_module, 'og') as og, patch.object(tasks_page, 'og', og), \
+                patch.object(start_controller_module, 'communicate'):
+            og.app.start_controller = controller
+            og.executor.exclusive_owner = None
+            manager = og.device_manager
+            manager.child_session_config = {'enabled': True}
+            client = manager.child_session_client.return_value
+            manager.uses_child_session.return_value = child
+            client.probe.return_value = dict(ok=True, session=42, elevated=elevated, _connection=client.connection_id)
+            task = Mock(enabled=True, paused=True, first_run_alert=None)
+            tasks_page.start_task(task, None)
+            if child and not elevated:
+                task.unpause.assert_not_called()
+                tasks_page.stop_task(task)
+                task.disable.assert_called_once_with()
+            task.unpause.assert_called_once_with()
+            if not child:
+                client.probe.assert_not_called()
+
+    def test_child_launch_rejects_disconnect_immediately_after_first_ping(self):
+        from ok.child_session.client import AgentClient
+
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller._wait_until_started_window_stable = Mock(return_value=True)
+        controller._wait_until_device_ready = Mock(return_value=True)
+        client = AgentClient('project')
+        self.addCleanup(client.close)
+        state = dict(session=42, pid=7, port=12345, token='test')
+        client.agent_info = lambda: state.copy()
+
+        def after_probe():
+            # The UI can close the shared socket after the ping releases its lock.
+            if state['pid'] == 7 and client.connection_id is not None:
+                client.close()
+                state.update(pid=8, port=12346)
+            return False
+
+        def reply(reader):
+            return dict(ok=True, session=42, elevated=True, agent_pid=state['pid']), None
+
+        controller._cancelled = after_probe
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'), \
+                patch('socket.create_connection'), patch('ok.child_session.protocol.send_message') as send, \
+                patch('ok.child_session.protocol.read_message', side_effect=reply):
+            manager = og.device_manager
+            manager.child_session_client.return_value = client
+            manager.hwnd_window = None
+            manager.get_exe_path.return_value = 'game.exe'
+            started = controller._start_child_session({'device': 'windows'})
+        self.assertEqual(8, state['pid'])
+        self.assertNotIn('launch', [call.args[1]['cmd'] for call in send.call_args_list])
+        self.assertFalse(started)
+
+    def test_child_task_rejects_agent_replaced_during_refresh(self):
+        self.mock_windows_session()
+        controller = self.make_controller()
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            manager = og.device_manager
+            manager.hwnd_window = None
+            manager.get_exe_path.return_value = r'C:\app.exe'
+            client = manager.child_session_client.return_value
+            client.probe.side_effect = lambda window=False: dict(
+                ok=True, session=42, elevated=True, exists=False, _connection=client.connection_id)
+            manager.do_refresh.side_effect = lambda current: setattr(client, 'connection_id', object())
+            self.assertFalse(controller._start_child_session({'device': 'windows'}))
+            manager.do_refresh.assert_called_once()
+            client.call.assert_not_called()
+
+    def test_launch_ignores_cached_absence_after_agent_recovery(self):
+        from ok.child_session.protocol import AgentError
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller._wait_until_device_ready = Mock(return_value=True)
+        controller._wait_until_started_window_stable = Mock(return_value=True)
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            manager = og.device_manager
+            client = manager.child_session_client.return_value
+            window = manager.hwnd_window = ChildSessionWindow(client, controller.exit_event)
+            client.call.side_effect = [AgentError('requires admin'), {'ok': True}]
+            self.assertFalse(window.exists)
+            manager.get_exe_path.return_value = 'game.exe'
+            client.connection_id = object()
+            ready = dict(ok=True, session=42, elevated=True, _connection=client.connection_id)
+            client.probe.side_effect = lambda window=False: dict(ready, exists=True) if window else ready
+            self.assertTrue(controller._start_child_session({'device': 'windows'}))
+            client.probe.assert_any_call(window=True)
+            self.assertNotIn('launch', [call.args[0] for call in client.call.call_args_list])
+            manager.get_exe_path.assert_not_called()
+
+    def test_launch_requires_explicit_window_absence_on_verified_connection(self):
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller._wait_until_device_ready = Mock(return_value=True)
+        controller._wait_until_started_window_stable = Mock(return_value=True)
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            manager = og.device_manager
+            manager.hwnd_window = None
+            manager.get_exe_path.return_value = 'game.exe'
+            client = manager.child_session_client.return_value
+            ready = dict(ok=True, session=42, elevated=True, _connection=client.connection_id)
+            for report in (None, ready, dict(ready, exists=0), dict(ready, exists=False, error='unavailable'),
+                           dict(ready, exists=False, _connection=object())):
+                with self.subTest(report=report):
+                    client.probe.side_effect = lambda window=False: report if window else ready
+                    self.assertFalse(controller._start_child_session({'device': 'windows'}))
+                    client.call.assert_not_called()
+                    manager.get_exe_path.assert_not_called()
+
+    def test_child_launch_uses_the_connection_verified_after_wait(self):
+        self.mock_windows_session()
+        controller = self.make_controller()
+        controller._wait_until_started_window_stable = Mock(return_value=True)
+        controller._wait_until_device_ready = Mock(return_value=True)
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            manager = og.device_manager
+            manager.hwnd_window = None
+            manager.get_exe_path.return_value = 'game.exe'
+            client = manager.child_session_client.return_value
+            client.connection_id = object()
+            ready = dict(ok=True, session=42, elevated=True, _connection=client.connection_id)
+            client.probe.side_effect = [None, ready, dict(ready, exists=False), ready]
+            client.wait_until_reachable.return_value = True
+            self.assertTrue(controller._start_child_session({'device': 'windows'}))
+            client.call.assert_called_once()
+            self.assertEqual(('launch',), client.call.call_args.args)
+            self.assertIs(client.connection_id, client.call.call_args.kwargs['expected_connection'])
+
+    def test_front_only_reaches_the_agent_that_reported_the_window(self):
+        from ok.child_session.client import AgentClient
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+
+        self.mock_windows_session()
+        for replace in (False, True):
+            with self.subTest(replace=replace), patch.object(start_controller_module, 'og') as og, \
+                    patch.object(start_controller_module, 'communicate'), patch('socket.create_connection'), \
+                    patch('ok.child_session.protocol.send_message') as send, \
+                    patch('ok.child_session.protocol.read_message') as read:
+                controller = self.make_controller()
+                client = AgentClient('project')
+                self.addCleanup(client.close)
+                state = dict(session=42, pid=7, port=12345, token='test')
+                client.agent_info = lambda: state.copy()
+                read.side_effect = lambda reader: (dict(ok=True, session=42, elevated=True,
+                                                       agent_pid=state['pid'], exists=True), None)
+                manager = og.device_manager
+                manager.child_session_client.return_value = client
+                window = manager.hwnd_window = ChildSessionWindow(client, controller.exit_event)
+                controller._wait_until_device_ready = Mock(return_value=True)
+                bring_to_front = window.bring_to_front
+
+                def dispatch(**kwargs):
+                    # Replace the published agent after controller checks, before the socket write.
+                    if replace:
+                        state.update(pid=8, port=12346)
+                    return bring_to_front(**kwargs)
+
+                window.bring_to_front = dispatch
+                started = controller._start_child_session({'device': 'windows'})
+                commands = [call.args[1]['cmd'] for call in send.call_args_list]
+                self.assertIn('window_info', commands)
+                self.assertEqual(0 if replace else 1, commands.count('front'))
+                self.assertEqual(not replace, started)
+
+    def test_cancel_while_waiting_for_device_prevents_front(self):
+        self.mock_windows_session()
+        controller = self.make_controller()
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            manager = og.device_manager
+            manager.hwnd_window.is_child_session = True
+            client = manager.child_session_client.return_value
+            client.probe.return_value = dict(ok=True, session=42, elevated=True, exists=True,
+                                             _connection=client.connection_id)
+
+            def cancel(**kwargs):
+                controller.cancel_start()
+                return True
+
+            controller._wait_until_device_ready = cancel
+            self.assertFalse(controller._start_child_session({'device': 'windows'}))
+            manager.hwnd_window.bring_to_front.assert_not_called()
+
+    def test_child_task_accepts_ordinary_agent_only_when_allowed(self):
+        self.mock_windows_session(elevate=False)
+        controller = self.make_controller()
+        controller._wait_until_device_ready = Mock(return_value=True)
+        with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'):
+            client = og.device_manager.child_session_client.return_value
+            client.probe.return_value = dict(ok=True, session=42, elevated=False, exists=True,
+                                             _connection=client.connection_id)
+            self.assertTrue(controller._start_child_session({'device': 'windows'}))
+            client.wait_until_reachable.assert_not_called()
             client.call.assert_not_called()
 
     def test_start_marks_starting_before_background_handler_runs(self):

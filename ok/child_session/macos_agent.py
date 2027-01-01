@@ -23,6 +23,7 @@ class MacOSAgentClient(AgentClient):
     # A disconnected command may already have posted an event. Never replay it.
     attempts = 1
     strict_input = True
+    windows_session = False
 
     def __init__(self, config, target):
         path = config.get("socket_path")
@@ -42,9 +43,9 @@ class MacOSAgentClient(AgentClient):
         if self._sock is not None:
             return
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.settimeout(CALL_TIMEOUT)
         self._sock = sock
         try:
+            sock.settimeout(CALL_TIMEOUT)
             sock.connect(self.path)
             if _peer_uid(sock) != self.uid or self.uid == os.getuid():
                 raise AgentError("unexpected child agent owner")
@@ -54,9 +55,15 @@ class MacOSAgentClient(AgentClient):
             if not reply.get("ok") or reply.get("platform") != "darwin":
                 raise AgentError(reply.get("error") or "invalid child agent handshake")
             self.capabilities = frozenset(reply.get("capabilities", ()))
+            self.connection_id = object()
         except Exception:
             self.close()
             raise
+
+    def close(self):
+        with self._lock:
+            super().close()
+            self.capabilities = frozenset()
 
     def quit_game(self):
         """Only request a graceful quit of the bound target, never kill a local fallback."""

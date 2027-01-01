@@ -4107,6 +4107,22 @@ Crítica: sonar incluso en modo silencio</translation>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>No se pudo iniciar el agente de la sesión secundaria. {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>El agente está ocupado. Detén las tareas, suelta las teclas y los botones del ratón y cierra los demás clientes antes de volver a intentarlo.</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>Se agotó el tiempo de espera para que el agente estuviera listo.</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>Se necesitan permisos de administrador. Cierra el agente anterior cuando esté inactivo y vuelve a intentarlo.</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>Activar</translation>
         </message>
@@ -4143,8 +4159,8 @@ Crítica: sonar incluso en modo silencio</translation>
             <translation>Ejecutar el agente como administrador</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>Necesario si el juego se ejecuta como administrador; Windows lo pregunta una vez por inicio de sesión.</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>Necesario si el juego se ejecuta como administrador. Windows puede mostrar un aviso de UAC en el equipo anfitrión o en la sesión secundaria.</translation>
         </message>
         <message>
             <source>Close in the child session</source>
