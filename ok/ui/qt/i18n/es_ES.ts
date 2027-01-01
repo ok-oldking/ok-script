@@ -4298,6 +4298,14 @@ Crítica: sonar incluso en modo silencio</translation>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>El servicio de Escritorio remoto no se reinició. Vuelve a iniciar la sesión secundaria más tarde.</translation>
         </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>Pantalla completa</translation>
+        </message>
+        <message>
+            <source>Exit Fullscreen</source>
+            <translation>Salir de pantalla completa</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>

@@ -4294,6 +4294,14 @@ Critical: sound even in silent mode</source>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>リモート デスクトップ サービスが再起動しませんでした。後でもう一度子セッションを開始してください。</translation>
         </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>全画面</translation>
+        </message>
+        <message>
+            <source>Exit Fullscreen</source>
+            <translation>全画面を終了</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
