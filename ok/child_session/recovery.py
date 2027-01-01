@@ -87,12 +87,12 @@ def retire_idle(client, executor, project, session, info, current):
     key = protocol.project_key(project)
     if (not isinstance(info, dict) or info.get('retire_idle') is not True
             or not isinstance(info.get('instance'), str) or not info['instance']
-            or type(info.get('pid')) is not int or info['pid'] <= 0 or info.get('project') != key
+            or type(info.get('agent_pid')) is not int or info['agent_pid'] <= 0 or info.get('project') != key
             or type(session) is not int or session <= 0 or type(info.get('session')) is not int
             or info['session'] != session or info.get('elevated') is not False
             or protocol.project_key(client.project_dir) != key):
         raise AgentError('cannot confirm agent identity or idle retirement support')
-    expected = {k: info[k] for k in ('pid', 'session', 'project', 'instance', 'elevated')}
+    expected = {k: info[k] for k in ('agent_pid', 'session', 'project', 'instance', 'elevated')}
 
     def check_current():
         if (not current() or win_api.child_session_id() != session
@@ -107,10 +107,10 @@ def retire_idle(client, executor, project, session, info, current):
 
     check_current()
     identity = client._identity()
-    if (identity is None or identity.pid != expected['pid'] or identity.instance != expected['instance']
-            or identity.session != session or not identity.require_admin):
+    if (identity is None or identity.agent_pid != expected['agent_pid']
+            or identity.instance != expected['instance'] or identity.session != session or not identity.require_admin):
         raise AgentError('agent changed before recovery')
-    with _ordinary_process(identity.pid, session) as exited:
+    with _ordinary_process(identity.agent_pid, session) as exited:
         try:
             with _reserve_client(client), \
                     socket.create_connection((protocol.HOST, identity.port), timeout=CONNECT_TIMEOUT) as conn, \

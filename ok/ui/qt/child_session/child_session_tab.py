@@ -602,7 +602,7 @@ class ChildSessionTab(QWidget):
             self._report_agent_launch_failure(generation, 'Windows child session changed')
             return
         if elevate and isinstance(info, dict) and info.get('retire_idle') is True and info.get('elevated') is False:
-            logger.info(f'requesting idle agent retirement pid={info.get("pid")} session={session_id}')
+            logger.info(f'requesting idle agent retirement agent_pid={info.get("agent_pid")} session={session_id}')
             recovery.retire_idle(client, self.device_manager.executor, self.project, session_id, info,
                                  lambda: self._agent_launch_is_current(generation) and not self._agent_responded)
             logger.info(f'idle agent exited in session {session_id}, requesting admin launch')

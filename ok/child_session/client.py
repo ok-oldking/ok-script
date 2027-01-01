@@ -19,7 +19,7 @@ CALL_TIMEOUT = 15
 
 @dataclass(frozen=True)
 class _AgentIdentity:
-    pid: int
+    agent_pid: int
     port: int
     token: str = field(repr=False)
     session: int
@@ -34,7 +34,7 @@ class AgentNotReady(AgentError):
         super().__init__(reason)
         self.status = {'error': reason}
         if isinstance(reply, dict):
-            for field in ('session', 'elevated', 'project', 'pid', 'version', 'instance'):
+            for field in ('session', 'elevated', 'project', 'agent_pid', 'version', 'instance'):
                 if field in reply:
                     self.status[field] = reply[field]
 
@@ -92,13 +92,14 @@ class AgentClient:
                 or not isinstance(reply, dict) or reply.get('instance') != identity.instance):
             raise AgentNotReady('child session, agent or elevation requirement changed')
         issue = protocol.agent_issue(reply, session, self.project_dir, identity.require_admin,
-                                     pid=identity.pid, window=window)
+                                     agent_pid=identity.agent_pid, window=window)
         if issue:
             error = AgentNotReady(issue, reply)
             if (identity.require_admin and reply.get('elevated') is False and reply.get('retire_idle') is True
                     and isinstance(identity.instance, str) and identity.instance
-                    and reply.get('pid') == identity.pid and 'project' in reply
-                    and protocol.agent_issue(reply, session, self.project_dir, False, pid=identity.pid) is None):
+                    and reply.get('agent_pid') == identity.agent_pid and 'project' in reply
+                    and protocol.agent_issue(reply, session, self.project_dir, False,
+                                             agent_pid=identity.agent_pid) is None):
                 error.status['retire_idle'] = True
             raise error
 
@@ -131,7 +132,7 @@ class AgentClient:
             raise
         self._agent = identity
         self.connection_id = object()
-        logger.info(f'connected to child-session agent pid={identity.pid} session={identity.session} '
+        logger.info(f'connected to child-session agent, agent_pid={identity.agent_pid} session={identity.session} '
                     f'elevated={reply.get("elevated")}')
 
     def request(self, cmd: str, *, expected_connection=None, **kwargs):

@@ -5,7 +5,7 @@ import sys
 import threading
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -45,6 +45,13 @@ def test_pin_only_an_ordinary_process_for_the_same_user_and_session(monkeypatch,
     process.Close.assert_called_once()
 
 
+def _publish_state(agent, port):
+    with patch('socket.socket') as server:
+        server.return_value.getsockname.return_value = (protocol.HOST, port)
+        agent._listen()
+    return protocol.read_json(protocol.agent_file(agent.project_dir))
+
+
 @pytest.fixture
 def pair(tmp_path, monkeypatch):
     project = str(tmp_path)
@@ -58,9 +65,8 @@ def pair(tmp_path, monkeypatch):
     agent = agent_server.Agent(project, Mock())
     agent.window = Mock(hwnd=1)
     client = AgentClient(project)
-    state = dict(agent._identity(), port=12345, token=agent.token)
+    state = _publish_state(agent, 12345)
     path = protocol.agent_file(project)
-    protocol.write_json(path, state)
     executor = SimpleNamespace(current_task=None, current_job=None, exclusive_owner=None, _job_queue=[],
                                get_all_tasks=lambda: [], paused=True)
     threads = []
@@ -113,13 +119,46 @@ def pair(tmp_path, monkeypatch):
 
 
 def test_idle_agent_stops_admitting_clients_and_releases_its_state(pair):
+    assert pair.state['pid'] == os.getpid() and 'agent_pid' not in pair.state
+    assert pair.info['agent_pid'] == pair.state['pid'] and 'pid' not in pair.info
     capture = pair.agent._capture = Mock()
+    pair.agent._retire_idle = Mock(wraps=pair.agent._retire_idle)
     pair.retire()
+    request = pair.agent._retire_idle.call_args.args[1]
+    assert request['agent_pid'] == pair.state['pid'] and 'pid' not in request
     capture.close.assert_called_once_with()
     assert pair.agent.exit_event.is_set()
     assert not os.path.exists(pair.path)
     assert not pair.agent._clients
     assert pair.process.call_args.args == (5000,)
+
+
+def test_state_file_requires_the_original_pid_key(pair):
+    state = pair.state.copy()
+    state['agent_pid'] = state.pop('pid')
+    protocol.write_json(pair.path, state)
+    assert pair.client._identity() is None
+    pair.agent._shutdown()
+    assert protocol.read_json(pair.path) == state
+
+
+def test_recovery_requires_agent_pid_in_probe(pair):
+    pair.info['pid'] = pair.info.pop('agent_pid')
+    with pytest.raises(AgentError, match='identity'):
+        pair.retire()
+    pair.process.assert_not_called()
+    assert not pair.agent.exit_event.is_set()
+
+
+def test_agent_refuses_retirement_with_only_pid(pair):
+    with pair.connect() as sock, sock.makefile('rb') as reader:
+        _command(sock, reader, 'hello', token=pair.agent.token)
+        request = dict(pair.agent._identity(), cmd='retire_idle')
+        request['pid'] = request.pop('agent_pid')
+        protocol.send_message(sock, request)
+        assert 'identity' in protocol.read_message(reader)[0]['error']
+    pair.join()
+    assert not pair.agent.exit_event.is_set()
 
 
 @pytest.mark.parametrize('resource', ['client', 'background'])
@@ -213,7 +252,8 @@ def test_shutdown_can_drain_a_partial_request_without_a_socket_wakeup(pair, monk
 
 
 @pytest.mark.parametrize('change', [dict(instance='new'), dict(token='new'), dict(session=43),
-                                   dict(elevated=True), dict(project='other')])
+                                   dict(elevated=True), dict(project='other'), dict(pid=True),
+                                   dict(pid=os.getpid() + 1, agent_pid=os.getpid())])
 def test_shutdown_never_removes_a_replacement_publication(pair, change):
     state = dict(pair.state, **change)
     protocol.write_json(pair.path, state)
@@ -235,7 +275,8 @@ def test_shutdown_never_confirms_incomplete_cleanup(pair, resource):
 
 
 @pytest.mark.parametrize('invalid', [dict(unknown=True), dict(elevated=0), dict(busy=True),
-                                    dict(busy=1), dict(retiring=False)])
+                                    dict(busy=1), dict(retiring=False), dict(agent_pid=True),
+                                    dict(agent_pid=os.getpid() + 1, pid=os.getpid())])
 def test_unconfirmed_retirement_is_not_replayed_or_treated_as_exit(pair, invalid):
     pair.agent._retire_idle = Mock(return_value=dict(pair.agent._identity(), ok=True, retiring=True))
     pair.agent._retire_idle.return_value.update(invalid)
@@ -344,8 +385,7 @@ def test_retirement_leaves_other_project_in_same_session_untouched(pair):
     other = agent_server.Agent(other_project, Mock())
     other.window = Mock(hwnd=2)
     other_path = protocol.agent_file(other_project)
-    state = dict(other._identity(), port=12346, token=other.token)
-    protocol.write_json(other_path, state)
+    state = _publish_state(other, 12346)
     assert other.session == pair.agent.session
     other.handle('mouse_down', {'key': 'right'})
     pair.retire()

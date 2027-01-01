@@ -1846,9 +1846,10 @@ class TestAgentClientElevation(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 info, _ = agent.handle(cmd, {})
                 self.assertEqual(protocol.project_key(agent.project_dir), info['project'])
-                self.assertEqual(os.getpid(), info['pid'])
+                self.assertEqual(os.getpid(), info['agent_pid'])
+                self.assertNotIn('pid', info)
                 self.assertNotIn('token', info)
-                self.assertIsNone(protocol.agent_issue(info, 42, agent.project_dir, True, pid=os.getpid(),
+                self.assertIsNone(protocol.agent_issue(info, 42, agent.project_dir, True, agent_pid=os.getpid(),
                                                        window=cmd == 'window_info'))
 
     def test_probe_reports_insufficient_rights_without_sending_window_command(self):
@@ -1860,18 +1861,44 @@ class TestAgentClientElevation(unittest.TestCase):
         self.assertEqual(['hello'], self.sent_commands())
         self.assertIsNone(self.client.connection_id)
 
-    def test_status_checks_project_pid_and_live_privilege(self):
-        hello = {'ok': True, 'session': 42, 'elevated': True, 'pid': 7,
+    def test_status_checks_project_agent_pid_and_live_privilege(self):
+        hello = {'ok': True, 'session': 42, 'elevated': True, 'agent_pid': 7,
                  'project': protocol.project_key('project')}
-        for bad in (dict(hello, project=protocol.project_key('other')), dict(hello, pid=8),
+        for bad in (dict(hello, project=protocol.project_key('other')), dict(hello, agent_pid=8),
                     dict(hello, elevated=False), dict(hello, session=43), dict(hello, ok=False)):
             with self.subTest(bad=bad):
                 self.read.side_effect = [(hello, None), (bad, None)]
                 self.assertIsNone(self.client.try_call('ping'))
                 self.assertIsNone(self.client.connection_id)
 
+    def test_legacy_status_may_omit_identity_but_pid_alone_is_ambiguous(self):
+        legacy = dict(ok=True, session=42, elevated=True)
+        self.read.side_effect = [(legacy, None), (legacy, None), (dict(legacy, pid=7), None)]
+        self.assertEqual(legacy, self.client.call('ping'))
+        self.assertIsNone(self.client.try_call('ping'))
+        self.assertIsNone(self.client.connection_id)
+
+    def test_window_pid_is_independent_of_agent_identity(self):
+        self.client.agent_info.return_value['instance'] = 'current'
+        hello = dict(ok=True, session=42, elevated=True, project=protocol.project_key('project'),
+                     instance='current', agent_pid=7)
+        self.read.side_effect = [(hello, None), (dict(hello, pid=99), None)]
+        self.assertEqual(99, self.client.call('window_info')['pid'])
+
+    def test_pid_cannot_replace_missing_or_invalid_agent_pid(self):
+        self.client.agent_info.return_value['instance'] = 'current'
+        status = dict(ok=True, session=42, elevated=True, project=protocol.project_key('project'),
+                      instance='current', pid=7)
+        for fields in ({}, dict(agent_pid=True), dict(agent_pid=0), dict(agent_pid='7'), dict(agent_pid=8)):
+            with self.subTest(fields=fields):
+                self.read.return_value = (dict(status, **fields), None)
+                self.send.reset_mock()
+                self.assertIsNone(self.client.try_call('click', x=1, y=2))
+                self.assertEqual(['hello'], self.sent_commands())
+                self.assertIsNone(self.client.connection_id)
+
     def test_wait_validates_the_clients_own_project(self):
-        hello = {'ok': True, 'session': 42, 'elevated': True, 'pid': 7,
+        hello = {'ok': True, 'session': 42, 'elevated': True, 'agent_pid': 7,
                  'project': protocol.project_key(self.client.project_dir)}
         self.read.return_value = (hello, None)
         self.assertTrue(self.client.wait_until_reachable(1))
@@ -2547,10 +2574,10 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         tab.view.is_connected = True
         client = tab.device_manager.child_session_client()
         client.connection_id = object()
-        current = {'session': 42, 'elevated': True, 'project': protocol.project_key(tab.project),
+        current = {'session': 42, 'elevated': True, 'agent_pid': 7, 'project': protocol.project_key(tab.project),
                    '_connection': client.connection_id}
         for info in (dict(current, project=protocol.project_key('other')), dict(current, _connection=object()),
-                     dict(current, ok=False), dict(current, error='invalid')):
+                     dict(current, agent_pid=False), dict(current, ok=False), dict(current, error='invalid')):
             with self.subTest(info=info):
                 tab._apply_status({'session': 42, 'agent': info})
                 self.assertFalse(tab._agent_ready)
