@@ -88,8 +88,8 @@ class DeviceManager:
         self.windows_capture_config = windows_config
         self.macos_window_config = app_config.get('macos') if IS_MACOS else None
         self.macos_capture_area = app_config.get('macos_capture_area', 'content')
-        if self.macos_window_config is not None and self.macos_capture_area not in ('content', 'window'):
-            raise ValueError("macos_capture_area must be 'content' or 'window'")
+        if self.macos_window_config is not None and self.macos_capture_area not in ('content', 'window', 'fullscreen'):
+            raise ValueError("macos_capture_area must be 'content', 'window' or 'fullscreen'")
         self.macos_session_config = app_config.get('macos_session')
         self.window_target = None
         self.window_discovery = None
@@ -1193,9 +1193,11 @@ class DeviceManager:
                     if self.capture_method is not None:
                         self.capture_method.close()
                     options = {}
-                    if getattr(self, 'macos_capture_area', 'content') == 'window':
+                    area = getattr(self, 'macos_capture_area', 'content')
+                    if area in ('window', 'fullscreen'):
                         from ok.device.capture_methods.screencapturekit import PyObjCScreenCaptureKitBackend
-                        options['backend'] = PyObjCScreenCaptureKitBackend(whole_window=True)
+                        options['backend'] = (PyObjCScreenCaptureKitBackend(whole_window=True)
+                                              if area == 'window' else PyObjCScreenCaptureKitBackend(fullscreen=True))
                     self.capture_method = ScreenCaptureKitCaptureMethod(
                         self.exit_event, self.window_target, self.permission_service,
                         on_input_invalidated=self._on_macos_capture_input_invalidated, **options)

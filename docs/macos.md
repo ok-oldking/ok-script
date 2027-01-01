@@ -23,6 +23,10 @@ config["macos_capture_area"] = "window"
 
 The default `content` mode requires one matching standard Accessibility window
 and a verifiable title bar. Use `window` for the entire frame including chrome.
+Use `fullscreen` only for AX fullscreen clients whose capture surface includes
+a retracted title bar. This mode requires a unique full-width, same-process
+bar touching the top edge from above and complete screen geometry. It offsets
+the capture source only, rejects clipped samples, and keeps the foreground gate.
 Coordinates are frame pixels. The provider maps them to global logical points.
 
 Start the target yourself and leave it visible. In the connection menu choose

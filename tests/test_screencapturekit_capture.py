@@ -1123,3 +1123,45 @@ def test_pyobjc_callback_classes_are_protocol_backed_and_reusable():
     assert first._delegate_class is second._delegate_class
     assert hasattr(first._output_class, 'stream_didOutputSampleBuffer_ofType_')
     assert hasattr(first._delegate_class, 'stream_didStopWithError_')
+
+
+def test_fullscreen_offset_requires_one_retracted_bar_from_selected_process():
+    selected = candidate(x=0, y=0, width=1920, height=1080)
+    windows = []
+    backend = object.__new__(PyObjCScreenCaptureKitBackend)
+    backend._quartz = SimpleNamespace(
+        kCGWindowListOptionOnScreenOnly=1, kCGWindowListExcludeDesktopElements=16,
+        kCGNullWindowID=0, kCGWindowOwnerPID="pid", kCGWindowNumber="id",
+        kCGWindowLayer="layer", kCGWindowBounds="rect",
+        CGWindowListCopyWindowInfo=lambda *_: windows)
+
+    def offset():
+        return backend._fullscreen_surface_offset(selected, selected.outer_geometry)
+
+    bar = dict(pid=10, id=341, layer=0, rect=(0, -32, 1920, 32))
+    windows.extend([dict(bar, pid=12), dict(bar, rect=(0, 30, 1920, 32)),
+                    dict(bar, rect=(6, -58, 66, 20))])
+    with pytest.raises(_WindowGeometryPending):
+        offset()
+    windows.append(bar)
+    assert offset() == 32
+    windows.append(dict(bar, id=343))
+    with pytest.raises(_WindowGeometryPending):
+        offset()
+
+
+def test_fullscreen_rejects_clipped_sample_instead_of_scaling_input():
+    backend = FakeBackend()
+    backend.fullscreen = True
+    capture = make_capture(backend=backend)
+    outer = candidate().outer_geometry
+
+    def publish(height):
+        backend.publish(sample(), metadata=StreamFrameMetadata(
+            True, content_rect_points=WindowGeometry(0, 0, 12, height),
+            display_scale=1.0, screen_rect_points=outer, global_content_geometry=outer))
+
+    publish(12)
+    assert capture.frame_pixel_to_global_point(6, 6) == (106, 206)
+    publish(11)
+    assert capture.geometry is None

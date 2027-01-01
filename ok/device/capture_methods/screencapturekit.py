@@ -231,8 +231,10 @@ class PyObjCScreenCaptureKitBackend:
     """Thin public-API PyObjC adapter; imported only on Darwin."""
 
     whole_window = False
+    fullscreen = False
 
-    def __init__(self, *, whole_window=False):
+    def __init__(self, *, whole_window=False, fullscreen=False):
+        self.fullscreen = fullscreen
         self.whole_window = whole_window
         require_macos_foreground_host("ScreenCaptureKit capture")
         import AppKit
@@ -548,6 +550,27 @@ class PyObjCScreenCaptureKitBackend:
                 "unsupported macOS window without a verifiable standard title bar")
         return ax_window
 
+    def _fullscreen_surface_offset(self, candidate, outer):
+        """Locate the retracted, full-width title bar in the capture surface."""
+        q = self._quartz
+        windows = q.CGWindowListCopyWindowInfo(
+            q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements,
+            q.kCGNullWindowID)
+        bars = []
+        for info in windows or ():
+            if (info.get(q.kCGWindowOwnerPID) != candidate.process_id
+                    or info.get(q.kCGWindowNumber) == candidate.window_id
+                    or info.get(q.kCGWindowLayer) != 0):
+                continue
+            rect = _surface_rect(info[q.kCGWindowBounds])
+            if (rect.x == outer.x and rect.width == outer.width
+                    and 0 < rect.height < outer.height / 4
+                    and rect.y + rect.height == outer.y):
+                bars.append(rect.height)
+        if len(bars) != 1:
+            raise _WindowGeometryPending("expected a unique retracted fullscreen title bar")
+        return bars[0]
+
     def _content_region(
             self,
             candidate: WindowCandidate,
@@ -565,6 +588,8 @@ class PyObjCScreenCaptureKitBackend:
             # A fullscreen window still exposes AXTitleUIElement, but the
             # retractable title bar overlays content and reserves no inset.
             use_outer = bool(self._ax_attribute(ax_window, "AXFullScreen"))
+        if self.fullscreen and not use_outer:
+            raise _WindowGeometryPending("waiting for AX fullscreen")
         if use_outer:
             return (WindowGeometry(0, 0, outer.width, outer.height),
                     WindowGeometry(outer.x, outer.y, outer.width, outer.height,
@@ -698,9 +723,13 @@ class PyObjCScreenCaptureKitBackend:
         output_height = max(1, round(source_rect.height * scale))
         configuration.setWidth_(output_width)
         configuration.setHeight_(output_height)
+        # Only the stream includes the retracted title bar. Keep the original
+        # local rectangle for mapping sample screenRect to global input points.
+        surface_y = (self._fullscreen_surface_offset(candidate, global_content_geometry)
+                     if self.fullscreen else source_rect.y)
         configuration.setSourceRect_(self._quartz.CGRectMake(
             source_rect.x,
-            source_rect.y,
+            surface_y,
             source_rect.width,
             source_rect.height,
         ))
@@ -1255,6 +1284,10 @@ class ScreenCaptureKitCaptureMethod(BaseCaptureMethod):
                 width,
                 height,
             )
+            if getattr(self.backend, "fullscreen", False) and (
+                    crop.width != width or crop.height != height
+                    or metadata.screen_rect_points != candidate.outer_geometry):
+                raise ValueError("fullscreen capture is clipped or moved")
             frame = bgra_to_owned_bgr(
                 buffer,
                 width=width,
