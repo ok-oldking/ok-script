@@ -16,6 +16,8 @@ import os
 import re
 import socket
 import tempfile
+import time
+from contextlib import contextmanager
 
 PROTOCOL_VERSION = 1
 HOST = '127.0.0.1'
@@ -43,6 +45,28 @@ def agent_file(project_dir: str) -> str:
 
 def config_file(project_dir: str) -> str:
     return os.path.join(state_dir(), f'{project_key(project_dir)}.config.json')
+
+
+@contextmanager
+def config_lock(project_dir: str):
+    """Serialize host config replacement with agent admission across Windows sessions.
+
+    Lock a stable sibling file because the config itself is atomically replaced.
+    Closing the handle releases the byte lock, including on process exit.
+    """
+    import msvcrt
+    with open(config_file(project_dir) + '.lock', 'a+b') as lock:
+        lock.seek(0)
+        deadline = time.monotonic() + 0.25
+        while True:
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.005)
+        yield
 
 
 def read_json(path: str):

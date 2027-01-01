@@ -1,5 +1,6 @@
 import os
 import socket
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -22,6 +23,18 @@ class FakeClient:
 
 
 class TestProtocol(unittest.TestCase):
+    def test_config_lock_serializes_writes_only_for_the_same_project(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder):
+            host.write_agent_config('a', {}, [], elevate=False)
+            with protocol.config_lock('a'):
+                host.write_agent_config('b', {}, [], elevate=True)
+                with patch.object(protocol, 'time') as clock, self.assertRaises(PermissionError):
+                    clock.monotonic.side_effect = [0, 1]
+                    host.write_agent_config('a', {}, [], elevate=True)
+                self.assertFalse(protocol.read_json(protocol.config_file('a'))['elevate'])
+            host.write_agent_config('a', {}, [], elevate=True)
+            self.assertTrue(protocol.read_json(protocol.config_file('a'))['elevate'])
+
     def test_agent_state_permission_error_logs_integrity_without_token(self):
         from ok.child_session.agent_server import Agent
         agent = Mock(project_dir='project', session=42, elevated=True, token='private-token')
@@ -29,14 +42,13 @@ class TestProtocol(unittest.TestCase):
                 patch.object(protocol, 'write_json', side_effect=PermissionError('denied')), \
                 patch('ok.child_session.win_api.process_integrity_sid', return_value='S-1-16-4096'):
             with self.assertRaises(PermissionError):
-                Agent.serve(agent)
+                Agent._listen(agent)
         server.return_value.close.assert_called_once()
         message = agent.log.call_args.args[0]
         self.assertIn('S-1-16-4096', message)
         self.assertNotIn(agent.token, message)
 
     def test_agent_mutex_can_be_reacquired_after_duplicate_exits(self):
-        import tempfile
         from ok.child_session.agent_server import _single_instance
         with tempfile.TemporaryDirectory() as project:
             owner = _single_instance(project)
@@ -120,11 +132,18 @@ class TestHost(unittest.TestCase):
         self.assertTrue(path.endswith('.lnk'))
 
     def test_write_agent_config_drops_empty_names(self):
-        with patch.object(protocol, 'write_json') as write:
+        with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder), \
+                patch.object(protocol, 'write_json') as write:
             data = host.write_agent_config(r'E:\proj', {'exe': 'g.exe'}, ['QQ.exe', ' ', ''], elevate=False)
         self.assertEqual(['QQ.exe'], data['close_apps'])
         self.assertFalse(data['elevate'])
         write.assert_called_once()
+
+    def test_invalid_setting_cannot_grant_ordinary_access(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder):
+            for value in (None, 0, ''):
+                with self.subTest(value=value):
+                    self.assertIs(True, host.write_agent_config(folder, {}, [], elevate=value)['elevate'])
 
 
 class TestChildSessionInteraction(unittest.TestCase):
@@ -1574,11 +1593,13 @@ class TestAgentElevation(unittest.TestCase):
         self.enterContext(patch.object(agent_server.win_api, 'in_child_session', return_value=(True, 'test')))
         self.enterContext(patch.object(agent_server.win_api, 'current_session_id', return_value=42))
         self.admin = self.enterContext(patch.object(agent_server.win_api, 'is_elevated', return_value=False))
-        self.enterContext(patch.object(protocol, 'config_file', return_value='test.config.json'))
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(protocol, 'state_dir', return_value=folder))
         self.config = self.enterContext(patch.object(protocol, 'read_json', return_value={'elevate': True}))
         self.relaunch = self.enterContext(patch.object(agent_server, '_relaunch_elevated', return_value=False))
         self.mutex = self.enterContext(patch.object(agent_server, '_single_instance'))
         self.thread = self.enterContext(patch.object(agent_server, 'threading')).Thread
+        self.agent_class = agent_server.Agent
         self.agent = self.enterContext(patch.object(agent_server, 'Agent'))
 
     def assert_no_service(self):

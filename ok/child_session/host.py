@@ -182,9 +182,10 @@ def write_agent_config(project: str, windows_config: dict, close_apps, elevate: 
     data = {
         'window': window_spec(windows_config),
         'close_apps': [str(name) for name in (close_apps or []) if str(name).strip()],
-        'elevate': bool(elevate),
+        'elevate': elevate is not False,
     }
-    protocol.write_json(protocol.config_file(project), data)
+    with protocol.config_lock(project):
+        protocol.write_json(protocol.config_file(project), data)
     return data
 
 

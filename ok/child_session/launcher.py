@@ -363,9 +363,10 @@ def launch_in_session(session_id: int, executable: str, arguments: str,
 
 
 def _agent_launch_args(project_dir: str, elevate: bool = True) -> str:
-    # Always pass --elevated so the spawned agent does not pop a UAC prompt inside the child session;
-    # elevation is already granted via the linked token when elevate=True.
-    return f'"{host.agent_script()}" --project "{project_dir}" --elevated'
+    # Only Startup may prompt inside the child session. Keep the host's requirement
+    # explicit even if another launch updates the configuration before this one runs.
+    flag = '--elevated' if elevate else '--no-elevate'
+    return f'"{host.agent_script()}" --project "{project_dir}" {flag}'
 
 
 def _build_system_task_xml(executable: str, arguments: str, working_dir: str) -> str:

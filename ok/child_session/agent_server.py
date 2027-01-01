@@ -210,9 +210,7 @@ class Agent:
         self._capture_lock = threading.Lock()
         from ok.child_session.agent_input import Input
         self.input = Input(log, self.window)
-        config = protocol.read_json(protocol.config_file(project_dir)) or {}
-        self.window.configure(config.get('window') or {})
-        self.close_apps = [name.lower() for name in config.get('close_apps') or []]
+        self.close_apps = []
 
     # --- capture --------------------------------------------------------------
 
@@ -429,24 +427,38 @@ class Agent:
         finally:
             conn.close()
 
-    def serve(self):
+    def _listen(self):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        server.bind((protocol.HOST, 0))
-        server.listen(4)
-        server.settimeout(1)
-        port = server.getsockname()[1]
         try:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            server.bind((protocol.HOST, 0))
+            server.listen(4)
+            server.settimeout(1)
+            port = server.getsockname()[1]
             protocol.write_json(protocol.agent_file(self.project_dir), {
                 'port': port, 'token': self.token, 'pid': os.getpid(), 'session': self.session,
                 'elevated': self.elevated, 'version': AGENT_VERSION, 'started': time.time()})
+            return server, port
         except OSError as exc:
             server.close()
             self.log(f'cannot publish agent state: session={self.session} elevated={self.elevated} '
                      f'integrity={win_api.process_integrity_sid()} error={exc}')
             raise
+
+    def serve(self):
+        # Input initialization may take time. Check the current policy again and
+        # publish under the same lock as the host's config replacement.
+        with protocol.config_lock(self.project_dir):
+            config = _startup_config(self.project_dir)
+            if not self.elevated and config.get('elevate') is not False:
+                raise PermissionError('agent requires admin rights before listening')
+            self.window.configure(config.get('window') or {})
+            self.close_apps = [name.lower() for name in config.get('close_apps') or []]
+            server, port = self._listen()
         self.log(f'listening on {port}, session={self.session} elevated={self.elevated}')
         try:
+            threading.Thread(target=self.close_startup_apps, daemon=True).start()
+            threading.Thread(target=self.dismiss_system_app_errors, daemon=True).start()
             while not self.exit_event.is_set():
                 try:
                     conn, _ = server.accept()
@@ -455,6 +467,7 @@ class Agent:
                 conn.settimeout(None)
                 threading.Thread(target=self.serve_connection, args=(conn,), daemon=True).start()
         finally:
+            self.exit_event.set()
             server.close()
             info = protocol.read_json(protocol.agent_file(self.project_dir)) or {}
             if info.get('pid') == os.getpid():
@@ -467,6 +480,11 @@ class Agent:
             self.log('agent stopped')
 
 
+def _startup_config(project_dir):
+    config = protocol.read_json(protocol.config_file(project_dir))
+    return config if isinstance(config, dict) else {}
+
+
 def _relaunch_elevated(project_dir, log) -> bool:
     agent = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'agent.py')
     params = f'"{agent}" --project "{project_dir}" --elevated'
@@ -474,7 +492,7 @@ def _relaunch_elevated(project_dir, log) -> bool:
     if result > 32:
         log('relaunched elevated (UAC prompt in the child session)')
         return True
-    log(f'elevated relaunch declined or failed ({result}); continuing without admin')
+    log(f'elevated relaunch failed (ShellExecuteW returned {result}), exiting')
     return False
 
 
@@ -492,34 +510,51 @@ def _single_instance(project_dir):
     return handle
 
 
-def run(project_dir, elevated_relaunch=False, any_session=False):
+def run(project_dir, elevated_relaunch=False, any_session=False, no_elevate=False):
     log = AgentLog(project_dir)
     is_child, reason = win_api.in_child_session()
+    elevated = win_api.is_elevated()
     log(f'agent start pid={os.getpid()} session={win_api.current_session_id()} child={is_child} ({reason}) '
-        f'elevated={win_api.is_elevated()}')
+        f'project={protocol.project_key(project_dir)} elevated={elevated}')
     if not is_child and not any_session:
         log('not in a child session, exiting')
         return 0
-    config = protocol.read_json(protocol.config_file(project_dir)) or {}
-    if config.get('elevate', True) and not win_api.is_elevated() and not elevated_relaunch:
-        if _relaunch_elevated(project_dir, log):
-            return 0
-    mutex = _single_instance(project_dir)
-    if mutex is None:
-        # A restart may still be shutting down the previous agent; try again briefly.
-        time.sleep(3)
-        mutex = _single_instance(project_dir)
-        if mutex is None:
+    if elevated_relaunch and not elevated:
+        log('agent launched with --elevated lacks admin rights, exiting')
+        return 1
+    mutex = None
+    try:
+        for attempt in range(2):
+            if attempt:
+                # A restart may still be shutting down the previous agent.
+                time.sleep(3)
+            with protocol.config_lock(project_dir):
+                requirement = _startup_config(project_dir).get('elevate')
+                if elevated or requirement is False:
+                    mutex = _single_instance(project_dir)
+                    if mutex is not None:
+                        break
+                    continue
+            # Never hold the configuration lock across a UAC prompt.
+            if requirement is not True:
+                log('missing or invalid elevation setting, refusing to start an ordinary agent')
+                return 1
+            if no_elevate:
+                log('configuration requires admin rights but --no-elevate prevents a prompt, exiting')
+                return 1
+            return 0 if _relaunch_elevated(project_dir, log) else 1
+        else:
             log('another agent of this project is running in this session, exiting')
             return 0
-    try:
         agent = Agent(project_dir, log)
-        threading.Thread(target=agent.close_startup_apps, daemon=True).start()
-        threading.Thread(target=agent.dismiss_system_app_errors, daemon=True).start()
+        if elevated_relaunch and not agent.elevated:
+            log('agent lost admin rights during startup, exiting')
+            return 1
         agent.serve()
     except Exception:
         log('agent failed:\n' + traceback.format_exc())
         return 1
     finally:
-        mutex.Close()
+        if mutex is not None:
+            mutex.Close()
     return 0
