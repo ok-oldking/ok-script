@@ -575,45 +575,53 @@ class ChildSessionTab(QWidget):
                     logger.warning('timed out waiting for child session id before launching agent')
                     self._report_agent_launch_failure(generation, 'timed out waiting for the child session')
                 return
-            client = self.device_manager.child_session_client()
-            info = client.probe()
-            if not self._agent_launch_is_current(generation) or self._agent_responded:
-                return
-            if win_api.child_session_id() != session_id:
-                self._report_agent_launch_failure(generation, 'Windows child session changed')
-                return
-            if elevate and isinstance(info, dict) and info.get('retire_idle') is True and info.get('elevated') is False:
-                logger.info(f'requesting idle agent retirement pid={info.get("pid")} session={session_id}')
-                recovery.retire_idle(client, self.device_manager.executor, self.project, session_id, info,
-                                     lambda: self._agent_launch_is_current(generation) and not self._agent_responded)
-                logger.info(f'idle agent exited in session {session_id}, requesting admin launch')
-                info = client.probe()
-                if win_api.child_session_id() != session_id:
-                    self._report_agent_launch_failure(generation, 'Windows child session changed during recovery')
-                    return
-            if info is not None:
-                issue = protocol.agent_issue(info, session_id, self.project, elevate)
-                if issue:
-                    reason = info.get('error') if isinstance(info, dict) else None
-                    if elevate and isinstance(info, dict) and info.get('elevated') is False:
-                        reason = 'admin required: close the old agent when idle and retry with the updated agent'
-                    self._report_agent_launch_failure(generation, reason or issue)
-                elif '_connection' in info and info['_connection'] is not client.connection_id:
-                    self._report_agent_launch_failure(generation, 'child-session agent instance changed')
-                else:
-                    logger.info(f'child session {session_id} agent already running')
-                return
-            if not self._agent_launch_is_current(generation) or self._agent_responded:
-                return
-            ok, msg = launcher.launch_agent_in_session(session_id, self.project, elevate=elevate)
-            if ok:
-                logger.info(f'child session agent launch: {msg}')
-            else:
-                logger.warning(f'child session agent launch failed: {msg}')
-                self._report_agent_launch_failure(generation, msg)
+            with protocol.launch_lock(self.project, session_id):
+                if self._agent_launch_is_current(generation) and not self._agent_responded:
+                    self._launch_or_reuse(generation, elevate, session_id)
         except Exception as e:
             logger.error('child session agent launch worker failed', e)
             self._report_agent_launch_failure(generation, str(e))
+
+    def _launch_or_reuse(self, generation, elevate, session_id):
+        client = self.device_manager.child_session_client()
+        info = client.probe()
+        if not self._agent_launch_is_current(generation) or self._agent_responded:
+            return
+        if win_api.child_session_id() != session_id:
+            self._report_agent_launch_failure(generation, 'Windows child session changed')
+            return
+        if elevate and isinstance(info, dict) and info.get('retire_idle') is True and info.get('elevated') is False:
+            logger.info(f'requesting idle agent retirement pid={info.get("pid")} session={session_id}')
+            recovery.retire_idle(client, self.device_manager.executor, self.project, session_id, info,
+                                 lambda: self._agent_launch_is_current(generation) and not self._agent_responded)
+            logger.info(f'idle agent exited in session {session_id}, requesting admin launch')
+            info = client.probe()
+            if win_api.child_session_id() != session_id:
+                self._report_agent_launch_failure(generation, 'Windows child session changed during recovery')
+                return
+        if info is not None:
+            issue = protocol.agent_issue(info, session_id, self.project, elevate)
+            if issue:
+                reason = info.get('error') if isinstance(info, dict) else None
+                if elevate and isinstance(info, dict) and info.get('elevated') is False:
+                    reason = 'admin required: close the old agent when idle and retry with the updated agent'
+                self._report_agent_launch_failure(generation, reason or issue)
+            elif '_connection' in info and info['_connection'] is not client.connection_id:
+                self._report_agent_launch_failure(generation, 'child-session agent instance changed')
+            else:
+                logger.info(f'child session {session_id} agent already running')
+            return
+        if not self._agent_launch_is_current(generation) or self._agent_responded:
+            return
+        ok, msg = launcher.launch_agent_in_session(session_id, self.project, elevate=elevate)
+        if ok:
+            logger.info(f'child session agent launch: {msg}')
+            if elevate:
+                protocol.wait_for_publication(
+                    self.project, session_id, lambda: not self._agent_launch_is_current(generation) or self._agent_responded)
+        else:
+            logger.warning(f'child session agent launch failed: {msg}')
+            self._report_agent_launch_failure(generation, msg)
 
     def _on_agent_launch_failed(self, generation: int, message: str):
         if not self._agent_launch_is_current(generation) or self._agent_responded or self._agent_launch_error is not None:

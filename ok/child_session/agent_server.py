@@ -547,13 +547,31 @@ def _relaunch_elevated(project_dir, log) -> bool:
     return False
 
 
+def _mutex_name(project_dir):
+    return f'Local\\ok-script-child-session-agent-{protocol.project_key(project_dir)}'
+
+
+def _already_starting(project_dir):
+    """Observe the service mutex without creating it from an ordinary Startup process."""
+    import win32con
+    import win32event
+    import winerror
+    try:
+        handle = win32event.OpenMutex(win32con.SYNCHRONIZE, False, _mutex_name(project_dir))
+    except win32event.error as exc:
+        if exc.winerror == winerror.ERROR_FILE_NOT_FOUND:
+            return False
+        raise
+    handle.Close()
+    return True
+
+
 def _single_instance(project_dir):
     """A per-session mutex so only one agent of a project runs in a session."""
-    name = f'Local\\ok-script-child-session-agent-{protocol.project_key(project_dir)}'
     import win32api
     import win32event
     import winerror
-    handle = win32event.CreateMutex(None, False, name)
+    handle = win32event.CreateMutex(None, False, _mutex_name(project_dir))
     if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
         # Keeping this handle open would keep the old mutex alive across our retry.
         handle.Close()
@@ -593,7 +611,16 @@ def run(project_dir, elevated_relaunch=False, any_session=False, no_elevate=Fals
             if no_elevate:
                 log('configuration requires admin rights but --no-elevate prevents a prompt, exiting')
                 return 1
-            return 0 if _relaunch_elevated(project_dir, log) else 1
+            with protocol.launch_lock(project_dir, win_api.current_session_id()):
+                if _already_starting(project_dir):
+                    log('Startup skipped elevation: another agent already holds the service mutex')
+                    return 0
+                if _startup_config(project_dir).get('elevate') is not True:
+                    continue
+                if not _relaunch_elevated(project_dir, log):
+                    return 1
+                protocol.wait_for_publication(project_dir, win_api.current_session_id())
+                return 0
         else:
             log('another agent of this project is running in this session, exiting')
             return 0

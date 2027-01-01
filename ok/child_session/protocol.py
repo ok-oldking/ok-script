@@ -73,17 +73,40 @@ def config_file(project_dir: str) -> str:
     return os.path.join(state_dir(), f'{project_key(project_dir)}.config.json')
 
 
-@contextmanager
 def config_lock(project_dir: str):
     """Serialize host config replacement with agent admission across Windows sessions.
 
     Lock a stable sibling file because the config itself is atomically replaced.
     Closing the handle releases the byte lock, including on process exit.
     """
+    return _file_lock(config_file(project_dir) + '.lock', 0.25, 0.005)
+
+
+def launch_lock(project_dir: str, session: int):
+    """Coordinate the two launchers without blocking agent admission or config writes."""
+    return _file_lock(os.path.join(state_dir(), f'{project_key(project_dir)}.{session}.launch.lock'), 45, 0.1)
+
+
+def wait_for_publication(project_dir, session, cancelled=None):
+    """Give a scheduled process time to publish before another launcher requests UAC.
+
+    This only coalesces launch requests. A live handshake still decides readiness.
+    """
+    path = agent_file(project_dir)
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and not (cancelled and cancelled()):
+        state = read_json(path)
+        if isinstance(state, dict) and state.get('session') == session and state.get('elevated') is True:
+            return
+        time.sleep(0.1)
+
+
+@contextmanager
+def _file_lock(path, timeout, interval):
     import msvcrt
-    with open(config_file(project_dir) + '.lock', 'a+b') as lock:
+    with open(path, 'a+b') as lock:
         lock.seek(0)
-        deadline = time.monotonic() + 0.25
+        deadline = time.monotonic() + timeout
         while True:
             try:
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
@@ -91,7 +114,7 @@ def config_lock(project_dir: str):
             except PermissionError:
                 if time.monotonic() >= deadline:
                     raise
-                time.sleep(0.005)
+                time.sleep(interval)
         yield
 
 

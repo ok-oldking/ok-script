@@ -23,6 +23,29 @@ class FakeClient:
 
 
 class TestProtocol(unittest.TestCase):
+    def test_launch_wait_ignores_ordinary_and_other_session_publications(self):
+        with patch.object(protocol, 'agent_file', return_value='unused'), patch.object(protocol, 'time') as clock, \
+                patch.object(protocol, 'read_json') as read:
+            clock.monotonic.return_value = 0
+            read.side_effect = [None, {'session': 42, 'elevated': False}, {'session': 43, 'elevated': True},
+                                {'session': 42, 'elevated': True}]
+            protocol.wait_for_publication('project', 42)
+            self.assertEqual(4, read.call_count)
+            protocol.wait_for_publication('project', 42, cancelled=lambda: True)
+            self.assertEqual(4, read.call_count)
+            clock.monotonic.side_effect = [0, 16]
+            protocol.wait_for_publication('project', 42)
+            self.assertEqual(4, read.call_count)
+
+    def test_launch_lock_is_scoped_by_project_and_session_and_allows_publication(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder), \
+                protocol.launch_lock('project', 42), protocol.launch_lock('other', 42), \
+                protocol.launch_lock('project', 43), protocol.config_lock('project'), \
+                patch.object(protocol, 'time') as clock:
+            clock.monotonic.side_effect = [0, 46]
+            with self.assertRaises(PermissionError), protocol.launch_lock('project', 42):
+                self.fail('two launchers entered the same project and session')
+
     def test_config_lock_serializes_writes_only_for_the_same_project(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder):
             host.write_agent_config('a', {}, [], elevate=False)
@@ -49,10 +72,12 @@ class TestProtocol(unittest.TestCase):
         self.assertNotIn(agent.token, message)
 
     def test_agent_mutex_can_be_reacquired_after_duplicate_exits(self):
-        from ok.child_session.agent_server import _single_instance
+        from ok.child_session.agent_server import _already_starting, _single_instance
         with tempfile.TemporaryDirectory() as project:
+            self.assertFalse(_already_starting(project))
             owner = _single_instance(project)
             try:
+                self.assertTrue(_already_starting(project))
                 self.assertIsNone(_single_instance(project))
             finally:
                 owner.Close()
@@ -1626,6 +1651,8 @@ class TestAgentElevation(unittest.TestCase):
         self.config = self.enterContext(patch.object(protocol, 'read_json', return_value={'elevate': True}))
         self.relaunch = self.enterContext(patch.object(agent_server, '_relaunch_elevated', return_value=False))
         self.mutex = self.enterContext(patch.object(agent_server, '_single_instance'))
+        self.starting = self.enterContext(patch.object(agent_server, '_already_starting', return_value=False))
+        self.publication = self.enterContext(patch.object(protocol, 'wait_for_publication'))
         self.thread = self.enterContext(patch.object(agent_server, 'threading')).Thread
         self.agent_class = agent_server.Agent
         self.agent = self.enterContext(patch.object(agent_server, 'Agent'))
@@ -1640,9 +1667,16 @@ class TestAgentElevation(unittest.TestCase):
         self.relaunch.assert_called_once()
         self.assert_no_service()
 
+    def test_delayed_startup_does_not_prompt_when_service_has_started(self):
+        self.starting.return_value = True
+        self.assertEqual(0, self.server.run('project'))
+        self.relaunch.assert_not_called()
+        self.assert_no_service()
+
     def test_successful_relaunch_leaves_service_to_new_process(self):
         self.relaunch.return_value = True
         self.assertEqual(0, self.server.run('project'))
+        self.publication.assert_called_once_with('project', 42)
         self.relaunch.assert_called_once()
         self.assert_no_service()
 
@@ -2329,7 +2363,10 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         dm.get_preferred_device.return_value = None
         dm.child_session_client.return_value.probe.return_value = None
         dm.executor = None
-        patches = [patch('ok.child_session.host.settings', return_value={}),
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        patches = [patch.object(protocol, 'state_dir', return_value=folder),
+                   patch.object(protocol, 'wait_for_publication'),
+                   patch('ok.child_session.host.settings', return_value={}),
                    patch('ok.child_session.host.sync_agent_config'),
                    patch('ok.child_session.host.remove_autostart', return_value=True),
                    patch('ok.child_session.win_api.is_enabled', return_value=True),
