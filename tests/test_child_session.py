@@ -246,6 +246,18 @@ class TestChildSessionInteraction(unittest.TestCase):
 
 
 class TestChildSessionWindow(unittest.TestCase):
+    def test_window_cache_expires_on_connection_change(self):
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+        client = FakeClient({'window_info': {'exists': False}})
+        client.connection_id = object()
+        window = ChildSessionWindow(client, Mock())
+        self.assertFalse(window.exists)
+        client.replies['window_info'] = {'exists': True}
+        self.assertFalse(window.exists)
+        client.connection_id = object()
+        self.assertTrue(window.exists)
+        self.assertEqual(2, len(client.calls))
+
     def test_host_handle_is_zero_and_state_comes_from_agent(self):
         from ok.device.capture_methods.child_session import ChildSessionWindow
         client = FakeClient({'window_info': {'exists': True, 'hwnd': 1234, 'width': 1920, 'height': 1080,

@@ -42,17 +42,21 @@ class ChildSessionWindow:
         self.title = None
         self._info = {}
         self._info_time = 0
+        self._info_connection = None
         self._lock = threading.Lock()
 
     def info(self, refresh=False) -> dict:
         with self._lock:
-            if refresh or time.monotonic() - self._info_time > INFO_TTL:
+            connection = getattr(self.client, 'connection_id', None)
+            if refresh or connection is not self._info_connection or time.monotonic() - self._info_time > INFO_TTL:
                 try:
                     self._info = self.client.call('window_info')
                 except AgentError as e:
                     logger.debug(f'child session window_info failed: {e}')
                     self._info = {}
                 self._info_time = time.monotonic()
+                # A reconnect during the call forces another lookup on the next read.
+                self._info_connection = connection
             return self._info
 
     def do_update_window_size(self):
@@ -89,9 +93,9 @@ class ChildSessionWindow:
     def is_foreground(self) -> bool:
         return bool(self.info().get('foreground'))
 
-    def bring_to_front(self) -> bool:
+    def bring_to_front(self, *, expected_connection=None) -> bool:
         try:
-            return bool(self.client.call('front').get('ok'))
+            return bool(self.client.call('front', expected_connection=expected_connection).get('ok'))
         except AgentError as e:
             logger.warning(f'child session bring_to_front failed: {e}')
             return False

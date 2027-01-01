@@ -463,58 +463,64 @@ class StartController:
         manager = og.device_manager
         if not IS_WINDOWS or not getattr(manager, 'child_session_config', None) or not manager.uses_child_session():
             return True
-        return self._check_child_agent(manager.child_session_client(), wait=wait)
+        return self._probe_child_agent(manager.child_session_client(), wait=wait) is not None
 
-    def _check_child_agent(self, client, *, wait=False, connection=None):
+    def _probe_child_agent(self, client, *, wait=False, connection=None, window=False):
+        """Use a live report from the same connection throughout game startup."""
         from ok.child_session import AGENT_TIMEOUT_SECONDS, host, protocol, win_api
 
-        def agent_ready():
-            reply = client.try_call('ping')
-            return bool(reply) and protocol.agent_issue(
-                reply, win_api.child_session_id(), host.project_dir(), host.settings().get('elevate', True)) is None
-
         if self.exit_event.is_set() or self._cancelled():
-            return False
-        ready = agent_ready()
+            return None
+        reply = client.probe(window=window)
         if self.exit_event.is_set() or self._cancelled():
-            return False
-        if not ready and wait:
-            logger.info('child session agent not ready, asking the UI to connect')
+            return None
+        if wait and (not reply or reply.get('_connection') is None):
             communicate.child_session_connect.emit()
-            agent_timeout = max(self.start_timeout, AGENT_TIMEOUT_SECONDS)
-            communicate.starting_emulator.emit(False, None, int(agent_timeout))
-            ready = client.wait_until_reachable(agent_timeout, self.exit_event, self._cancelled)
+            if reply and reply.get('error') == protocol.ADMIN_REQUIRED:
+                # The UI explains how to close the old agent and retry.
+                communicate.starting_emulator.emit(True, None, 0)
+                return None
+            timeout = max(self.start_timeout, AGENT_TIMEOUT_SECONDS)
+            communicate.starting_emulator.emit(False, None, int(timeout))
+            ready = client.wait_until_reachable(timeout, self.exit_event, self._cancelled)
             if self.exit_event.is_set() or self._cancel_requested.is_set():
-                return False
+                return None
             if ready:
-                ready = agent_ready()
-                if self.exit_event.is_set() or self._cancelled():
-                    return False
-        if connection is not None and client.connection_id is not connection:
-            logger.warning('child-session agent changed while preparing the task')
-            ready = False
-        if not ready:
+                return self._probe_child_agent(client)
+
+        # The socket can change as soon as probe() releases the client lock.
+        observed = reply.get('_connection') if reply else None
+        if (observed is None or observed is not client.connection_id
+                or (connection is not None and observed is not connection)
+                or (window and type(reply.get('exists')) is not bool)
+                or protocol.agent_issue(reply, win_api.child_session_id(), host.project_dir(),
+                                        host.settings().get('elevate', True), window=window)):
             communicate.starting_emulator.emit(
                 True, self.tr('Child session is not ready. Open the Child Session tab and connect.'), 0)
-        return ready
+            return None
+        return reply
 
     def _start_child_session(self, device, initial_refresh_done=False):
         """Make sure the agent in the child session is ready, then launch the game there."""
         from ok.child_session.protocol import AgentError
         client = og.device_manager.child_session_client()
-        if not self._check_child_agent(client, wait=True):
+        ready = self._probe_child_agent(client, wait=True)
+        if ready is None:
             return False
-        connection = client.connection_id
+        connection = ready['_connection']
         og.device_manager.do_refresh(True)
-        window = og.device_manager.hwnd_window
-        if window is None or not window.exists:
+        # A cached absence may come from an earlier agent or a failed lookup.
+        report = self._probe_child_agent(client, connection=connection, window=True)
+        if report is None:
+            return False
+        if not report['exists']:
             path = og.device_manager.get_exe_path(device)
             if not path:
                 communicate.starting_emulator.emit(
                     True, self.tr('Game path does not exist, Please open game manually!'), 0)
                 return False
             args = self._launch_arguments(device)
-            if not self._check_child_agent(client, connection=connection):
+            if self.exit_event.is_set() or self._cancelled():
                 return False
             logger.info(f'starting game in the child session {path} {args or ""}')
             try:
@@ -531,9 +537,12 @@ class StartController:
         # Popups in the child session (from Windows or other apps) can take the foreground;
         # tasks start with the game in front.
         window = og.device_manager.hwnd_window
-        if window is not None and getattr(window, 'is_child_session', False) and not window.bring_to_front():
-            logger.warning('could not bring the game window in front in the child session')
-        if not self._check_child_agent(client, connection=connection):
+        if window is not None and getattr(window, 'is_child_session', False):
+            if self.exit_event.is_set() or self._cancelled():
+                return False
+            if not window.bring_to_front(expected_connection=connection):
+                logger.warning('could not bring the game window in front in the child session')
+        if self._probe_child_agent(client, connection=connection) is None:
             return False
         communicate.starting_emulator.emit(True, None, 0)
         return True
