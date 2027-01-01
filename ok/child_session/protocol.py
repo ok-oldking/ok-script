@@ -20,6 +20,7 @@ import time
 from contextlib import contextmanager
 
 PROTOCOL_VERSION = 1
+MAX_FRAME_BYTES = 8192 * 8192 * 3
 HOST = '127.0.0.1'
 
 
@@ -169,13 +170,37 @@ def send_message(sock: socket.socket, message: dict, payload: bytes = None) -> N
     sock.sendall(data + payload if payload else data)
 
 
-def read_message(reader):
+def _unique_fields(pairs):
+    # json.loads normally keeps the last value, hiding conflicting input
+    # parameters or an earlier "unknown": true in an acknowledgement.
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('duplicate message field')
+    return fields
+
+
+def parse_message_line(line: bytes) -> dict:
+    """A partial write followed by EOF must never count as a request or an ack."""
+    if not line.endswith(b'\n'):
+        raise ValueError('incomplete message')
+    try:
+        message = json.loads(line, object_pairs_hook=_unique_fields)
+    except RecursionError as exc:
+        raise ValueError('invalid message nesting') from exc
+    if not isinstance(message, dict):
+        raise ValueError('invalid message')
+    return message
+
+
+def read_message(reader, *, allow_payload=True, max_payload=MAX_FRAME_BYTES):
     """Read one reply from a binary file object; returns ``(message, payload)``."""
     line = reader.readline()
     if not line:
         raise ConnectionError('agent closed the connection')
-    message = json.loads(line)
-    length = int(message.get('len') or 0)
+    message = parse_message_line(line)
+    length = message.get('len', 0)
+    if type(length) is not int or not 0 <= length <= max_payload or (length and not allow_payload):
+        raise ValueError('invalid agent payload length')
     payload = b''
     while len(payload) < length:
         chunk = reader.read(length - len(payload))

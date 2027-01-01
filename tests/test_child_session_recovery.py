@@ -13,14 +13,16 @@ if sys.platform != 'win32':
     pytest.skip('Windows agent admission requires Win32 process tokens and file locks', allow_module_level=True)
 
 from ok.child_session import agent_server, host, protocol, recovery, win_api
+from ok.child_session.agent_input import Input as REAL_INPUT
 from ok.child_session.client import AgentClient
 from ok.child_session.protocol import AgentError
 
 
-@pytest.mark.parametrize('mismatch', ['user', 'session', 'elevated', None])
+@pytest.mark.parametrize('mismatch', ['user', 'session', 'elevated', 'abnormal_exit', None])
 def test_pin_only_an_ordinary_process_for_the_same_user_and_session(monkeypatch, mismatch):
     import win32api
     import win32event
+    import win32process
     import win32security
 
     process = Mock()
@@ -36,9 +38,10 @@ def test_pin_only_an_ordinary_process_for_the_same_user_and_session(monkeypatch,
 
     monkeypatch.setattr(win32security, 'GetTokenInformation', query)
     monkeypatch.setattr(win32event, 'WaitForSingleObject', lambda handle, timeout: win32event.WAIT_OBJECT_0)
+    monkeypatch.setattr(win32process, 'GetExitCodeProcess', lambda handle: int(mismatch == 'abnormal_exit'))
     with pytest.raises(AgentError) if mismatch else nullcontext():
         with recovery._ordinary_process(7, 42) as exited:
-            assert not mismatch and exited(100)
+            assert mismatch in (None, 'abnormal_exit') and exited(100)
     process.Close.assert_called_once()
 
 
@@ -50,7 +53,7 @@ def pair(tmp_path, monkeypatch):
     monkeypatch.setattr(win_api, 'child_session_id', lambda: 42)
     monkeypatch.setattr(win_api, 'is_elevated', lambda: False)
     monkeypatch.setattr(host, 'settings', lambda: {'elevate': True})
-    monkeypatch.setattr('ok.child_session.agent_input.Input', Mock())
+    monkeypatch.setattr('ok.child_session.agent_input.Input', lambda *args: Mock())
     host.write_agent_config(project, {}, [], elevate=True)
     agent = agent_server.Agent(project, Mock())
     agent.window = Mock(hwnd=1)
@@ -72,16 +75,17 @@ def pair(tmp_path, monkeypatch):
         worker.start()
         return local
 
-    def join():
-        threads[-1].join(2)
-        assert not threads[-1].is_alive()
+    def join(thread=None):
+        thread = thread or threads[-1]
+        thread.join(3)
+        assert not thread.is_alive()
 
     def exited(timeout):
         if timeout == 0:
             return False
         join()
         assert agent.exit_event.is_set()
-        os.remove(path)
+        agent._shutdown()
         return True
 
     monkeypatch.setattr(socket, 'create_connection', connect)
@@ -96,8 +100,9 @@ def pair(tmp_path, monkeypatch):
         recovery.retire_idle(client, executor, project, 42, info, lambda: True)
 
     try:
-        yield SimpleNamespace(agent=agent, executor=executor, project=project, state=state, path=path,
-                              connect=connect, join=join, exited=exited, process=process, info=info, retire=retire)
+        yield SimpleNamespace(agent=agent, client=client, executor=executor, project=project, state=state, path=path,
+                              connect=connect, threads=threads, join=join, exited=exited, process=process,
+                              info=info, retire=retire)
     finally:
         client.close()
         for sock in sockets:
@@ -108,11 +113,138 @@ def pair(tmp_path, monkeypatch):
 
 
 def test_idle_agent_stops_admitting_clients_and_releases_its_state(pair):
+    capture = pair.agent._capture = Mock()
     pair.retire()
+    capture.close.assert_called_once_with()
     assert pair.agent.exit_event.is_set()
     assert not os.path.exists(pair.path)
     assert not pair.agent._clients
     assert pair.process.call_args.args == (5000,)
+
+
+@pytest.mark.parametrize('resource', ['client', 'background'])
+def test_retirement_does_not_queue_behind_other_work(pair, resource):
+    started = threading.Event()
+    release = threading.Event()
+
+    def wait():
+        started.set()
+        assert release.wait(3)
+
+    def work():
+        if resource == 'client':
+            with pair.client._lock:
+                wait()
+        else:
+            pair.agent._background_action(wait)
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    try:
+        assert started.wait(2)
+        with pytest.raises(recovery.AgentBusy, match=resource):
+            pair.retire()
+        assert not pair.agent.exit_event.is_set()
+        pair.join()
+    finally:
+        release.set()
+        pair.join(thread)
+    pair.retire()
+    assert not pair.agent._background_action(lambda: pytest.fail('cleanup admitted after exit'))
+
+
+def test_exit_wait_releases_client_lock_and_rejects_new_handshakes(pair):
+    def exited(timeout):
+        if not timeout:
+            return False
+        pair.join()
+        acquired = []
+
+        def check_lock():
+            if pair.client._lock.acquire(blocking=False):
+                acquired.append(True)
+                pair.client._lock.release()
+
+        probe = threading.Thread(target=check_lock)
+        probe.start()
+        pair.join(probe)
+        assert acquired == [True]
+        with pair.connect() as sock:
+            pair.join()
+            assert sock.recv(1) == b''
+        return pair.exited(timeout)
+
+    pair.process.side_effect = exited
+    pair.retire()
+    assert not pair.agent._connections
+
+
+def _command(sock, reader, cmd, **params):
+    protocol.send_message(sock, dict(cmd=cmd, **params))
+    reply, _ = protocol.read_message(reader)
+    assert reply.get('ok') is True, reply
+    return reply
+
+
+def test_shutdown_drains_idle_reader_and_releases_owned_inputs(pair):
+    with pair.connect() as sock, sock.makefile('rb') as reader:
+        _command(sock, reader, 'hello', token=pair.agent.token, require_admin=False)
+        _command(sock, reader, 'mouse_down', key='right')
+        pair.agent._shutdown()
+        pair.join()
+    pair.agent.input.mouse_up.assert_called_once_with(1, 'right')
+    assert not pair.agent._connections and not pair.agent._clients
+    assert not os.path.exists(pair.path)
+
+
+def test_shutdown_can_drain_a_partial_request_without_a_socket_wakeup(pair, monkeypatch):
+    with pair.connect() as sock, sock.makefile('rb') as reader:
+        # A pending Windows receive need not wake on shutdown from another
+        # thread. Leave the peer open until the server has drained the reader.
+        monkeypatch.setattr(socket.socket, 'shutdown', lambda *args: None)
+        protocol.send_message(sock, dict(cmd='hello', token=pair.agent.token))
+        sock.sendall(b'{"cmd":"ping"}\n{"cmd":"key_down","key":"a"}')
+        assert protocol.read_message(reader)[0]['ok']
+        assert protocol.read_message(reader)[0]['ok']
+        pair.agent._shutdown()
+        pair.join()
+    pair.agent.input.key_down.assert_not_called()
+    assert not pair.agent._connections
+
+
+@pytest.mark.parametrize('change', [dict(instance='new'), dict(token='new'), dict(session=43),
+                                   dict(elevated=True), dict(project='other')])
+def test_shutdown_never_removes_a_replacement_publication(pair, change):
+    state = dict(pair.state, **change)
+    protocol.write_json(pair.path, state)
+    pair.agent._shutdown()
+    assert protocol.read_json(pair.path) == state
+
+
+@pytest.mark.parametrize('resource', ['input_release', 'capture_close'])
+def test_shutdown_never_confirms_incomplete_cleanup(pair, resource):
+    if resource == 'input_release':
+        pair.agent.handle('key_down', {'key': 'a'})
+        pair.agent.input.key_up.side_effect = OSError('driver failed')
+    else:
+        pair.agent._capture = Mock()
+        pair.agent._capture.close.side_effect = RuntimeError('capture failed')
+    with pytest.raises(RuntimeError):
+        pair.agent._shutdown()
+    assert protocol.read_json(pair.path) == pair.state
+
+
+@pytest.mark.parametrize('invalid', [dict(unknown=True), dict(elevated=0), dict(busy=True),
+                                    dict(busy=1), dict(retiring=False)])
+def test_unconfirmed_retirement_is_not_replayed_or_treated_as_exit(pair, invalid):
+    pair.agent._retire_idle = Mock(return_value=dict(pair.agent._identity(), ok=True, retiring=True))
+    pair.agent._retire_idle.return_value.update(invalid)
+    with pytest.raises(AgentError):
+        pair.retire()
+    pair.join()
+    pair.agent._retire_idle.assert_called_once()
+    pair.process.assert_called_once_with(0)
+    assert protocol.read_json(pair.path) == pair.state
 
 
 @pytest.mark.parametrize('attr', ['current_task', 'current_job', 'exclusive_owner', '_job_queue'])
@@ -137,7 +269,7 @@ def test_connected_client_and_inflight_work_prevent_retirement(pair, command):
     with pair.connect() as sock, sock.makefile('rb') as reader:
         protocol.send_message(sock, dict(cmd='hello', token=pair.agent.token))
         assert protocol.read_message(reader)[0]['ok']
-        protocol.send_message(sock, {'cmd': command})
+        protocol.send_message(sock, dict(cmd=command))
         if command == 'ping':
             assert protocol.read_message(reader)[0]['ok']
         else:
@@ -152,6 +284,30 @@ def test_connected_client_and_inflight_work_prevent_retirement(pair, command):
             protocol.read_message(reader)
 
 
+def test_retirement_leaves_other_project_in_same_session_untouched(pair):
+    other_project = os.path.join(pair.project, 'other')
+    other = agent_server.Agent(other_project, Mock())
+    other.window = Mock(hwnd=2)
+    other_path = protocol.agent_file(other_project)
+    state = dict(other._identity(), port=12346, token=other.token)
+    protocol.write_json(other_path, state)
+    assert other.session == pair.agent.session
+    other.handle('mouse_down', {'key': 'right'})
+    pair.retire()
+    assert not other.exit_event.is_set()
+    assert protocol.read_json(other_path) == state
+    other.input.mouse_up.assert_not_called()
+
+
+def test_capture_reservation_prevents_retirement_without_waiting_for_capture(pair):
+    with pair.agent._capture_lock:
+        with pytest.raises(recovery.AgentBusy):
+            pair.retire()
+    pair.join()
+    assert not pair.agent.exit_event.is_set()
+    pair.retire()
+
+
 def test_held_input_prevents_retirement_even_after_disconnect(pair):
     pair.agent.handle('key_down', {'key': 'a'})
     with pytest.raises(AgentError, match='refused'):
@@ -159,6 +315,16 @@ def test_held_input_prevents_retirement_even_after_disconnect(pair):
     assert not pair.agent.exit_event.is_set()
     pair.agent.handle('key_up', {'key': 'a'})
     pair.join()
+    pair.retire()
+
+
+@pytest.mark.parametrize('down,key,alias', [('key_down', 'lctrl', 'ctrl_l'), ('mouse_down', 'mouse4', 'xbutton1')])
+def test_ordinary_release_under_equivalent_name_clears_busy_state(pair, down, key, alias):
+    assert pair.agent.handle(down, {'key': key})[0]['ok']
+    with pytest.raises(recovery.AgentBusy):
+        pair.retire()
+    pair.join()
+    assert pair.agent.handle('key_up', {'key': alias})[0]['ok']
     pair.retire()
 
 
@@ -217,3 +383,19 @@ def test_simultaneous_clients_cannot_both_claim_idle_retirement(pair):
     finally:
         for reader in readers:
             reader.close()
+
+
+def test_failed_press_keeps_agent_busy_until_release(pair):
+    driver = pair.agent.input = REAL_INPUT.__new__(REAL_INPUT)
+    driver._front = Mock()
+    driver._button = Mock(return_value='left')
+    driver.mouse = Mock()
+    driver.mouse.press.side_effect = OSError('driver failed after press')
+    with pytest.raises(OSError):
+        pair.agent.handle('click', {})
+    with pytest.raises(recovery.AgentBusy):
+        pair.retire()
+    pair.join()
+    pair.agent.handle('mouse_up', {})
+    driver.mouse.release.assert_called_once_with('left')
+    pair.retire()

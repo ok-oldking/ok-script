@@ -19,6 +19,7 @@ def _ordinary_process(pid, session):
     import win32api
     import win32con
     import win32event
+    import win32process
     import win32security
 
     def owner(process, *, ordinary=False):
@@ -36,7 +37,15 @@ def _ordinary_process(pid, session):
         if (win_api.process_session_id(pid) != session
                 or owner(process, ordinary=True) != owner(win32api.GetCurrentProcess())):
             raise AgentError('agent user or Windows session changed')
-        yield lambda timeout: win32event.WaitForSingleObject(process, timeout) == win32event.WAIT_OBJECT_0
+
+        def exited(timeout):
+            if win32event.WaitForSingleObject(process, timeout) != win32event.WAIT_OBJECT_0:
+                return False
+            if win32process.GetExitCodeProcess(process) != 0:
+                raise AgentError('original agent exited abnormally')
+            return True
+
+        yield exited
     finally:
         process.Close()
 
@@ -48,14 +57,31 @@ def require_idle(executor):
         raise AgentBusy('agent busy: stop active tasks and jobs before retrying')
 
 
+@contextmanager
+def _reserve_client(client):
+    # A business call may be waiting for input or capture. Do not queue behind
+    # it and then interpret its recently released socket as an idle observation.
+    if not client._lock.acquire(blocking=False):
+        raise AgentBusy('agent busy: client request in progress')
+    try:
+        if client.connection_id is not None:
+            raise AgentBusy('agent busy: client still connected')
+        yield
+    finally:
+        client._lock.release()
+
+
 def retire_idle(client, executor, project, session, info, current):
     """Use a single authenticated control exchange. Never reconnect to send a retirement."""
     key = protocol.project_key(project)
-    expected = {k: info.get(k) for k in ('pid', 'session', 'project', 'instance', 'elevated')}
-    if (info.get('retire_idle') is not True or not expected['instance'] or expected['project'] != key
-            or expected['session'] != session or expected['elevated'] is not False
+    if (not isinstance(info, dict) or info.get('retire_idle') is not True
+            or not isinstance(info.get('instance'), str) or not info['instance']
+            or type(info.get('pid')) is not int or info['pid'] <= 0 or info.get('project') != key
+            or type(session) is not int or session <= 0 or type(info.get('session')) is not int
+            or info['session'] != session or info.get('elevated') is not False
             or protocol.project_key(client.project_dir) != key):
         raise AgentError('cannot confirm agent identity or idle retirement support')
+    expected = {k: info[k] for k in ('pid', 'session', 'project', 'instance', 'elevated')}
 
     def check_current():
         if (not current() or win_api.child_session_id() != session
@@ -64,37 +90,45 @@ def retire_idle(client, executor, project, session, info, current):
         require_idle(executor)
 
     def matches(reply):
-        return (isinstance(reply, dict) and reply.get('ok') is True and not reply.get('error')
-                and all(reply.get(k) == v for k, v in expected.items()))
+        return (isinstance(reply, dict) and reply.get('ok') is True and 'error' not in reply
+                and reply.get('unknown', False) is False and reply.get('busy', False) is False
+                and all(type(reply.get(k)) is type(v) and reply[k] == v for k, v in expected.items()))
 
     check_current()
-    with client._lock:
-        identity = client._identity()
-        if (identity is None or identity.pid != expected['pid'] or identity.instance != expected['instance']
-                or identity.session != session or not identity.require_admin or client.connection_id is not None):
-            raise AgentError('agent changed before recovery')
-        with _ordinary_process(identity.pid, session) as exited:
-            with socket.create_connection((protocol.HOST, identity.port), timeout=CONNECT_TIMEOUT) as conn, \
+    identity = client._identity()
+    if (identity is None or identity.pid != expected['pid'] or identity.instance != expected['instance']
+            or identity.session != session or not identity.require_admin):
+        raise AgentError('agent changed before recovery')
+    with _ordinary_process(identity.pid, session) as exited:
+        try:
+            with _reserve_client(client), \
+                    socket.create_connection((protocol.HOST, identity.port), timeout=CONNECT_TIMEOUT) as conn, \
                     conn.makefile('rb') as reader:
+                check_current()
+                if client._identity() != identity:
+                    raise AgentError('agent changed before recovery handshake')
                 protocol.send_message(conn, dict(cmd='hello', token=identity.token, version=protocol.PROTOCOL_VERSION))
-                hello, _ = protocol.read_message(reader)
+                hello, _ = protocol.read_message(reader, allow_payload=False)
                 if not matches(hello) or hello.get('retire_idle') is not True:
                     raise AgentError('agent changed or cannot retire safely')
                 check_current()
                 if client._identity() != identity or exited(0):
                     raise AgentError('agent changed during recovery')
                 protocol.send_message(conn, dict(expected, cmd='retire_idle'))
-                reply, _ = protocol.read_message(reader)
+                reply, _ = protocol.read_message(reader, allow_payload=False)
+                if reply.get('busy') is True:
+                    raise AgentBusy(f"agent refused recovery: {reply.get('error') or 'agent busy'}")
                 if not matches(reply) or reply.get('retiring') is not True:
-                    if isinstance(reply, dict) and reply.get('busy') is True:
-                        raise AgentBusy('agent refused recovery: another client or input is active')
                     raise AgentError('agent refused recovery: identity or elevation policy changed')
-            # Process exit also releases the session-local singleton handle.
-            if not exited(5000):
-                raise AgentError('timed out waiting for the original agent to exit')
-            check_current()
-            try:
-                os.stat(protocol.agent_file(project))
-            except FileNotFoundError:
-                return
-            raise AgentError('agent state still exists or has been replaced')
+        except (OSError, ValueError) as exc:
+            raise AgentError('could not confirm agent retirement') from exc
+        # Keep the process pinned, but never hold the business socket lock
+        # while waiting for the process and its singleton handle to go away.
+        if not exited(5000):
+            raise AgentError('timed out waiting for the original agent to exit')
+        check_current()
+        try:
+            os.stat(protocol.agent_file(project))
+        except FileNotFoundError:
+            return
+        raise AgentError('agent state still exists or has been replaced')
