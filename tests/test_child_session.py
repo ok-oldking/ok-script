@@ -60,6 +60,34 @@ class TestProtocol(unittest.TestCase):
             self.assertIsNotNone(replacement)
             replacement.Close()
 
+    def test_agent_publishes_actual_privilege_before_cleanup_and_removes_state_on_exit(self):
+        from ok.child_session import agent_server, win_api
+        with tempfile.TemporaryDirectory() as folder, patch.object(protocol, 'state_dir', return_value=folder), \
+                patch.object(win_api, 'in_child_session', return_value=(True, 'test')), \
+                patch.object(win_api, 'current_session_id', return_value=42), \
+                patch.object(win_api, 'is_elevated') as admin, patch('ok.child_session.agent_input.Input'), \
+                patch.object(agent_server, 'threading') as threads, patch('socket.socket') as server:
+            server.return_value.getsockname.return_value = (protocol.HOST, 12345)
+            state_path = protocol.agent_file(folder)
+            for required, actual in ((False, False), (False, True), (True, True)):
+                with self.subTest(required=required, actual=actual):
+                    admin.return_value = actual
+                    host.write_agent_config(folder, {'exe': 'app.exe'}, ['Chat.exe'], elevate=required)
+                    snapshots = []
+
+                    def on_start():
+                        snapshots.append(protocol.read_json(state_path))
+
+                    threads.Thread.return_value.start.side_effect = on_start
+                    threads.Event.return_value.is_set.return_value = True
+                    result = agent_server.run(folder, elevated_relaunch=required, no_elevate=not required)
+                    self.assertEqual(0, result)
+                    self.assertEqual(2, len(snapshots))
+                    for state in snapshots:
+                        self.assertIs(actual, state['elevated'])
+                        self.assertEqual(42, state['session'])
+                    self.assertFalse(os.path.exists(state_path))
+
     def test_message_with_payload_round_trips(self):
         left, right = socket.socketpair()
         try:
@@ -1608,19 +1636,65 @@ class TestAgentElevation(unittest.TestCase):
         self.thread.assert_not_called()
 
     def test_failed_startup_elevation_cannot_claim_service(self):
-        self.server.run('project')
+        self.assertEqual(1, self.server.run('project'))
+        self.relaunch.assert_called_once()
+        self.assert_no_service()
+
+    def test_successful_relaunch_leaves_service_to_new_process(self):
+        self.relaunch.return_value = True
+        self.assertEqual(0, self.server.run('project'))
         self.relaunch.assert_called_once()
         self.assert_no_service()
 
     def test_relaunch_flag_is_not_proof_of_elevation(self):
-        self.server.run('project', elevated_relaunch=True)
+        self.assertEqual(1, self.server.run('project', elevated_relaunch=True))
         self.relaunch.assert_not_called()
         self.assert_no_service()
 
+    def test_host_flags_cannot_weaken_either_requirement(self):
+        from ok.child_session import agent, launcher
+        with patch.object(agent, '_bootstrap'), patch.object(agent, '_boot_log'), \
+                patch.object(agent, '_use_physical_pixels'):
+            for elevate, flag in ((True, '--elevated'), (False, '--no-elevate')):
+                with self.subTest(elevate=elevate):
+                    self.config.return_value = {'elevate': not elevate}
+                    self.assertTrue(launcher._agent_launch_args('project', elevate).endswith(' ' + flag))
+                    self.assertEqual(1, agent.main(['--project', 'project', flag]))
+                    self.relaunch.assert_not_called()
+                    self.assert_no_service()
+
     def test_unreadable_config_does_not_authorize_ordinary_agent(self):
-        self.config.return_value = None
-        self.server.run('project')
-        self.assert_no_service()
+        for config in (None, {}, [], {'elevate': None}, {'elevate': 0}, {'elevate': 'false'}):
+            with self.subTest(config=config):
+                self.config.return_value = config
+                self.assertEqual(1, self.server.run('project'))
+                self.relaunch.assert_not_called()
+                self.assert_no_service()
+
+    def test_policy_is_rechecked_before_retrying_busy_mutex(self):
+        self.config.side_effect = [{'elevate': False}, {'elevate': True}]
+        self.mutex.return_value = None
+        with patch.object(self.server, 'time'):
+            self.assertEqual(1, self.server.run('project', no_elevate=True))
+        self.mutex.assert_called_once()
+        self.relaunch.assert_not_called()
+        self.agent.assert_not_called()
+
+    def test_policy_change_during_initialization_prevents_listen_publish_and_cleanup(self):
+        self.agent.side_effect = self.agent_class
+        with patch('ok.child_session.agent_input.Input'), patch('socket.socket') as socket_factory, \
+                patch.object(protocol, 'write_json') as publish:
+            for latest in ({'elevate': True}, None):
+                with self.subTest(latest=latest):
+                    self.config.reset_mock()
+                    self.config.side_effect = [{'elevate': False}, latest]
+                    self.mutex.reset_mock()
+                    self.assertEqual(1, self.server.run('project'))
+                    self.assertEqual(2, self.config.call_count)
+                    self.mutex.return_value.Close.assert_called_once()
+                    socket_factory.assert_not_called()
+                    publish.assert_not_called()
+                    self.thread.assert_not_called()
 
     def test_ordinary_agent_can_serve_when_elevation_is_disabled(self):
         self.config.return_value = {'elevate': False}
