@@ -2063,6 +2063,22 @@ class TestChildSessionLauncher(unittest.TestCase):
         self.assertIn('admin rights required', msg)
         kernel.return_value.CloseHandle.assert_called_once()
 
+    def test_both_uac_paths_distinguish_cancellation_denial_and_unknown_errors(self):
+        from ok.child_session import agent_server, launcher
+        with patch('ctypes.WinDLL') as dll, patch('ctypes.get_last_error') as error:
+            dll.return_value.ShellExecuteExW.return_value = False
+            for code, expected in ((1223, 'cancelled'), (5, 'access denied'), (0, 'elevation failed')):
+                with self.subTest(code=code):
+                    error.return_value = code
+                    log = Mock()
+                    self.assertFalse(agent_server._relaunch_elevated('project', log))
+                    ok, msg = launcher._launch_via_host_uac(42, 'project')
+                    self.assertFalse(ok)
+                    for detail in (msg, log.call_args.args[0]):
+                        self.assertIn(expected, detail)
+                        self.assertIn(f'error {code}', detail)
+                        self.assertEqual(code == 1223, 'cancelled' in detail)
+
     def test_uac_helper_only_confirms_scheduling_after_a_successful_exit(self):
         from ok.child_session import launcher
 

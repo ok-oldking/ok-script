@@ -77,10 +77,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     _use_physical_pixels()
     project_dir = os.path.abspath(args.project)
-    _boot_log(f'start {sys.executable} project={project_dir} elevated_flag={args.elevated} no_elevate={args.no_elevate} '
-              f'launch_in_session={args.launch_in_session} launch_helper={args.launch_helper}')
     try:
         _bootstrap(project_dir)
+        from ok.child_session import protocol
+        source = ('SYSTEM' if args.launch_in_session is not None else 'host helper' if args.launch_helper is not None
+                  else 'direct or elevated relaunch' if args.elevated or args.no_elevate else 'Startup or manual')
+        _boot_log(f'source={source} project={protocol.project_key(project_dir)} elevated_flag={args.elevated} '
+                  f'no_elevate={args.no_elevate} launch_in_session={args.launch_in_session} '
+                  f'launch_helper={args.launch_helper}')
         if args.launch_in_session is not None:
             from ok.child_session import host, launcher
             deadline = time.monotonic() + 12.0

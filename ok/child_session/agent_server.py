@@ -537,14 +537,16 @@ def _startup_config(project_dir):
 
 
 def _relaunch_elevated(project_dir, log) -> bool:
+    from ok.child_session import launcher
     agent = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'agent.py')
     params = f'"{agent}" --project "{project_dir}" --elevated'
-    result = ctypes.windll.shell32.ShellExecuteW(None, 'runas', sys.executable, params, project_dir, 0)
-    if result > 32:
-        log('relaunched elevated (UAC prompt in the child session)')
-        return True
-    log(f'elevated relaunch failed (ShellExecuteW returned {result}), exiting')
-    return False
+    process, error = launcher.request_elevation(sys.executable, params, project_dir)
+    if not process:
+        log(f'Startup elevation request failed: {error}')
+        return False
+    launcher._kernel32().CloseHandle(process)
+    log('Startup elevation request accepted, waiting for publication')
+    return True
 
 
 def _mutex_name(project_dir):
@@ -599,10 +601,13 @@ def run(project_dir, elevated_relaunch=False, any_session=False, no_elevate=Fals
                 time.sleep(3)
             with protocol.config_lock(project_dir):
                 requirement = _startup_config(project_dir).get('elevate')
+                log(f'admission attempt={attempt + 1} admin_required={requirement is not False} '
+                    f'elevated={elevated} relaunch={elevated_relaunch} no_prompt={no_elevate}')
                 if elevated or requirement is False:
                     mutex = _single_instance(project_dir)
                     if mutex is not None:
                         break
+                    log('service mutex already held for this project and session')
                     continue
             # Never hold the configuration lock across a UAC prompt.
             if requirement is not True:

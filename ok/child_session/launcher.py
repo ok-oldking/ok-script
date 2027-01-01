@@ -456,46 +456,52 @@ def launch_via_system_task(session_id: int, project_dir: str, elevate: bool = Tr
                 pass
 
 
-def _launch_via_host_uac(session_id: int, project_dir: str, elevate: bool = True) -> tuple[bool, str]:
-    """Elevate a short-lived helper on the host so it can create the one-shot SYSTEM task."""
+def request_elevation(executable, params, project_dir):
+    """Return the process handle to the caller or the extended Windows failure."""
     shell32 = ctypes.WinDLL('shell32', use_last_error=True)
     shell32.ShellExecuteExW.restype = wintypes.BOOL
     shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_SHELLEXECUTEINFOW)]
-    kernel = _kernel32()
-
-    no_elev = '' if elevate else ' --no-elevate'
-    params = f'"{host.agent_script()}" --launch-helper {int(session_id)} --project "{project_dir}"{no_elev}'
     sei = _SHELLEXECUTEINFOW()
     sei.cbSize = ctypes.sizeof(_SHELLEXECUTEINFOW)
     sei.fMask = _SEE_MASK_NOCLOSEPROCESS
     sei.lpVerb = 'runas'
-    sei.lpFile = host._pythonw()
+    sei.lpFile = executable
     sei.lpParameters = params
     sei.lpDirectory = project_dir
     sei.nShow = 0
 
+    ctypes.set_last_error(0)
     if not shell32.ShellExecuteExW(ctypes.byref(sei)):
         err = ctypes.get_last_error()
-        if err == _ERROR_CANCELLED:
-            return False, 'host UAC cancelled while starting child-session agent'
-        return False, f'ShellExecuteExW(runas) failed (error {err})'
-
+        reason = {_ERROR_CANCELLED: 'UAC cancelled', 5: 'access denied'}.get(err, 'elevation failed')
+        return None, f'{reason} (ShellExecuteExW, error {err})'
     if not sei.hProcess:
-        return False, 'elevated helper did not return a process handle'
+        return None, 'elevation request did not return a process handle'
+    return sei.hProcess, ''
+
+
+def _launch_via_host_uac(session_id: int, project_dir: str, elevate: bool = True) -> tuple[bool, str]:
+    """Elevate a short-lived helper on the host so it can create the one-shot SYSTEM task."""
+    no_elev = '' if elevate else ' --no-elevate'
+    params = f'"{host.agent_script()}" --launch-helper {int(session_id)} --project "{project_dir}"{no_elev}'
+    kernel = _kernel32()
+    process, error = request_elevation(host._pythonw(), params, project_dir)
+    if not process:
+        return False, f'host helper: {error}'
     try:
-        wait = kernel.WaitForSingleObject(sei.hProcess, 30000)
+        wait = kernel.WaitForSingleObject(process, 30000)
         if wait == _WAIT_TIMEOUT:
             return False, 'timed out waiting for the elevated launch helper'
         if wait != 0:
             return False, f'waiting for the elevated launch helper failed (error {ctypes.get_last_error()})'
         exit_code = wintypes.DWORD()
-        if not kernel.GetExitCodeProcess(sei.hProcess, ctypes.byref(exit_code)):
+        if not kernel.GetExitCodeProcess(process, ctypes.byref(exit_code)):
             return False, f'GetExitCodeProcess failed for the elevated helper (error {ctypes.get_last_error()})'
         if exit_code.value == 0:
             return True, f'host UAC helper scheduled a SYSTEM launch for session {session_id}'
         return False, f'elevated helper exited with code {exit_code.value}'
     finally:
-        kernel.CloseHandle(sei.hProcess)
+        kernel.CloseHandle(process)
 
 
 def launch_agent_in_session(session_id: int, project_dir: str, elevate: bool = True) -> tuple[bool, str]:
