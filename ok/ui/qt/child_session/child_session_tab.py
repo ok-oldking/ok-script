@@ -200,7 +200,7 @@ class ChildSessionTab(QWidget):
         self.elevate_switch.toggled.connect(lambda on: self._set_setting('elevate', on))
         self.settings_group.add_row(SettingRow(
             _tr('Run the agent as admin'),
-            _tr('Needed when the game runs as admin; starts elevated without a UAC prompt in the child session.'),
+            _tr('Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.'),
             self.elevate_switch))
         self.close_apps_edit = QLineEdit(', '.join(self.settings.get('close_apps') or []), self)
         self.close_apps_edit.editingFinished.connect(self._save_close_apps)

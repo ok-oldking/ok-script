@@ -4159,8 +4159,8 @@ Crítica: sonar incluso en modo silencio</translation>
             <translation>Ejecutar el agente como administrador</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>Necesario si el juego se ejecuta como administrador; Windows lo pregunta una vez por inicio de sesión.</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>Necesario si el juego se ejecuta como administrador. Windows puede mostrar un aviso de UAC en el equipo anfitrión o en la sesión secundaria.</translation>
         </message>
         <message>
             <source>Close in the child session</source>

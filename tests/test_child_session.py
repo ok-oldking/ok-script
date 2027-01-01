@@ -2816,6 +2816,15 @@ class TestChildSessionTabRecovery(unittest.TestCase):
                 self.assertEqual(replaced, tab.agent_timeout.isActive())
         host.remove_autostart.assert_called_once_with(tab.project)
 
+    def test_admin_setting_explains_possible_uac_prompts(self):
+        from ok.ui.qt.child_session.child_session_tab import _tr
+        from ok.ui.qt.kit.cards import SettingRow
+
+        tab = self.make_tab()
+        row = next(row for row in tab.findChildren(SettingRow) if row.control is tab.elevate_switch)
+        self.assertEqual(row.description_label.text(), _tr(
+            'Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.'))
+
     def test_permission_change_does_not_disconnect_a_running_task(self):
         tab = self.start_pending_session()
         tab.view.is_connected = True

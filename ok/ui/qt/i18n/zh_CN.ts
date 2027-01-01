@@ -4157,8 +4157,8 @@ Critical: sound even in silent mode</source>
             <translation>以管理员身份运行代理程序</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>游戏以管理员身份运行时需要；每次会话登录时 Windows 会询问一次。</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>游戏以管理员身份运行时需要开启此选项。Windows 可能在主机或子会话中显示 UAC 提示。</translation>
         </message>
         <message>
             <source>Close in the child session</source>

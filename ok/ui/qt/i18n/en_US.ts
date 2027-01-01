@@ -4161,8 +4161,8 @@ Critical: sound even in silent mode</translation>
             <translation>Run the agent as admin</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>Needed when the game runs as admin; Windows asks once per session sign-in.</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</translation>
         </message>
         <message>
             <source>Close in the child session</source>

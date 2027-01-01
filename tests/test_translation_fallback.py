@@ -46,6 +46,7 @@ class TestTranslationFallback(unittest.TestCase):
             'StartButton': ['Error', 'No Task to Run, Please Enable Task First!'],
             'MainWindow': ['Import failed: {error}'],
             'ChildSessionTab': [
+                'Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.',
                 'Could not start the child-session agent: {error}',
                 'The agent is busy. Stop tasks, release held input and close other clients before retrying.',
                 'Timed out waiting for a ready agent.',

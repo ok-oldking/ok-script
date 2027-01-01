@@ -4155,8 +4155,8 @@ Critical: sound even in silent mode</source>
             <translation>エージェントを管理者として実行</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>ゲームが管理者として実行される場合に必要です。セッションのサインインごとに Windows が一度確認します。</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>ゲームを管理者として実行する場合に必要です。ホストまたは子セッションで Windows の UAC 確認画面が表示されることがあります。</translation>
         </message>
         <message>
             <source>Close in the child session</source>

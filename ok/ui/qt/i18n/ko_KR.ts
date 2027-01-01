@@ -4160,8 +4160,8 @@ Critical: sound even in silent mode</source>
             <translation>에이전트를 관리자로 실행</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>게임이 관리자로 실행될 때 필요합니다. 세션 로그인마다 Windows가 한 번 묻습니다.</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>게임을 관리자 권한으로 실행할 때 필요합니다. 호스트 또는 자식 세션에 Windows UAC 확인 창이 표시될 수 있습니다.</translation>
         </message>
         <message>
             <source>Close in the child session</source>
