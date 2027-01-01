@@ -832,6 +832,8 @@ class PyObjCScreenCaptureKitBackend:
             try:
                 binding.stream.stopCaptureWithCompletionHandler_(stopped)
                 if not completed.wait(max(0.0, deadline - time.monotonic())):
+                    # A coarse monotonic clock can still show time after wait expired.
+                    deadline = 0.0
                     errors.append(f"ScreenCaptureKit stop timed out after {timeout:.1f}s")
                 elif result.get("error") is not None:
                     errors.append(

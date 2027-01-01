@@ -167,6 +167,17 @@ def test_each_unconfirmed_shutdown_stage_raises_and_still_attempts_drain(failure
         assert backend._dispatch.deadlines == [0]
 
 
+def test_stop_timeout_exhausts_budget_even_on_coarse_clocks(monkeypatch):
+    monkeypatch.setattr("ok.device.capture_methods.screencapturekit.time",
+                        SimpleNamespace(monotonic=lambda: 1.0))
+    backend, binding, calls = native_adapter()
+    binding.stream.complete_stop = False
+    with pytest.raises(ScreenCaptureKitCaptureError, match="stop timed out"):
+        backend.stop_stream(binding, timeout=0.01)
+    assert backend._dispatch.deadlines == [0]
+    assert calls[-2:] == ["fence", "drain"]
+
+
 def test_retry_after_late_stop_completion_only_drains_remaining_output_queue():
     backend, binding, calls = native_adapter()
     binding.stream.complete_stop = False
