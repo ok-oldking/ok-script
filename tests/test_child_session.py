@@ -1,21 +1,28 @@
 import os
 import socket
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
 
 import numpy as np
 
 from ok.child_session import host, protocol
 from ok.device.DeviceManager import DeviceManager
+from ok.util.handler import ExitEvent
 
 
 class FakeClient:
     """Records agent calls and returns canned replies."""
 
     def __init__(self, replies=None):
+        self.connection_id = object()
         self.calls = []
         self.replies = replies or {}
+
+    def window_info_with_connection(self):
+        return self.call('window_info'), self.connection_id
 
     def call(self, cmd, **kwargs):
         self.calls.append((cmd, kwargs))
@@ -246,6 +253,18 @@ class TestChildSessionInteraction(unittest.TestCase):
 
 
 class TestChildSessionWindow(unittest.TestCase):
+    def test_window_cache_expires_on_connection_change_and_session_loss(self):
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+        client = Mock(connection_id=object())
+        client.call.side_effect = [dict(width=100), dict(width=200), dict(width=300)]
+        client.window_info_with_connection.side_effect = lambda: FakeClient.window_info_with_connection(client)
+        window = ChildSessionWindow(client, Mock())
+        self.assertEqual(100, window.width)
+        client.connection_id = object()
+        self.assertEqual(200, window.width)
+        window.invalidate()
+        self.assertEqual(300, window.width)
+
     def test_window_cache_expires_on_connection_change(self):
         from ok.device.capture_methods.child_session import ChildSessionWindow
         client = FakeClient({'window_info': {'exists': False}})
@@ -273,7 +292,7 @@ class TestChildSessionWindow(unittest.TestCase):
         from ok.child_session.protocol import AgentError
         from ok.device.capture_methods.child_session import ChildSessionWindow
         client = Mock()
-        client.call.side_effect = AgentError('not running')
+        client.window_info_with_connection.side_effect = AgentError('not running')
         window = ChildSessionWindow(client, Mock())
         self.assertFalse(window.exists)
         self.assertEqual(0, window.width)
@@ -911,10 +930,13 @@ class TestSessionLifetime(unittest.TestCase):
         # Windows gives a user one child session; OK-Manager may be running its own in it.
         manager = TestDeviceManagerChildSession().make_manager()
         manager.hwnd_window = None
+        client = manager._child_session_client = Mock()
         with patch('ok.child_session.win_api.child_session_id', return_value=16), \
                 patch('ok.child_session.win_api.logoff') as logoff:
             manager.close()
         logoff.assert_not_called()
+        client.invalidate_connection.assert_called_once_with()
+        client.try_call.assert_not_called()
 
     def test_close_leaves_sessions_alone_without_config(self):
         manager = TestDeviceManagerChildSession().make_manager(child=False)
@@ -1790,7 +1812,7 @@ class TestAgentClientElevation(unittest.TestCase):
         self.enterContext(patch.object(host, 'settings', return_value=self.settings))
         self.session = self.enterContext(patch('ok.child_session.win_api.child_session_id', return_value=42))
         self.connect = self.enterContext(patch('socket.create_connection'))
-        self.send = self.enterContext(patch.object(protocol, 'send_message'))
+        self.send = self.connect.return_value.sendall
         self.read = self.enterContext(patch.object(protocol, 'read_message'))
         self.client = AgentClient('project')
         self.addCleanup(self.client.close)
@@ -1798,7 +1820,7 @@ class TestAgentClientElevation(unittest.TestCase):
             'port': 12345, 'pid': 7, 'session': 42, 'elevated': True, 'token': 'test'})
 
     def sent_commands(self):
-        return [call.args[1]['cmd'] for call in self.send.call_args_list]
+        return [protocol.parse_message_line(call.args[0])['cmd'] for call in self.send.call_args_list]
 
     def test_ordinary_handshake_overrides_admin_state_file_before_input(self):
         self.read.return_value = ({'ok': True, 'session': 42, 'elevated': False}, None)
@@ -1810,6 +1832,54 @@ class TestAgentClientElevation(unittest.TestCase):
         self.read.side_effect = [({'ok': True, 'session': 42, 'elevated': True}, None), ({'ok': True}, None)]
         self.assertTrue(self.client.call('click', x=1, y=2)['ok'])
         self.assertEqual(['hello', 'click'], self.sent_commands())
+
+    def test_sign_out_fallback_rechecks_session_after_serialization(self):
+        self.read.return_value = (dict(ok=True, session=42, elevated=True), None)
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.session.return_value = None
+        encode = protocol._encode_message
+
+        def switch_session(message):
+            data = encode(message)
+            self.session.return_value = 43
+            return data
+
+        with patch('ok.child_session.win_api.logoff') as logoff, \
+                patch.object(protocol, '_encode_message', side_effect=switch_session) as prepare:
+            self.assertFalse(host.sign_out_child_session(self.client))
+        prepare.assert_called_once_with({'cmd': 'sign_out'})
+        logoff.assert_not_called()
+        self.assertEqual(['hello', 'ping'], self.sent_commands())
+        self.assertIsNone(self.client.connection_id)
+
+    def test_sign_out_fallback_checks_live_agent_when_logoff_fails_with_known_session(self):
+        self.read.return_value = (dict(ok=True, session=42, elevated=True), None)
+        with patch('ok.child_session.win_api.logoff', return_value=False) as logoff:
+            self.assertTrue(host.sign_out_child_session(self.client))
+        logoff.assert_called_once_with(42, wait=False)
+        self.assertEqual(['hello', 'sign_out'], self.sent_commands())
+
+    def test_invalidation_rejects_inflight_probe_and_requires_new_handshake(self):
+        entered, resume = threading.Event(), threading.Event()
+        reply = dict(ok=True, session=42, elevated=True)
+
+        def read(*args, **kwargs):
+            if self.sent_commands() == ['hello', 'ping']:
+                entered.set()
+                self.assertTrue(resume.wait(3))
+            return reply, None
+
+        self.read.side_effect = read
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.client.try_call, 'ping')
+            try:
+                self.assertTrue(entered.wait(2))
+                self.client.invalidate_connection()
+            finally:
+                resume.set()
+            self.assertIsNone(pending.result(2))
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.assertEqual(['hello', 'ping', 'hello', 'ping'], self.sent_commands())
 
     def test_invalid_handshake_closes_connection_before_business_request(self):
         valid = {'ok': True, 'session': 42, 'elevated': True}
@@ -1841,7 +1911,8 @@ class TestAgentClientElevation(unittest.TestCase):
         self.assertEqual(['hello'], self.sent_commands())
 
     def test_elevation_enabled_during_handshake_blocks_ordinary_agent(self):
-        def reply(reader):
+        def reply(reader, *, allow_payload):
+            self.assertFalse(allow_payload)
             self.settings['elevate'] = True
             return {'ok': True, 'session': 42, 'elevated': False}, None
 
@@ -1944,7 +2015,8 @@ class TestAgentClientElevation(unittest.TestCase):
     def test_replacement_during_status_read_invalidates_response(self):
         hello = {'ok': True, 'session': 42, 'elevated': True}
 
-        def reply(reader):
+        def reply(reader, *, allow_payload):
+            self.assertFalse(allow_payload)
             if self.sent_commands()[-1] == 'window_info':
                 self.client.agent_info.return_value['token'] = 'replacement'
             return hello, None
@@ -2034,7 +2106,7 @@ class TestAgentClientElevation(unittest.TestCase):
         with patch('ok.child_session.win_api.logoff', return_value=False):
             self.assertTrue(host.sign_out_child_session(self.client))
         self.assertEqual(['hello', 'sign_out'], self.sent_commands())
-        self.assertEqual({'cmd': 'sign_out'}, self.send.call_args.args[1])
+        self.assertEqual({'cmd': 'sign_out'}, protocol.parse_message_line(self.send.call_args.args[0]))
 
     def test_sign_out_keeps_the_original_target_when_a_probe_finishes_during_wts_lookup(self):
         self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
@@ -2076,7 +2148,7 @@ class TestAgentClientElevation(unittest.TestCase):
                     self.client.call('ping')
                     self.send.reset_mock()
 
-                    def receive(reader):
+                    def receive(reader, *, allow_payload):
                         self.session.return_value = None
                         return dict(valid, **change), None
 
@@ -2154,7 +2226,8 @@ class TestAgentClientElevation(unittest.TestCase):
                 state = self.client.agent_info.return_value
                 replacement = dict(state, pid=state['pid'] + 1, port=state['port'] + 1)
 
-                def reply(reader):
+                def reply(reader, *, allow_payload):
+                    self.assertFalse(allow_payload)
                     if self.sent_commands() == ['hello', cmd]:
                         self.client.agent_info.return_value = replacement
                         raise ConnectionError('reply lost')
@@ -2855,6 +2928,21 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         self.assertTrue(tab.agent_timeout.isActive())
         self.assertIsNone(tab._agent_launch_error)
 
+    def test_late_status_cannot_disconnect_the_new_agent(self):
+        tab = self.make_tab()
+        tab.view.is_connected = True
+        client = tab.device_manager.child_session_client()
+        client.connection_id = object()
+        old = dict(session=42, agent=dict(session=42, elevated=True, _connection=client.connection_id))
+        tab._apply_status(old)
+        client.connection_id = object()
+        current = dict(session=42, agent=dict(session=42, elevated=True, _connection=client.connection_id))
+        tab._apply_status(current)
+        tab._apply_status(old)
+        self.assertTrue(tab._agent_ready)
+        self.assertIs(tab._status['agent']['_connection'], client.connection_id)
+        tab.device_manager.invalidate_child_session.assert_called_once_with(keep_connection=True)
+
     def test_connected_retry_rewrites_failed_config_before_launch(self):
         tab = self.make_tab()
         tab.view.is_connected = True
@@ -2870,6 +2958,26 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._on_agent_launch_failed(tab._launch_generation, 'new failure')
             tab._apply_status(dict(generation=generation, session=42, agent=dict(session=42, elevated=True)))
             self.assertEqual('new failure', tab._agent_launch_error)
+
+    def test_disconnect_invalidates_client_and_window(self):
+        from ok.device.capture_methods.child_session import ChildSessionCaptureMethod, ChildSessionWindow
+
+        tab = self.make_tab()
+        manager = DeviceManager.__new__(DeviceManager)
+        manager.executor = None
+        client = manager._child_session_client = Mock()
+        event = ExitEvent()
+        window = ChildSessionWindow(client, event)
+        manager.capture_method = ChildSessionCaptureMethod(client, window, event)
+        client.call.side_effect = [dict(width=100), dict(width=200)]
+        client.window_info_with_connection.side_effect = lambda: FakeClient.window_info_with_connection(client)
+        self.assertEqual(window.width, 100)
+        tab.device_manager = manager
+        tab.view.is_connected = False
+        tab._on_disconnected(1)
+        self.assertFalse(tab._agent_ready)
+        client.invalidate_connection.assert_called_once_with()
+        self.assertEqual(window.width, 200)
 
     def test_timeout_during_ping_prevents_dispatch_and_discards_stale_success(self):
         tab = self.start_pending_session()
@@ -2900,6 +3008,9 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         generation = tab._launch_generation
         guard = tab._startup_guard
         tab.dispose()
+        tab.device_manager.invalidate_child_session.reset_mock()
+        tab._on_disconnected(1)
+        tab.device_manager.invalidate_child_session.assert_not_called()
         tab._apply_status({'generation': generation, 'session': 42, 'agent': {'session': 42, 'elevated': True}})
         tab._on_agent_launch_failed(generation, 'late failure')
         tab._on_agent_timeout()

@@ -249,6 +249,17 @@ class DeviceManager:
         """Record that this app signed in the child session, so it signs it out again on exit."""
         self._child_session_started = True
 
+    def invalidate_child_session(self, *, keep_connection=False):
+        """Revoke pending Windows requests and expire the cached window."""
+        from ok.device.capture_methods.child_session import ChildSessionCaptureMethod
+
+        client = getattr(self, '_child_session_client', None)
+        if client is not None and not keep_connection:
+            client.invalidate_connection()
+        capture = getattr(self, 'capture_method', None)
+        if isinstance(capture, ChildSessionCaptureMethod):
+            capture.hwnd_window.invalidate()
+
     def end_child_session(self):
         """Sign out on exit the child session this app started.
 
@@ -262,15 +273,17 @@ class DeviceManager:
             if self._child_session_client is not None:
                 self._child_session_client.close()
             return
-        if not getattr(self, '_child_session_started', False):
-            logger.info('child session was not started by this app; leaving it signed in')
-            return
         try:
+            if not getattr(self, '_child_session_started', False):
+                logger.info('child session was not started by this app; leaving it signed in')
+                return
             from ok.child_session import host
             logger.info('signing out the child session')
             host.sign_out_child_session(self.child_session_client())
         except Exception as e:
             logger.error(f'child session sign-out failed: {e}')
+        finally:
+            self.invalidate_child_session()
 
     def select_hwnd(self, exe, hwnd):
         self.config['selected_exe'] = exe

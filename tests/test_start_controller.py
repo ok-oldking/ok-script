@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 import ok.ui.qt.StartController as start_controller_module
+from ok.child_session import protocol
 from ok.ui.qt.StartController import StartController
 from ok.util.gpu_driver_settings import GpuDriverPostProcessing
 
@@ -82,13 +83,15 @@ class TestStartController(unittest.TestCase):
         client.wait_until_reachable = Mock(return_value=False)
         with patch.object(start_controller_module, 'og') as og, \
                 patch.object(start_controller_module, 'communicate') as signals, \
-                patch('socket.create_connection'), patch('ok.child_session.protocol.send_message') as send, \
+                patch('socket.create_connection') as connect, \
                 patch('ok.child_session.protocol.read_message', return_value=(dict(info, ok=True), None)):
             og.device_manager.child_session_client.return_value = client
             og.device_manager.hwnd_window = None
             og.device_manager.get_exe_path.return_value = r'C:\app.exe'
             started = controller._start_child_session({'device': 'windows'})
-        self.assertNotIn('launch', [call.args[1]['cmd'] for call in send.call_args_list])
+        writes = connect.return_value.sendall.call_args_list
+        commands = [protocol.parse_message_line(call.args[0])['cmd'] for call in writes]
+        self.assertNotIn('launch', commands)
         self.assertFalse(started)
         signals.child_session_connect.emit.assert_called_once()
         client.wait_until_reachable.assert_not_called()
@@ -197,12 +200,12 @@ class TestStartController(unittest.TestCase):
                 state.update(pid=8, port=12346)
             return False
 
-        def reply(reader):
+        def reply(reader, **kwargs):
             return dict(ok=True, session=42, elevated=True, agent_pid=state['pid']), None
 
         controller._cancelled = after_probe
         with patch.object(start_controller_module, 'og') as og, patch.object(start_controller_module, 'communicate'), \
-                patch('socket.create_connection'), patch('ok.child_session.protocol.send_message') as send, \
+                patch('socket.create_connection') as connect, \
                 patch('ok.child_session.protocol.read_message', side_effect=reply):
             manager = og.device_manager
             manager.child_session_client.return_value = client
@@ -210,7 +213,8 @@ class TestStartController(unittest.TestCase):
             manager.get_exe_path.return_value = 'game.exe'
             started = controller._start_child_session({'device': 'windows'})
         self.assertEqual(8, state['pid'])
-        self.assertNotIn('launch', [call.args[1]['cmd'] for call in send.call_args_list])
+        writes = connect.return_value.sendall.call_args_list
+        self.assertNotIn('launch', [protocol.parse_message_line(call.args[0])['cmd'] for call in writes])
         self.assertFalse(started)
 
     def test_child_task_rejects_agent_replaced_during_refresh(self):
@@ -240,7 +244,8 @@ class TestStartController(unittest.TestCase):
             manager = og.device_manager
             client = manager.child_session_client.return_value
             window = manager.hwnd_window = ChildSessionWindow(client, controller.exit_event)
-            client.call.side_effect = [AgentError('requires admin'), {'ok': True}]
+            client.window_info_with_connection.side_effect = AgentError('requires admin')
+            client.call.return_value = {'ok': True}
             self.assertFalse(window.exists)
             manager.get_exe_path.return_value = 'game.exe'
             client.connection_id = object()
@@ -296,15 +301,14 @@ class TestStartController(unittest.TestCase):
         self.mock_windows_session()
         for replace in (False, True):
             with self.subTest(replace=replace), patch.object(start_controller_module, 'og') as og, \
-                    patch.object(start_controller_module, 'communicate'), patch('socket.create_connection'), \
-                    patch('ok.child_session.protocol.send_message') as send, \
+                    patch.object(start_controller_module, 'communicate'), patch('socket.create_connection') as connect, \
                     patch('ok.child_session.protocol.read_message') as read:
                 controller = self.make_controller()
                 client = AgentClient('project')
                 self.addCleanup(client.close)
                 state = dict(session=42, pid=7, port=12345, token='test')
                 client.agent_info = lambda: state.copy()
-                read.side_effect = lambda reader: (dict(ok=True, session=42, elevated=True,
+                read.side_effect = lambda reader, **kwargs: (dict(ok=True, session=42, elevated=True,
                                                        agent_pid=state['pid'], exists=True), None)
                 manager = og.device_manager
                 manager.child_session_client.return_value = client
@@ -320,7 +324,8 @@ class TestStartController(unittest.TestCase):
 
                 window.bring_to_front = dispatch
                 started = controller._start_child_session({'device': 'windows'})
-                commands = [call.args[1]['cmd'] for call in send.call_args_list]
+                writes = connect.return_value.sendall.call_args_list
+                commands = [protocol.parse_message_line(call.args[0])['cmd'] for call in writes]
                 self.assertIn('window_info', commands)
                 self.assertEqual(0 if replace else 1, commands.count('front'))
                 self.assertEqual(not replace, started)

@@ -423,6 +423,8 @@ class Agent:
                 except Exception as e:
                     self.log(f'command {cmd} failed: {e!r}')
                     reply, payload = {'error': f'{cmd} failed: {e!r}'}, None
+                    if cmd in protocol.INPUT_COMMANDS or cmd == 'front':
+                        reply['unknown'] = True
                 protocol.send_message(conn, reply, payload)
                 if cmd in ('quit', 'restart') or (
                         cmd == 'hello' and req.get('require_admin') and not self.elevated):

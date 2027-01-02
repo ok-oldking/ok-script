@@ -267,7 +267,7 @@ def test_child_selection_uses_remote_only_and_disconnects_on_switch(monkeypatch)
     manager = manager_fixture()
     manager.child_session_config = {'agent_uid': 502}
     manager._child_session_client = client = Mock()
-    client.call.return_value = dict(exists=True, width=80, height=60)
+    client.window_info_with_connection.return_value = (dict(exists=True, width=80, height=60), client.connection_id)
     client.quit_game.return_value = False
     manager.config.update(preferred='macos', capture='ChildSession')
     manager.update_macos_device()
