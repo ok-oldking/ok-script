@@ -10,14 +10,19 @@ import numpy as np
 
 from ok.child_session import host, protocol
 from ok.device.DeviceManager import DeviceManager
+from ok.util.handler import ExitEvent
 
 
 class FakeClient:
     """Records agent calls and returns canned replies."""
 
     def __init__(self, replies=None):
+        self.connection_id = object()
         self.calls = []
         self.replies = replies or {}
+
+    def window_info_with_connection(self):
+        return self.call('window_info'), self.connection_id
 
     def call(self, cmd, **kwargs):
         self.calls.append((cmd, kwargs))
@@ -248,6 +253,18 @@ class TestChildSessionInteraction(unittest.TestCase):
 
 
 class TestChildSessionWindow(unittest.TestCase):
+    def test_window_cache_expires_on_connection_change_and_session_loss(self):
+        from ok.device.capture_methods.child_session import ChildSessionWindow
+        client = Mock(connection_id=object())
+        client.call.side_effect = [dict(width=100), dict(width=200), dict(width=300)]
+        client.window_info_with_connection.side_effect = lambda: FakeClient.window_info_with_connection(client)
+        window = ChildSessionWindow(client, Mock())
+        self.assertEqual(100, window.width)
+        client.connection_id = object()
+        self.assertEqual(200, window.width)
+        window.invalidate()
+        self.assertEqual(300, window.width)
+
     def test_window_cache_expires_on_connection_change(self):
         from ok.device.capture_methods.child_session import ChildSessionWindow
         client = FakeClient({'window_info': {'exists': False}})
@@ -275,7 +292,7 @@ class TestChildSessionWindow(unittest.TestCase):
         from ok.child_session.protocol import AgentError
         from ok.device.capture_methods.child_session import ChildSessionWindow
         client = Mock()
-        client.call.side_effect = AgentError('not running')
+        client.window_info_with_connection.side_effect = AgentError('not running')
         window = ChildSessionWindow(client, Mock())
         self.assertFalse(window.exists)
         self.assertEqual(0, window.width)
@@ -913,10 +930,13 @@ class TestSessionLifetime(unittest.TestCase):
         # Windows gives a user one child session; OK-Manager may be running its own in it.
         manager = TestDeviceManagerChildSession().make_manager()
         manager.hwnd_window = None
+        client = manager._child_session_client = Mock()
         with patch('ok.child_session.win_api.child_session_id', return_value=16), \
                 patch('ok.child_session.win_api.logoff') as logoff:
             manager.close()
         logoff.assert_not_called()
+        client.invalidate_connection.assert_called_once_with()
+        client.try_call.assert_not_called()
 
     def test_close_leaves_sessions_alone_without_config(self):
         manager = TestDeviceManagerChildSession().make_manager(child=False)
@@ -2908,6 +2928,21 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         self.assertTrue(tab.agent_timeout.isActive())
         self.assertIsNone(tab._agent_launch_error)
 
+    def test_late_status_cannot_disconnect_the_new_agent(self):
+        tab = self.make_tab()
+        tab.view.is_connected = True
+        client = tab.device_manager.child_session_client()
+        client.connection_id = object()
+        old = dict(session=42, agent=dict(session=42, elevated=True, _connection=client.connection_id))
+        tab._apply_status(old)
+        client.connection_id = object()
+        current = dict(session=42, agent=dict(session=42, elevated=True, _connection=client.connection_id))
+        tab._apply_status(current)
+        tab._apply_status(old)
+        self.assertTrue(tab._agent_ready)
+        self.assertIs(tab._status['agent']['_connection'], client.connection_id)
+        tab.device_manager.invalidate_child_session.assert_called_once_with(keep_connection=True)
+
     def test_connected_retry_rewrites_failed_config_before_launch(self):
         tab = self.make_tab()
         tab.view.is_connected = True
@@ -2923,6 +2958,26 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._on_agent_launch_failed(tab._launch_generation, 'new failure')
             tab._apply_status(dict(generation=generation, session=42, agent=dict(session=42, elevated=True)))
             self.assertEqual('new failure', tab._agent_launch_error)
+
+    def test_disconnect_invalidates_client_and_window(self):
+        from ok.device.capture_methods.child_session import ChildSessionCaptureMethod, ChildSessionWindow
+
+        tab = self.make_tab()
+        manager = DeviceManager.__new__(DeviceManager)
+        manager.executor = None
+        client = manager._child_session_client = Mock()
+        event = ExitEvent()
+        window = ChildSessionWindow(client, event)
+        manager.capture_method = ChildSessionCaptureMethod(client, window, event)
+        client.call.side_effect = [dict(width=100), dict(width=200)]
+        client.window_info_with_connection.side_effect = lambda: FakeClient.window_info_with_connection(client)
+        self.assertEqual(window.width, 100)
+        tab.device_manager = manager
+        tab.view.is_connected = False
+        tab._on_disconnected(1)
+        self.assertFalse(tab._agent_ready)
+        client.invalidate_connection.assert_called_once_with()
+        self.assertEqual(window.width, 200)
 
     def test_timeout_during_ping_prevents_dispatch_and_discards_stale_success(self):
         tab = self.start_pending_session()
@@ -2953,6 +3008,9 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         generation = tab._launch_generation
         guard = tab._startup_guard
         tab.dispose()
+        tab.device_manager.invalidate_child_session.reset_mock()
+        tab._on_disconnected(1)
+        tab.device_manager.invalidate_child_session.assert_not_called()
         tab._apply_status({'generation': generation, 'session': 42, 'agent': {'session': 42, 'elevated': True}})
         tab._on_agent_launch_failed(generation, 'late failure')
         tab._on_agent_timeout()

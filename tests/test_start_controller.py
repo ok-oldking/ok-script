@@ -244,7 +244,8 @@ class TestStartController(unittest.TestCase):
             manager = og.device_manager
             client = manager.child_session_client.return_value
             window = manager.hwnd_window = ChildSessionWindow(client, controller.exit_event)
-            client.call.side_effect = [AgentError('requires admin'), {'ok': True}]
+            client.window_info_with_connection.side_effect = AgentError('requires admin')
+            client.call.return_value = {'ok': True}
             self.assertFalse(window.exists)
             manager.get_exe_path.return_value = 'game.exe'
             client.connection_id = object()

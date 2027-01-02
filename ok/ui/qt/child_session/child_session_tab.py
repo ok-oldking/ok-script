@@ -363,6 +363,7 @@ class ChildSessionTab(QWidget):
         self._launch_generation += 1
         self._refreshing = False
         self._agent_ready = False
+        self.device_manager.invalidate_child_session()
         self._apply_view_only()
 
     def _apply_status(self, status):
@@ -373,8 +374,15 @@ class ChildSessionTab(QWidget):
         session = status.get('session')
         if not isinstance(info, dict) or protocol.agent_identity_issue(info, session, self.project):
             info = None
-        elif '_connection' in info and info['_connection'] is not self.device_manager.child_session_client().connection_id:
-            info = None
+        elif '_connection' in info:
+            connection = self.device_manager.child_session_client().connection_id
+            if connection is None:
+                info = None
+            elif info['_connection'] is not connection:
+                # The queued probe cannot revoke a newer, live connection.
+                return
+            elif self._agent_ready and (self._status.get('agent') or {}).get('_connection') is not connection:
+                self.device_manager.invalidate_child_session(keep_connection=True)
         issue = protocol.agent_issue(info, session, self.project, self.settings.get('elevate', True), window=True)
         self._status = dict(status, agent=info)
         connected = self.view.is_connected and not self._stopping

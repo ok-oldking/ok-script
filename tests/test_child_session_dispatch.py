@@ -367,6 +367,32 @@ def test_explicit_rejection_is_not_an_unknown_outcome(wire):
     assert wire.received == ['hello', 'click']
 
 
+def test_window_reply_cannot_be_cached_under_a_replacement_connection(wire, monkeypatch):
+    from ok.device.capture_methods.child_session import ChildSessionWindow
+
+    window = ChildSessionWindow(wire.agent, threading.Event())
+    pause = Pause()
+    read = wire.agent.window_info_with_connection
+
+    def delayed():
+        result = read()
+        pause()
+        return result
+
+    monkeypatch.setattr(wire.agent, 'window_info_with_connection', delayed)
+    with ThreadPoolExecutor(1) as pool:
+        result = pool.submit(window.info)
+        try:
+            assert pause.entered.wait(2)
+            wire.agent.close()
+            wire.agent.call('ping')
+        finally:
+            pause.resume.set()
+        assert result.result(2) == {}
+    assert window.width == 17
+    assert wire.received.count('window_info') == 2
+
+
 def test_disconnect_during_window_query_discards_the_reply(wire):
     pause = Pause()
     wire.window.side_effect = pause

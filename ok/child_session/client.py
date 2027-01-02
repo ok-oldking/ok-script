@@ -374,6 +374,15 @@ class AgentClient:
     def call(self, cmd: str, **kwargs) -> dict:
         return self.request(cmd, **kwargs)[0]
 
+    def window_info_with_connection(self):
+        """Read the reply and its owner before another request can reconnect."""
+        with self._io():
+            info = self.call('window_info')
+            connection = self.connection_id
+            if connection is None:
+                raise AgentNotReady('window connection revoked')
+            return info, connection
+
     def try_call(self, cmd: str, **kwargs):
         try:
             return self.call(cmd, **kwargs)
