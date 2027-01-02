@@ -129,6 +129,8 @@ class ChildSessionTab(QWidget):
         self._disposed = False
         self._status = {}
         self._startup_guard = None
+        self._isolation = None
+        self._preparing = False
         self._autostart_pending = False
         self._launch_generation = 0
         self._launcher_generation = None
@@ -218,6 +220,9 @@ class ChildSessionTab(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(REFRESH_MS)
+        from ok.ui.qt.child_session import startup_isolation
+        startup_isolation.add_settings(self)
+        self.timer.timeout.connect(self._finish_isolation)
         # Sound from the child session plays only while this page is in front and the
         # window is shown; otherwise ok-script's own audio session is muted.
         app = QApplication.instance()
@@ -635,10 +640,34 @@ class ChildSessionTab(QWidget):
             duration=8000,
         )
 
+    def _finish_isolation(self):
+        if self._isolation is None or self._starting or self.view.is_connected:
+            return
+        if self._isolation.process.poll() is None:
+            if self._reconnect_deadline is not None:
+                return
+            if self._isolation.session_id is not None and not self._stopping:
+                # The worker observes sign-out independently. Keep the handle
+                # so a disconnected viewer can reattach to this same session.
+                return
+            control = getattr(self.view, '_rdp', None)
+            if control is not None and control.Connected:
+                return
+        self._isolation.release()
+        self._isolation = None
+
     def start_session(self, ask_password: bool = False):
         """Sign in the child session (or reuse one), launch the agent directly, and show it."""
-        if self._disposed or self.view.is_connected or self._starting or self._asking_password:
+        if (self._disposed or self.view.is_connected or self._starting or self._asking_password
+                or self._preparing):
             return
+        self._finish_isolation()
+        if self._isolation is not None:
+            try:
+                if not self._isolation.can_reconnect():
+                    return
+            except OSError:
+                return
         window = self.window()
         if window is None or window is self:
             # The RDP control parents to the top-level window; creating it now would
@@ -669,17 +698,29 @@ class ChildSessionTab(QWidget):
                 self._asking_password = False
             if saved is None or self._disposed:
                 return
+        if self._isolation is None and self.settings.get('isolate_startup') is True:
+            from ok.ui.qt.child_session import startup_isolation
+            self._preparing = True
+            try:
+                if not startup_isolation.prepare(self):
+                    return
+            except Exception:
+                show_toast(self, _tr('Startup isolation failed. Check the selection and pending backup.'), tone='danger')
+                return
+            finally:
+                self._preparing = False
         self._stopping = False
         self._used_saved_password = saved is not None
         self._tried_passwordless = saved is None
         self._logged_in = False
         self._starting = True
-        self._invalidate_agent()
-        self._release_startup_guard()
-        self._startup_guard = host.StartupAppsLogonGuard()
-        self.device_manager.mark_child_session_started()
-        logger.info(f'child session start requested (saved_credentials={saved is not None})')
         try:
+            self._invalidate_agent()
+            self._release_startup_guard()
+            if self._isolation is None:
+                self._startup_guard = host.StartupAppsLogonGuard()
+            self.device_manager.mark_child_session_started()
+            logger.info(f'child session start requested (saved_credentials={saved is not None})')
             user_name, password = saved if saved is not None else (None, None)
             self._prepare_autostart()
             self.agent_timeout.start(AGENT_TIMEOUT_MS)
@@ -758,6 +799,11 @@ class ChildSessionTab(QWidget):
             return
         self._starting = False
         self._logged_in = True
+        if self._isolation is not None:
+            try:
+                self._isolation.connected()
+            except OSError:
+                logger.warning('Could not notify the startup isolation worker')
         # Remembered to tell a Remote Desktop service crash from other disconnects.
         self._termservice_pid = win_api.termservice_pid()
         self._start_agent_launcher()
@@ -865,3 +911,5 @@ class ChildSessionTab(QWidget):
         except Exception:
             pass
         self.view.dispose()
+        if self._isolation is not None:
+            self._isolation.release()

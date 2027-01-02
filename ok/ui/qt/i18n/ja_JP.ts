@@ -4314,6 +4314,10 @@ Critical: sound even in silent mode</source>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>リモート デスクトップ サービスが再起動しませんでした。後でもう一度子セッションを開始してください。</translation>
         </message>
+        <message>
+            <source>Startup isolation failed. Check the selection and pending backup.</source>
+            <translation>隔離に失敗しました。選択項目と未復元のバックアップを確認してください。</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
@@ -4467,6 +4471,125 @@ Critical: sound even in silent mode</source>
         <message>
             <source>Enter a CD-KEY, or choose another source.</source>
             <translation>CDK を入力するか、別の取得元を選択してください。</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupIsolation</name>
+        <message>
+            <source>Run entries to verify</source>
+            <translation>確認が必要な Run 項目</translation>
+        </message>
+        <message>
+            <source>Could not read the recovery backup.</source>
+            <translation>復元用のバックアップを読み込めませんでした。</translation>
+        </message>
+        <message>
+            <source>Advanced</source>
+            <translation>詳細設定</translation>
+        </message>
+        <message>
+            <source>Startup isolation</source>
+            <translation>スタートアップの隔離</translation>
+        </message>
+        <message>
+            <source>Isolate selected items before login</source>
+            <translation>サインイン前に選択した項目を隔離</translation>
+        </message>
+        <message>
+            <source>Temporarily disable the selected entries for this Windows account until sign-out.</source>
+            <translation>子セッションからサインアウトするまで、この Windows アカウントで選択した項目を無効にします。</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>管理</translation>
+        </message>
+        <message>
+            <source>Startup items</source>
+            <translation>スタートアップ項目</translation>
+        </message>
+        <message>
+            <source>Saving a selection does not turn isolation on.</source>
+            <translation>選択を保存しても隔離は有効になりません。</translation>
+        </message>
+        <message>
+            <source>Backup pending. Check Manage after sign-out.</source>
+            <translation>未復元のバックアップがあります。サインアウト後に「管理」で確認してください。</translation>
+        </message>
+        <message>
+            <source>On · {count} selected</source>
+            <translation>有効 · {count} 件選択中</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>無効</translation>
+        </message>
+        <message>
+            <source>Could not start recovery.</source>
+            <translation>復元を開始できませんでした。</translation>
+        </message>
+        <message>
+            <source>Save selection</source>
+            <translation>選択を保存</translation>
+        </message>
+        <message>
+            <source>Reading startup items…</source>
+            <translation>スタートアップ項目を読み込み中…</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>種類</translation>
+        </message>
+        <message>
+            <source>Entry</source>
+            <translation>項目名</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>プログラム</translation>
+        </message>
+        <message>
+            <source>Retry recovery after sign-out</source>
+            <translation>サインアウト後に復元を再試行</translation>
+        </message>
+        <message>
+            <source>Incomplete inventory. Cannot save: {sources}</source>
+            <translation>次の一覧が不完全なため保存できません：{sources}</translation>
+        </message>
+        <message>
+            <source>Only eligible entries are shown. Saving drops missing or changed entries.</source>
+            <translation>隔離可能な項目のみ表示します。保存すると、消失または変更された項目は選択から外れます。</translation>
+        </message>
+        <message>
+            <source>Temporarily disable startup items?</source>
+            <translation>スタートアップ項目を一時的に無効にしますか？</translation>
+        </message>
+        <message>
+            <source>This also affects other logins to the same account. Restore after sign-out.</source>
+            <translation>同じアカウントでの他のサインインにも影響します。子セッションのサインアウト後に復元します。</translation>
+        </message>
+        <message>
+            <source>Disable and connect</source>
+            <translation>無効にして接続</translation>
+        </message>
+        <message>
+            <source>Preparing startup isolation…</source>
+            <translation>スタートアップの隔離を準備中…</translation>
+        </message>
+        <message>
+            <source>Registry</source>
+            <translation>レジストリ</translation>
+        </message>
+        <message>
+            <source>Startup folder</source>
+            <translation>スタートアップフォルダー</translation>
+        </message>
+        <message>
+            <source>Logon task</source>
+            <translation>ログオンタスク</translation>
+        </message>
+        <message>
+            <source>Packaged app</source>
+            <translation>パッケージアプリ</translation>
         </message>
     </context>
 </TS>

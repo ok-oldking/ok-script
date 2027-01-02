@@ -2586,6 +2586,35 @@ class TestChildSessionTabRecovery(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_isolation_blocks_connect_on_cancel_and_releases_on_failure(self):
+        tab = self.make_tab()
+        tab.settings.update(isolate_startup=True, startup_items=[['Run', 'Example', 'Example.exe', 'hash']])
+        worker = Mock()
+
+        def prepared(page):
+            page._isolation = worker
+            return True
+
+        with (patch.object(tab, 'window', return_value=Mock()),
+              patch('ok.child_session.credentials.load_for_connect', return_value=None),
+              patch('ok.child_session.host.StartupAppsLogonGuard') as guard,
+              patch.object(tab, '_prepare_autostart'),
+              patch.object(tab.view, 'connect_session', side_effect=OSError()) as connect,
+              patch('ok.ui.qt.child_session.startup_isolation.prepare', return_value=False) as prepare):
+            tab.start_session()
+            connect.assert_not_called()
+            prepare.side_effect = prepared
+            tab._agent_ready = True
+            tab.start_session()
+            self.assertFalse(tab._agent_ready)
+            connect.assert_called_once()
+            guard.assert_not_called()
+            tab._finish_isolation()
+            worker.release.assert_called_once()
+            tab.settings['isolate_startup'] = False
+            tab.start_session()
+            guard.assert_called_once()
+
     def make_tab(self):
         from PySide6.QtCore import QEvent
         from PySide6.QtWidgets import QApplication
@@ -2635,6 +2664,31 @@ class TestChildSessionTabRecovery(unittest.TestCase):
             tab._poll_reconnect()
             start.assert_called_once_with()
         self.assertFalse(tab.reconnect_timer.isActive())
+
+    def test_reconnect_reuses_isolation_for_the_same_child_only(self):
+        tab = self.make_tab()
+        tab.settings['isolate_startup'] = True
+        worker = tab._isolation = Mock(session_id=17)
+        worker.process.poll.return_value = None
+        tab._begin_reconnect()
+        tab._finish_isolation()
+        worker.release.assert_not_called()
+        with (patch.object(tab, 'window', return_value=Mock()),
+              patch('ok.child_session.win_api.termservice_pid', return_value=200),
+              patch('ok.child_session.credentials.load_for_connect', return_value=None),
+              patch('ok.child_session.host.StartupAppsLogonGuard') as guard,
+              patch.object(tab, '_prepare_autostart'),
+              patch.object(tab.view, 'connect_session') as connect,
+              patch('ok.ui.qt.child_session.startup_isolation.prepare') as prepare):
+            worker.can_reconnect.return_value = False
+            tab.start_session()
+            connect.assert_not_called()
+            worker.can_reconnect.return_value = True
+            tab._poll_reconnect()
+            connect.assert_called_once()
+            prepare.assert_not_called()
+            guard.assert_not_called()
+            worker.release.assert_not_called()
 
     def start_pending_session(self):
         from ok.child_session import host

@@ -35,6 +35,8 @@ def settings():
             'elevate': True,
             'view_only': True,
             'auto_connect': True,
+            'isolate_startup': False,
+            'startup_items': [],
         })
     return _settings
 

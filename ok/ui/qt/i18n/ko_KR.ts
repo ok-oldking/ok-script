@@ -4319,6 +4319,10 @@ Critical: sound even in silent mode</source>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>원격 데스크톱 서비스가 다시 시작되지 않았습니다. 나중에 자식 세션을 다시 시작하세요.</translation>
         </message>
+        <message>
+            <source>Startup isolation failed. Check the selection and pending backup.</source>
+            <translation>시작 프로그램 격리에 실패했습니다. 선택 항목과 복원 대기 중인 백업을 확인하세요.</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
@@ -4472,6 +4476,125 @@ Critical: sound even in silent mode</source>
         <message>
             <source>Enter a CD-KEY, or choose another source.</source>
             <translation>CDK를 입력하거나 다른 소스를 선택하세요.</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupIsolation</name>
+        <message>
+            <source>Run entries to verify</source>
+            <translation>확인이 필요한 Run 항목</translation>
+        </message>
+        <message>
+            <source>Could not read the recovery backup.</source>
+            <translation>복원용 백업을 읽을 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Advanced</source>
+            <translation>고급</translation>
+        </message>
+        <message>
+            <source>Startup isolation</source>
+            <translation>시작 프로그램 격리</translation>
+        </message>
+        <message>
+            <source>Isolate selected items before login</source>
+            <translation>로그인 전에 선택한 항목 격리</translation>
+        </message>
+        <message>
+            <source>Temporarily disable the selected entries for this Windows account until sign-out.</source>
+            <translation>자식 세션에서 로그아웃할 때까지 이 Windows 계정에서 선택한 항목을 사용 중지합니다.</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>관리</translation>
+        </message>
+        <message>
+            <source>Startup items</source>
+            <translation>시작 항목</translation>
+        </message>
+        <message>
+            <source>Saving a selection does not turn isolation on.</source>
+            <translation>선택을 저장해도 격리가 켜지지 않습니다.</translation>
+        </message>
+        <message>
+            <source>Backup pending. Check Manage after sign-out.</source>
+            <translation>복원 대기 중인 백업이 있습니다. 로그아웃 후 ‘관리’에서 확인하세요.</translation>
+        </message>
+        <message>
+            <source>On · {count} selected</source>
+            <translation>켜짐 · {count}개 선택됨</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>꺼짐</translation>
+        </message>
+        <message>
+            <source>Could not start recovery.</source>
+            <translation>복원을 시작하지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>Save selection</source>
+            <translation>선택 저장</translation>
+        </message>
+        <message>
+            <source>Reading startup items…</source>
+            <translation>시작 항목을 읽는 중…</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>출처</translation>
+        </message>
+        <message>
+            <source>Entry</source>
+            <translation>항목</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>프로그램</translation>
+        </message>
+        <message>
+            <source>Retry recovery after sign-out</source>
+            <translation>로그아웃 후 복원 재시도</translation>
+        </message>
+        <message>
+            <source>Incomplete inventory. Cannot save: {sources}</source>
+            <translation>다음 목록을 모두 읽지 못해 저장할 수 없습니다: {sources}</translation>
+        </message>
+        <message>
+            <source>Only eligible entries are shown. Saving drops missing or changed entries.</source>
+            <translation>격리 가능한 항목만 표시됩니다. 저장하면 사라지거나 변경된 항목은 선택에서 제외됩니다.</translation>
+        </message>
+        <message>
+            <source>Temporarily disable startup items?</source>
+            <translation>시작 항목을 일시적으로 사용 중지할까요?</translation>
+        </message>
+        <message>
+            <source>This also affects other logins to the same account. Restore after sign-out.</source>
+            <translation>같은 계정의 다른 로그인에도 영향을 줍니다. 자식 세션에서 로그아웃하면 복원됩니다.</translation>
+        </message>
+        <message>
+            <source>Disable and connect</source>
+            <translation>사용 중지 후 연결</translation>
+        </message>
+        <message>
+            <source>Preparing startup isolation…</source>
+            <translation>시작 프로그램 격리 준비 중…</translation>
+        </message>
+        <message>
+            <source>Registry</source>
+            <translation>레지스트리</translation>
+        </message>
+        <message>
+            <source>Startup folder</source>
+            <translation>시작 폴더</translation>
+        </message>
+        <message>
+            <source>Logon task</source>
+            <translation>로그온 작업</translation>
+        </message>
+        <message>
+            <source>Packaged app</source>
+            <translation>패키지 앱</translation>
         </message>
     </context>
 </TS>

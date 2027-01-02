@@ -62,14 +62,17 @@ def process_session_id(pid: int):
     return None
 
 
-def child_session_id():
+def child_session_id(*, strict=False):
     """The child session of the calling (parent) session, or None.
 
     Only meaningful from the parent session; inside a child session it reports none.
     """
     session = wintypes.ULONG()
-    if _wts().WTSGetChildSessionId(ctypes.byref(session)) and session.value != NO_SESSION:
-        return session.value
+    if _wts().WTSGetChildSessionId(ctypes.byref(session)):
+        return None if session.value == NO_SESSION else session.value
+    error = ctypes.get_last_error()
+    if strict and error != 1168:  # ERROR_NOT_FOUND means the parent has no child.
+        raise ctypes.WinError(error)
     return None
 
 

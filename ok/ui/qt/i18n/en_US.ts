@@ -4320,6 +4320,10 @@ Critical: sound even in silent mode</translation>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>The Remote Desktop service did not restart. Start the child session again later.</translation>
         </message>
+        <message>
+            <source>Startup isolation failed. Check the selection and pending backup.</source>
+            <translation>Startup isolation failed. Check the selection and pending backup.</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
@@ -4473,6 +4477,125 @@ Critical: sound even in silent mode</translation>
         <message>
             <source>Enter a CD-KEY, or choose another source.</source>
             <translation>Enter a CD-KEY, or choose another source.</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupIsolation</name>
+        <message>
+            <source>Run entries to verify</source>
+            <translation>Run entries to verify</translation>
+        </message>
+        <message>
+            <source>Could not read the recovery backup.</source>
+            <translation>Could not read the recovery backup.</translation>
+        </message>
+        <message>
+            <source>Advanced</source>
+            <translation>Advanced</translation>
+        </message>
+        <message>
+            <source>Startup isolation</source>
+            <translation>Startup isolation</translation>
+        </message>
+        <message>
+            <source>Isolate selected items before login</source>
+            <translation>Isolate selected items before login</translation>
+        </message>
+        <message>
+            <source>Temporarily disable the selected entries for this Windows account until sign-out.</source>
+            <translation>Temporarily disable the selected entries for this Windows account until sign-out.</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>Manage</translation>
+        </message>
+        <message>
+            <source>Startup items</source>
+            <translation>Startup items</translation>
+        </message>
+        <message>
+            <source>Saving a selection does not turn isolation on.</source>
+            <translation>Saving a selection does not turn isolation on.</translation>
+        </message>
+        <message>
+            <source>Backup pending. Check Manage after sign-out.</source>
+            <translation>Backup pending. Check Manage after sign-out.</translation>
+        </message>
+        <message>
+            <source>On · {count} selected</source>
+            <translation>On · {count} selected</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>Off</translation>
+        </message>
+        <message>
+            <source>Could not start recovery.</source>
+            <translation>Could not start recovery.</translation>
+        </message>
+        <message>
+            <source>Save selection</source>
+            <translation>Save selection</translation>
+        </message>
+        <message>
+            <source>Reading startup items…</source>
+            <translation>Reading startup items…</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>Source</translation>
+        </message>
+        <message>
+            <source>Entry</source>
+            <translation>Entry</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>Program</translation>
+        </message>
+        <message>
+            <source>Retry recovery after sign-out</source>
+            <translation>Retry recovery after sign-out</translation>
+        </message>
+        <message>
+            <source>Incomplete inventory. Cannot save: {sources}</source>
+            <translation>Incomplete inventory. Cannot save: {sources}</translation>
+        </message>
+        <message>
+            <source>Only eligible entries are shown. Saving drops missing or changed entries.</source>
+            <translation>Only eligible entries are shown. Saving drops missing or changed entries.</translation>
+        </message>
+        <message>
+            <source>Temporarily disable startup items?</source>
+            <translation>Temporarily disable startup items?</translation>
+        </message>
+        <message>
+            <source>This also affects other logins to the same account. Restore after sign-out.</source>
+            <translation>This also affects other logins to the same account. Restore after sign-out.</translation>
+        </message>
+        <message>
+            <source>Disable and connect</source>
+            <translation>Disable and connect</translation>
+        </message>
+        <message>
+            <source>Preparing startup isolation…</source>
+            <translation>Preparing startup isolation…</translation>
+        </message>
+        <message>
+            <source>Registry</source>
+            <translation>Registry</translation>
+        </message>
+        <message>
+            <source>Startup folder</source>
+            <translation>Startup folder</translation>
+        </message>
+        <message>
+            <source>Logon task</source>
+            <translation>Logon task</translation>
+        </message>
+        <message>
+            <source>Packaged app</source>
+            <translation>Packaged app</translation>
         </message>
     </context>
 </TS>

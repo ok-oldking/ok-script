@@ -4316,6 +4316,10 @@ Critical: sound even in silent mode</source>
             <source>The Remote Desktop service did not restart. Start the child session again later.</source>
             <translation>远程桌面服务没有重新启动，请稍后再次启动子会话。</translation>
         </message>
+        <message>
+            <source>Startup isolation failed. Check the selection and pending backup.</source>
+            <translation>启动前隔离失败。请检查所选启动项和待恢复的备份。</translation>
+        </message>
     </context>
     <context>
         <name>MirrorChyanCard</name>
@@ -4469,6 +4473,125 @@ Critical: sound even in silent mode</source>
         <message>
             <source>Enter a CD-KEY, or choose another source.</source>
             <translation>请输入 CDK，或选择其他更新源。</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupIsolation</name>
+        <message>
+            <source>Run entries to verify</source>
+            <translation>需要核对的 Run 启动项</translation>
+        </message>
+        <message>
+            <source>Could not read the recovery backup.</source>
+            <translation>无法读取恢复备份。</translation>
+        </message>
+        <message>
+            <source>Advanced</source>
+            <translation>高级</translation>
+        </message>
+        <message>
+            <source>Startup isolation</source>
+            <translation>启动前隔离</translation>
+        </message>
+        <message>
+            <source>Isolate selected items before login</source>
+            <translation>登录前隔离选中的启动项</translation>
+        </message>
+        <message>
+            <source>Temporarily disable the selected entries for this Windows account until sign-out.</source>
+            <translation>暂时禁用此 Windows 账户的选中项，注销子会话后恢复。</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>管理</translation>
+        </message>
+        <message>
+            <source>Startup items</source>
+            <translation>启动项</translation>
+        </message>
+        <message>
+            <source>Saving a selection does not turn isolation on.</source>
+            <translation>保存选择后仍需手动开启隔离。</translation>
+        </message>
+        <message>
+            <source>Backup pending. Check Manage after sign-out.</source>
+            <translation>有备份待恢复。注销后请在“管理”中查看。</translation>
+        </message>
+        <message>
+            <source>On · {count} selected</source>
+            <translation>已开启 · 已选 {count} 项</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>已关闭</translation>
+        </message>
+        <message>
+            <source>Could not start recovery.</source>
+            <translation>无法启动恢复程序。</translation>
+        </message>
+        <message>
+            <source>Save selection</source>
+            <translation>保存选择</translation>
+        </message>
+        <message>
+            <source>Reading startup items…</source>
+            <translation>正在读取启动项…</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>来源</translation>
+        </message>
+        <message>
+            <source>Entry</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>程序</translation>
+        </message>
+        <message>
+            <source>Retry recovery after sign-out</source>
+            <translation>注销后重试恢复</translation>
+        </message>
+        <message>
+            <source>Incomplete inventory. Cannot save: {sources}</source>
+            <translation>以下来源读取不完整，无法保存：{sources}</translation>
+        </message>
+        <message>
+            <source>Only eligible entries are shown. Saving drops missing or changed entries.</source>
+            <translation>仅显示可隔离项。保存时会移除已失效或有变更的选择。</translation>
+        </message>
+        <message>
+            <source>Temporarily disable startup items?</source>
+            <translation>暂时禁用启动项？</translation>
+        </message>
+        <message>
+            <source>This also affects other logins to the same account. Restore after sign-out.</source>
+            <translation>这也会影响同一账户的其他登录。子会话注销后自动恢复。</translation>
+        </message>
+        <message>
+            <source>Disable and connect</source>
+            <translation>禁用并连接</translation>
+        </message>
+        <message>
+            <source>Preparing startup isolation…</source>
+            <translation>正在准备启动前隔离…</translation>
+        </message>
+        <message>
+            <source>Registry</source>
+            <translation>注册表</translation>
+        </message>
+        <message>
+            <source>Startup folder</source>
+            <translation>启动文件夹</translation>
+        </message>
+        <message>
+            <source>Logon task</source>
+            <translation>登录任务</translation>
+        </message>
+        <message>
+            <source>Packaged app</source>
+            <translation>打包应用</translation>
         </message>
     </context>
 </TS>
