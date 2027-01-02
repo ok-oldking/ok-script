@@ -1,7 +1,9 @@
 import os
 import socket
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -1790,7 +1792,7 @@ class TestAgentClientElevation(unittest.TestCase):
         self.enterContext(patch.object(host, 'settings', return_value=self.settings))
         self.session = self.enterContext(patch('ok.child_session.win_api.child_session_id', return_value=42))
         self.connect = self.enterContext(patch('socket.create_connection'))
-        self.send = self.enterContext(patch.object(protocol, 'send_message'))
+        self.send = self.connect.return_value.sendall
         self.read = self.enterContext(patch.object(protocol, 'read_message'))
         self.client = AgentClient('project')
         self.addCleanup(self.client.close)
@@ -1798,7 +1800,7 @@ class TestAgentClientElevation(unittest.TestCase):
             'port': 12345, 'pid': 7, 'session': 42, 'elevated': True, 'token': 'test'})
 
     def sent_commands(self):
-        return [call.args[1]['cmd'] for call in self.send.call_args_list]
+        return [protocol.parse_message_line(call.args[0])['cmd'] for call in self.send.call_args_list]
 
     def test_ordinary_handshake_overrides_admin_state_file_before_input(self):
         self.read.return_value = ({'ok': True, 'session': 42, 'elevated': False}, None)
@@ -1810,6 +1812,54 @@ class TestAgentClientElevation(unittest.TestCase):
         self.read.side_effect = [({'ok': True, 'session': 42, 'elevated': True}, None), ({'ok': True}, None)]
         self.assertTrue(self.client.call('click', x=1, y=2)['ok'])
         self.assertEqual(['hello', 'click'], self.sent_commands())
+
+    def test_sign_out_fallback_rechecks_session_after_serialization(self):
+        self.read.return_value = (dict(ok=True, session=42, elevated=True), None)
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.session.return_value = None
+        encode = protocol._encode_message
+
+        def switch_session(message):
+            data = encode(message)
+            self.session.return_value = 43
+            return data
+
+        with patch('ok.child_session.win_api.logoff') as logoff, \
+                patch.object(protocol, '_encode_message', side_effect=switch_session) as prepare:
+            self.assertFalse(host.sign_out_child_session(self.client))
+        prepare.assert_called_once_with({'cmd': 'sign_out'})
+        logoff.assert_not_called()
+        self.assertEqual(['hello', 'ping'], self.sent_commands())
+        self.assertIsNone(self.client.connection_id)
+
+    def test_sign_out_fallback_checks_live_agent_when_logoff_fails_with_known_session(self):
+        self.read.return_value = (dict(ok=True, session=42, elevated=True), None)
+        with patch('ok.child_session.win_api.logoff', return_value=False) as logoff:
+            self.assertTrue(host.sign_out_child_session(self.client))
+        logoff.assert_called_once_with(42, wait=False)
+        self.assertEqual(['hello', 'sign_out'], self.sent_commands())
+
+    def test_invalidation_rejects_inflight_probe_and_requires_new_handshake(self):
+        entered, resume = threading.Event(), threading.Event()
+        reply = dict(ok=True, session=42, elevated=True)
+
+        def read(*args, **kwargs):
+            if self.sent_commands() == ['hello', 'ping']:
+                entered.set()
+                self.assertTrue(resume.wait(3))
+            return reply, None
+
+        self.read.side_effect = read
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.client.try_call, 'ping')
+            try:
+                self.assertTrue(entered.wait(2))
+                self.client.invalidate_connection()
+            finally:
+                resume.set()
+            self.assertIsNone(pending.result(2))
+        self.assertTrue(self.client.call('ping')['ok'])
+        self.assertEqual(['hello', 'ping', 'hello', 'ping'], self.sent_commands())
 
     def test_invalid_handshake_closes_connection_before_business_request(self):
         valid = {'ok': True, 'session': 42, 'elevated': True}
@@ -1841,7 +1891,8 @@ class TestAgentClientElevation(unittest.TestCase):
         self.assertEqual(['hello'], self.sent_commands())
 
     def test_elevation_enabled_during_handshake_blocks_ordinary_agent(self):
-        def reply(reader):
+        def reply(reader, *, allow_payload):
+            self.assertFalse(allow_payload)
             self.settings['elevate'] = True
             return {'ok': True, 'session': 42, 'elevated': False}, None
 
@@ -1944,7 +1995,8 @@ class TestAgentClientElevation(unittest.TestCase):
     def test_replacement_during_status_read_invalidates_response(self):
         hello = {'ok': True, 'session': 42, 'elevated': True}
 
-        def reply(reader):
+        def reply(reader, *, allow_payload):
+            self.assertFalse(allow_payload)
             if self.sent_commands()[-1] == 'window_info':
                 self.client.agent_info.return_value['token'] = 'replacement'
             return hello, None
@@ -2034,7 +2086,7 @@ class TestAgentClientElevation(unittest.TestCase):
         with patch('ok.child_session.win_api.logoff', return_value=False):
             self.assertTrue(host.sign_out_child_session(self.client))
         self.assertEqual(['hello', 'sign_out'], self.sent_commands())
-        self.assertEqual({'cmd': 'sign_out'}, self.send.call_args.args[1])
+        self.assertEqual({'cmd': 'sign_out'}, protocol.parse_message_line(self.send.call_args.args[0]))
 
     def test_sign_out_keeps_the_original_target_when_a_probe_finishes_during_wts_lookup(self):
         self.read.return_value = ({'ok': True, 'session': 42, 'elevated': True}, None)
@@ -2076,7 +2128,7 @@ class TestAgentClientElevation(unittest.TestCase):
                     self.client.call('ping')
                     self.send.reset_mock()
 
-                    def receive(reader):
+                    def receive(reader, *, allow_payload):
                         self.session.return_value = None
                         return dict(valid, **change), None
 
@@ -2154,7 +2206,8 @@ class TestAgentClientElevation(unittest.TestCase):
                 state = self.client.agent_info.return_value
                 replacement = dict(state, pid=state['pid'] + 1, port=state['port'] + 1)
 
-                def reply(reader):
+                def reply(reader, *, allow_payload):
+                    self.assertFalse(allow_payload)
                     if self.sent_commands() == ['hello', cmd]:
                         self.client.agent_info.return_value = replacement
                         raise ConnectionError('reply lost')

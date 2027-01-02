@@ -25,9 +25,17 @@ MAX_FRAME_BYTES = 8192 * 8192 * 3
 HOST = '127.0.0.1'
 ADMIN_REQUIRED = 'child-session agent lacks required admin rights'
 
+RELEASE_COMMANDS = frozenset({'key_up', 'mouse_up'})
+INPUT_COMMANDS = RELEASE_COMMANDS | {'click', 'mouse_down', 'move', 'move_relative', 'scroll',
+                                    'swipe', 'key_down', 'send_key', 'input_text'}
+
 
 class AgentError(Exception):
     """The agent replied with an error, or could not be reached."""
+
+
+class InputOutcomeUnknown(AgentError):
+    """Input may already have taken effect. Never retry it automatically."""
 
 
 def agent_identity_issue(reply, session, project, agent_pid=None):
@@ -175,11 +183,15 @@ def class_patterns_from_json(patterns):
     return result or None
 
 
-def send_message(sock: socket.socket, message: dict, payload: bytes = None) -> None:
+def _encode_message(message: dict, payload: bytes | None = None) -> bytes:
     if payload:
         message = dict(message, len=len(payload))
     data = json.dumps(message, ensure_ascii=False).encode('utf-8') + b'\n'
-    sock.sendall(data + payload if payload else data)
+    return data + payload if payload else data
+
+
+def send_message(sock: socket.socket, message: dict, payload: bytes | None = None) -> None:
+    sock.sendall(_encode_message(message, payload))
 
 
 def _unique_fields(pairs):
