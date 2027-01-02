@@ -20,6 +20,21 @@ CALL_TIMEOUT = 15
 _RETRYABLE = frozenset({'ping', 'window_info', 'top_windows', 'frame'})
 
 
+def _hold_key(cmd, params):
+    """Match the agent's keyboard aliases and shared mouse side buttons."""
+    from ok.child_session.agent_input import KEY_MAP
+    from ok.device.interaction_methods.keys import get_mouse_button
+
+    key = params.get('key', 'left')
+    button = get_mouse_button(key)
+    if button:
+        return 'mouse', button
+    if cmd.startswith('mouse_'):
+        return 'mouse', key if key in ('right', 'middle') else 'left'
+    key = str(key).lower()
+    return 'key', KEY_MAP.get(key, key)
+
+
 @dataclass(frozen=True)
 class _AgentIdentity:
     agent_pid: int
@@ -60,6 +75,8 @@ class AgentClient:
         self._sock: socket.socket | None = None
         self._reader: BinaryIO | None = None
         self._agent = None
+        # Holds outlive sockets. Only a confirmed release or a new press replaces ownership.
+        self._hold_owners: dict[tuple, _AgentIdentity] = {}
         # Preserve the last WTS-verified identity across a socket close for sign-out only.
         self._verified_agent = None
         # Order revocation and admission without holding this lock across I/O.
@@ -270,12 +287,25 @@ class AgentClient:
         """Send one command; returns ``(reply, payload)``. Raises AgentError."""
         # A failed write or missing reply does not tell us whether the agent acted.
         generation = self._generation
+        # Snapshot the hold before waiting for I/O. Even while disconnected,
+        # a replacement agent may press the same key before this release runs.
+        release_key = release_owner = None
+        if self.windows_session and cmd in protocol.RELEASE_COMMANDS:
+            release_key = _hold_key(cmd, kwargs)
+            release_owner = self._hold_owners.get(release_key, self._agent)
         attempts = self.attempts if cmd in _RETRYABLE else 1
         with self._io():
             # A stale caller has no claim on a newer client's authenticated socket.
             if expected_connection is not None and self.connection_id is not expected_connection:
                 raise AgentNotReady('child-session connection changed before command dispatch')
-            pinned = self.windows_session and cmd not in _RETRYABLE
+            if release_key is not None:
+                # A press in flight when we queued may have just completed.
+                owner = self._hold_owners.get(release_key)
+                release_owner = release_owner or owner
+                if release_owner is not None and (owner not in (None, release_owner)
+                                                  or self._agent not in (None, release_owner)):
+                    raise AgentNotReady('child-session agent changed before release')
+            pinned = self.windows_session and cmd not in _RETRYABLE and release_owner is None
             if pinned:
                 self._check_generation(generation)
             is_input = self.windows_session and (cmd in protocol.INPUT_COMMANDS or cmd == 'front')
@@ -287,10 +317,12 @@ class AgentClient:
                         self._connect()
                     if pinned:
                         self._check_generation(generation)
+                    if release_owner is not None and self._agent != release_owner:
+                        raise AgentNotReady('child-session agent changed before release')
                     if expected_connection is not None and self.connection_id is not expected_connection:
                         raise AgentNotReady('child-session connection changed before command dispatch')
                     if is_input:
-                        return self._input_once(cmd, kwargs)
+                        return self._input_once(cmd, kwargs, release_key)
                     reply, payload = self._exchange(cmd, **kwargs)
                     break
                 except AgentError as e:
@@ -309,9 +341,10 @@ class AgentClient:
             self.last_error = None
             return reply, payload
 
-    def _input_once(self, cmd, params):
+    def _input_once(self, cmd, params, release_key):
         # From sendall onwards, even a failed write may have reached the agent.
         # Input commands always have a single attempt.
+        press = _hold_key(cmd, params) if cmd in ('key_down', 'mouse_down') else None
         try:
             reply, payload = self._exchange(cmd, **params)
             error = reply.get('error')
@@ -322,6 +355,8 @@ class AgentClient:
             if payload or reply.get('unknown', False) is not False or not (accepted or rejected):
                 raise ValueError('unconfirmed input')
         except (OSError, ValueError) as exc:
+            if press is not None:
+                self._hold_owners[press] = self._agent
             self.close()
             self.last_error = f'child-session {cmd} outcome unknown, input was not retried'
             logger.error(self.last_error)
@@ -329,6 +364,10 @@ class AgentClient:
         if error:
             self.last_error = error
             raise AgentError(error)
+        if press is not None:
+            self._hold_owners[press] = self._agent
+        elif release_key is not None:
+            self._hold_owners.pop(release_key, None)
         self.last_error = None
         return reply, payload
 

@@ -5,6 +5,7 @@ import json
 import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -164,6 +165,73 @@ def test_revocation_before_write_or_status_publication(wire, monkeypatch, phase)
     assert wire.effects == ['click']
 
 
+@contextmanager
+def queued_request(agent, monkeypatch, cmd, **params):
+    """Hold the real I/O lock until the worker has captured its dispatch state."""
+    original_io = agent._io
+    waiting = threading.Event()
+
+    def observed_io():
+        waiting.set()
+        return original_io()
+
+    with ThreadPoolExecutor(1) as pool, agent._lock, monkeypatch.context() as patch:
+        patch.setattr(agent, '_io', observed_io)
+        pending = pool.submit(agent.call, cmd, **params)
+        assert waiting.wait(3)
+        yield pending
+
+
+@pytest.mark.parametrize('down,up,key', [('key_down', 'key_up', 'a'), ('mouse_down', 'mouse_up', 'left')])
+def test_queued_release_cannot_take_over_replacement_press(wire, monkeypatch, down, up, key):
+    agent = wire.agent
+    agent.call(down, key=key)
+    agent.invalidate_connection()
+    with queued_request(agent, monkeypatch, up, key=key) as pending:
+        wire.info['instance'] = 'second'
+        agent.call(down, key=key)
+        replacement = agent.connection_id
+    assert isinstance(pending.exception(), client.AgentNotReady)
+    assert up not in wire.received
+    assert agent.connection_id is replacement
+    agent.call(up, key=key)
+    assert wire.effects == [down, down, up]
+
+
+@pytest.mark.parametrize('change', ['invalidate', 'reconnect', 'instance', 'agent_pid'])
+@pytest.mark.parametrize('cmd', ['launch', 'key_up', 'mouse_up'])
+def test_queued_command_requires_original_connection_or_same_agent_cleanup(wire, monkeypatch, change, cmd):
+    agent = wire.agent
+    release = cmd in protocol.RELEASE_COMMANDS
+    params = dict(key='a' if cmd == 'key_up' else 'left') if release else dict(path='app.exe')
+    if release:
+        agent.call(cmd.replace('_up', '_down'), **params)
+    else:
+        agent.call('ping')
+    with queued_request(agent, monkeypatch, cmd, **params) as pending:
+        if change == 'invalidate':
+            agent.invalidate_connection()
+        else:
+            agent.close()
+            if change == 'instance':
+                wire.info['instance'] = 'second'
+            elif change == 'agent_pid':
+                wire.info['pid'] = wire.status['agent_pid'] = 6
+            agent.call('ping')
+    error = pending.exception()
+    replaced = change in ('instance', 'agent_pid')
+    if release and not replaced:
+        assert error is None and wire.received.count(cmd) == wire.effects.count(cmd) == 1
+        return
+    if replaced:
+        assert agent.connection_id is not None
+    assert cmd not in wire.received and cmd not in wire.effects
+    assert isinstance(error, client.AgentNotReady)
+    if not release:
+        assert agent.call('launch', path='app.exe')['ok']
+        assert wire.effects == ['launch']
+
+
 def test_same_port_and_pid_cannot_transfer_a_pending_click(wire, monkeypatch):
     agent = wire.agent
     agent.call('ping')
@@ -197,6 +265,63 @@ def test_revocation_after_effect_preserves_receipt_or_unknown(wire, lost):
     assert wire.received == ['hello', 'move_relative']
     assert wire.effects == ['move_relative']
     assert isinstance(error, protocol.InputOutcomeUnknown) if lost else error is None
+
+
+@pytest.mark.parametrize('down,up', [('key_down', 'key_up'), ('mouse_down', 'mouse_up')])
+def test_explicit_release_after_disconnect_reauthenticates(wire, down, up):
+    wire.agent.call(down, key='a')
+    wire.agent.invalidate_connection()
+    wire.agent.call(up, key='a')
+    assert wire.received == ['hello', down, 'hello', up]
+    assert wire.effects == [down, up]
+
+
+@pytest.mark.parametrize('down,up,key', [('key_down', 'key_up', 'a'), ('mouse_down', 'mouse_up', 'left')])
+@pytest.mark.parametrize('reconnected', [False, True])
+def test_late_release_cannot_follow_a_replacement_agent(wire, down, up, key, reconnected):
+    agent = wire.agent
+    agent.call(down, key=key)
+    agent.invalidate_connection()
+    wire.info['instance'] = 'second'
+    if reconnected:
+        agent.call('ping')
+    with pytest.raises(client.AgentNotReady):
+        agent.call(up, key=key)
+    assert up not in wire.received
+
+    # A fresh press on the replacement owns its own release.
+    agent.call(down, key=key)
+    agent.call(up, key=key)
+    assert wire.effects == [down, down, up]
+
+
+@pytest.mark.parametrize('key,up,alias', [('lctrl', 'key_up', 'ctrl_l'), ('mouse4', 'mouse_up', 'xbutton1')])
+def test_release_alias_checks_owner_until_confirmed(wire, key, up, alias):
+    wire.agent.call('key_down', key=key)
+    wire.agent.invalidate_connection()
+    wire.info['instance'] = 'second'
+    with pytest.raises(client.AgentNotReady):
+        wire.agent.call(up, key=alias)
+    wire.info['instance'] = 'first'
+    wire.agent.call(up, key=alias)
+    wire.agent.invalidate_connection()
+    wire.info['instance'] = 'second'
+    # A standalone release has no outstanding press to bind it to the old agent.
+    wire.agent.call(up, key=alias)
+    assert wire.effects == ['key_down', up, up]
+
+
+def test_unconfirmed_press_retains_its_owner_across_other_inputs(wire):
+    wire.lose_reply = True
+    with pytest.raises(protocol.InputOutcomeUnknown):
+        wire.agent.call('key_down', key='a')
+    wire.lose_reply = False
+    wire.info['instance'] = 'second'
+    wire.agent.call('key_down', key='b')
+    wire.agent.call('key_up', key='b')
+    with pytest.raises(client.AgentNotReady):
+        wire.agent.call('key_up', key='a')
+    assert wire.effects == ['key_down', 'key_down', 'key_up']
 
 
 def test_encoding_failure_is_not_an_unknown_input(wire):

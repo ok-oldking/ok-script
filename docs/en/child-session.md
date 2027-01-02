@@ -84,7 +84,8 @@ application launch leaves its outcome unknown. Check the application before
 retrying. The client does not automatically repeat these commands.
 
 Disconnecting cancels pending input and launch requests. A command already
-cleared for sending can still take effect.
+cleared for sending can still take effect. A queued key or mouse release can
+reconnect to the same agent instance to release a held button.
 
 When calling `AgentClient.call()` directly, catch `InputOutcomeUnknown` before
 `AgentError` to distinguish a missing or ambiguous input receipt from an
