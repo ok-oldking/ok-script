@@ -24,6 +24,71 @@ def test_target_required(tmp_path):
         MacOSAgentClient(dict(socket_path=str(tmp_path / "agent.sock"), agent_uid=502), {})
 
 
+def test_swift_status_and_lost_input_reply_on_shared_transport(tmp_path, monkeypatch):
+    import ok.child_session as package
+    import ok.child_session.macos_agent as module
+
+    agent = client(tmp_path)
+    host, remote = socket.socketpair()
+    other, replacement = socket.socketpair()
+    with host, remote, other, replacement, remote.makefile("rb") as reader:
+        # Only substitute the Unix endpoint and OS identity calls. Exchange real wire messages.
+        sockets = [Mock(wraps=s, connect=Mock()) for s in (host, other)]
+        factory = Mock(side_effect=sockets)
+        monkeypatch.setattr(socket, "AF_UNIX", 1, raising=False)
+        monkeypatch.setattr(socket, "socket", factory)
+        monkeypatch.setattr(module, "_peer_uid", lambda s: 502)
+        monkeypatch.setattr(os, "getuid", lambda: 501, raising=False)
+        for name in ("host", "win_api"):
+            monkeypatch.setattr(package, name, object(), raising=False)
+        monkeypatch.setattr(protocol, "read_json", Mock(side_effect=AssertionError("Windows state read")))
+        protocol.send_message(remote, {"ok": True, "platform": "darwin", "capabilities": ["quit_game"]})
+        protocol.send_message(remote, {"ok": True})
+        protocol.send_message(remote, {"ok": True, "exists": True, "pid": 123, "foreground": True})
+        assert agent.wait_until_reachable(3)
+        connection = agent.connection_id
+        assert connection is not None and agent.capabilities == {"quit_game"}
+        info = agent.probe(window=True)
+        assert info["foreground"] and info["_connection"] is connection
+        remote.shutdown(socket.SHUT_WR)
+        with pytest.raises(AgentError, match="closed"):
+            ChildSessionInteraction(None, client=agent).send_key_down("a")
+        assert [protocol.read_message(reader)[0]["cmd"] for _ in range(4)] == [
+            "hello", "ping", "window_info", "key_down"]
+        assert agent.attempts == 1 and factory.call_count == 1
+        assert agent.connection_id is agent._sock is agent._reader is None
+        assert not agent.capabilities and not agent.quit_game()
+        protocol.send_message(replacement, {"ok": True, "platform": "darwin"})
+        protocol.send_message(replacement, {"ok": True})
+        assert agent.try_call("ping") == {"ok": True}
+        assert agent.connection_id is not None and agent.connection_id is not connection
+        assert not agent.quit_game()
+        agent.close()
+
+
+def test_shared_agent_imports_do_not_load_windows_backends():
+    source = """
+import builtins
+import ok
+from ok.util import os_support
+os_support.IS_WINDOWS = False
+original = builtins.__import__
+def check(name, globals=None, locals=None, fromlist=(), level=0):
+    if (globals or {}).get('__name__', '').startswith('ok.'):
+        assert name not in {'winreg', 'msvcrt', 'win32api', 'win32security', 'win32event'}, name
+        if name == 'ok.child_session':
+            assert not set(fromlist or ()) & {'host', 'win_api', 'launcher'}
+    return original(name, globals, locals, fromlist, level)
+builtins.__import__ = check
+from ok.child_session import client, protocol, macos_agent
+from ok.device.capture_methods import child_session
+from ok.device.interaction_methods import child_session
+from ok.ui.qt import child_session
+from ok.core import start_controller
+"""
+    subprocess.run([sys.executable, "-c", source], check=True, timeout=30)
+
+
 def test_hello_passes_host_target_and_rejects_wrong_user(tmp_path, monkeypatch):
     import ok.child_session.macos_agent as module
     agent = client(tmp_path)

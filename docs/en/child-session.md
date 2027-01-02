@@ -49,10 +49,10 @@ The child session uses the `windows` section to find and start the game, includi
   via CredSSP (using a saved credential in Windows Credential Manager if present, or
   attempting passwordless sign-in first). If automatic sign-in fails, ok-script offers
   to save your Windows account password (`ok-script/child-session/localhost`).
-- Once the child session connects, the host launches the small agent
-  (`ok/child_session/agent.py`) directly into the child session via a one-shot
-  `SYSTEM` scheduled task using the session's linked elevated token, so the agent
-  starts in seconds already elevated with **no UAC prompt inside the child session**.
+- Once the desktop connects, the host checks for an existing agent. It can
+  launch one directly or through a one-shot `SYSTEM` scheduled task. A temporary
+  Startup shortcut provides a fallback at sign-in. Windows may ask for UAC
+  approval on the host or in the child session.
 - The agent finds the game window, captures it with Windows Graphics Capture, and
   sends input with pynput, all inside the child session. ok-script talks to it over
   localhost with a random token.
@@ -99,6 +99,45 @@ DPAPI-protected journal and any held shortcuts in
 A conflicting edit or an ambiguous interrupted write can leave a pending backup
 requiring manual inspection. Recovery cannot distinguish edits that leave exactly
 the same observable state, such as deleting a Run value that was already absent.
+
+### Interrupted Run changes
+
+If the worker stops between removing a Run value and recording that removal,
+the journal contains only the intent. After sign-out, retry recovery in
+**Manage**. Other entries can recover independently. **Run entries to verify**
+lists unresolved value names and executable names even when the entry no longer
+appears in the inventory.
+
+Check the named value under
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` against a
+trusted backup. If you want the original setting, restore just that value with
+its original type and command (or re-enable startup in the app if it recreates
+the exact value), then retry. A matching value clears the record without a write.
+A missing or different value stays untouched. If that change was intentional,
+keep the backup and postpone new isolated logins pending manual reconciliation. Repeated
+retries cannot infer consent to recreate a missing value. Do not delete the
+journal or import an entire Run key.
+
+## Agent permissions and recovery
+
+**Run the agent as admin** is on by default. Leave it on for elevated games.
+The page shows **Running** only after the host verifies the agent's response
+for this project, Windows session and permission setting. A connected desktop
+can still be waiting for the agent. Turning the option off allows either an
+ordinary or an elevated agent.
+
+Stop tasks and release held keys and mouse buttons before changing permissions.
+If an ordinary agent is already running when you switch to admin, close
+the old agent normally when idle and retry. The host waits for a suitable
+agent and leaves the existing process running.
+
+If startup times out, check `logs/child_session_agent.log` in the project and
+`%LOCALAPPDATA%\ok-script\child_session\agent-boot.log`. Check for denied access,
+cancelled elevation or an existing instance. A missing reply to input or an
+application launch leaves its outcome unknown. Check the application before
+retrying. The client does not automatically repeat these commands.
+
+These Windows settings do not apply to the [macOS helper](../macos.md).
 
 ## Limitations
 

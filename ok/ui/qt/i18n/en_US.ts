@@ -3734,6 +3734,10 @@ Critical: sound even in silent mode</translation>
             <source>Switch</source>
             <translation>Switch</translation>
         </message>
+        <message>
+            <source>Update checking is not supported in this environment.</source>
+            <translation>Update checking is not supported in this environment.</translation>
+        </message>
     </context>
     <context>
         <name>ProjectCard</name>
@@ -4109,6 +4113,22 @@ Critical: sound even in silent mode</translation>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>Could not start the child-session agent: {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>The agent is busy. Stop tasks, release held input and close other clients before retrying.</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>Timed out waiting for a ready agent.</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>Administrator rights are required. Close the old agent when idle and retry.</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>Enable</translation>
         </message>
@@ -4145,8 +4165,8 @@ Critical: sound even in silent mode</translation>
             <translation>Run the agent as admin</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>Needed when the game runs as admin; Windows asks once per session sign-in.</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</translation>
         </message>
         <message>
             <source>Close in the child session</source>
@@ -4461,6 +4481,14 @@ Critical: sound even in silent mode</translation>
     </context>
     <context>
         <name>StartupIsolation</name>
+        <message>
+            <source>Run entries to verify</source>
+            <translation>Run entries to verify</translation>
+        </message>
+        <message>
+            <source>Could not read the recovery backup.</source>
+            <translation>Could not read the recovery backup.</translation>
+        </message>
         <message>
             <source>Advanced</source>
             <translation>Advanced</translation>

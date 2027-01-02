@@ -72,6 +72,10 @@ def _manage(tab):
     dialog.ok_button.setEnabled(False)
     message = Label(_tr('Reading startup items…'), 'secondary', dialog, word_wrap=True)
     dialog.body.addWidget(message)
+    unresolved = Label('', 'secondary', dialog, word_wrap=True)
+    unresolved.setTextFormat(Qt.PlainText)
+    unresolved.hide()
+    dialog.body.addWidget(unresolved)
     tree = QTreeWidget(dialog)
     tree.setHeaderLabels([_tr('Source'), _tr('Entry'), _tr('Program')])
     tree.setRootIsDecorated(False)
@@ -87,6 +91,7 @@ def _manage(tab):
     results = SimpleQueue()
     timer = QTimer(dialog)
     recovery = None
+    last_backup = None
 
     def scan():
         try:
@@ -103,6 +108,7 @@ def _manage(tab):
             show_toast(tab, _tr('Could not start recovery.'), tone='danger')
 
     def update():
+        nonlocal last_backup
         if not results.empty():
             rows, errors = results.get()
             for row in rows:
@@ -117,6 +123,22 @@ def _manage(tab):
                 message.setText(_tr('Only eligible entries are shown. Saving drops missing or changed entries.'))
                 tree.setProperty('complete', True)
         pending = lifecycle.pending()
+        if pending:
+            try:
+                stamp = lifecycle.backup_stamp()
+                if stamp != last_backup:
+                    names = lifecycle.unconfirmed_runs()
+                    unresolved.setText(_tr('Run entries to verify') + '\n' +
+                                       '\n'.join(f'{name} ({exe})' for name, exe in names))
+                    unresolved.setVisible(bool(names))
+                    last_backup = stamp
+            except Exception:
+                unresolved.setText(_tr('Could not read the recovery backup.'))
+                unresolved.show()
+                last_backup = None
+        else:
+            unresolved.hide()
+            last_backup = None
         restore.setVisible(pending)
         restore.setEnabled(recovery is None or recovery.poll() is not None)
         dialog.ok_button.setEnabled(not pending and bool(tree.property('complete')))

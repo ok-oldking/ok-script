@@ -60,6 +60,46 @@ class TestIsolation(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.life._apply([self.row])
 
+    def test_crash_after_run_deletion_restores_other_items_without_guessing(self):
+        row = ('Run', 'Example', 'Example.exe', 'hash')
+        original = ['Example.exe --private', 1]
+        self.scan.return_value[0][row] = original
+        values = {'Example': original}
+        save = self.life._save
+
+        def interrupted(records):
+            if records[1].get('applied'):
+                raise SystemExit('worker stopped before receipt')
+            save(records)
+
+        def query(key, name):
+            if name not in values:
+                raise FileNotFoundError
+            return values[name]
+
+        with patch.object(self.entries, 'winreg') as reg:
+            reg.REG_SZ = 1
+            reg.QueryValueEx.side_effect = query
+            reg.DeleteValue.side_effect = lambda key, name: values.pop(name)
+            with patch.object(self.life, '_save', side_effect=interrupted), self.assertRaises(SystemExit):
+                self.life._apply([self.row, row])
+            self.assertFalse(values)
+            self.assertFalse(self.link.exists())
+            self.assertNotIn('applied', self.life._load()[1])
+            for _ in range(2):
+                self.assertFalse(self.life._restore())
+                self.assertEqual(self.life.unconfirmed_runs(), [('Example', 'Example.exe')])
+                self.assertEqual(self.link.read_bytes(), b'original')
+                self.assertFalse(values)
+            values['Example'] = ['user edit', 1]
+            self.assertFalse(self.life._restore())
+            self.assertEqual(values['Example'], ['user edit', 1])
+            values['Example'] = original
+            self.assertTrue(self.life._restore())
+            self.assertFalse(self.life.pending())
+            reg.SetValueEx.assert_not_called()
+            reg.DeleteValue.assert_called_once()
+
     def test_crash_after_rename_before_receipt(self):
         save = self.life._save
         with patch.object(self.life, '_save', side_effect=lambda r: save(r) if self.link.exists()

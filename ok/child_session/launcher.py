@@ -32,9 +32,10 @@ _CREATE_UNICODE_ENVIRONMENT = 0x00000400
 _CREATE_NO_WINDOW = 0x08000000
 _TOKEN_ELEVATION_TYPE = 18
 _TOKEN_LINKED_TOKEN = 19
+_TOKEN_ELEVATION = 20
 _TOKEN_ELEVATION_TYPE_LIMITED = 3
 _SEE_MASK_NOCLOSEPROCESS = 0x00000040
-_INFINITE = 0xFFFFFFFF
+_WAIT_TIMEOUT = 0x102
 _ERROR_CANCELLED = 1223
 
 _ANCHOR_PROCESSES = ('explorer.exe', 'sihost.exe', 'ctfmon.exe', 'taskhostw.exe')
@@ -189,30 +190,38 @@ def _try_enable_privilege(privilege_name: str) -> None:
             kernel.CloseHandle(token)
 
 
-def _try_get_linked_elevated_token(token: wintypes.HANDLE) -> wintypes.HANDLE | None:
-    advapi = _advapi32()
-    kernel = _kernel32()
-    elev_type = wintypes.DWORD()
+def _token_dword(token: wintypes.HANDLE, info_class: int) -> int:
+    value = wintypes.DWORD()
     ret_len = wintypes.DWORD()
-    if not advapi.GetTokenInformation(token, _TOKEN_ELEVATION_TYPE, ctypes.byref(elev_type),
-                                      ctypes.sizeof(elev_type), ctypes.byref(ret_len)):
-        return None
-    if elev_type.value != _TOKEN_ELEVATION_TYPE_LIMITED:
+    name = 'TokenElevationType' if info_class == _TOKEN_ELEVATION_TYPE else 'TokenElevation'
+    if not _advapi32().GetTokenInformation(token, info_class, ctypes.byref(value),
+                                           ctypes.sizeof(value), ctypes.byref(ret_len)):
+        raise OSError(f'GetTokenInformation({name}) failed (error {ctypes.get_last_error()})')
+    if ret_len.value != ctypes.sizeof(value):
+        raise OSError(f'invalid {name} size: {ret_len.value}')
+    return value.value
+
+
+def _try_get_linked_elevated_token(token: wintypes.HANDLE) -> wintypes.HANDLE | None:
+    if _token_dword(token, _TOKEN_ELEVATION_TYPE) != _TOKEN_ELEVATION_TYPE_LIMITED:
         return None
 
+    advapi = _advapi32()
+    kernel = _kernel32()
+    ret_len = wintypes.DWORD()
     raw_linked = wintypes.HANDLE()
     if not advapi.GetTokenInformation(token, _TOKEN_LINKED_TOKEN, ctypes.byref(raw_linked),
                                       ctypes.sizeof(raw_linked), ctypes.byref(ret_len)):
-        return None
+        raise OSError(f'GetTokenInformation(TokenLinkedToken) failed (error {ctypes.get_last_error()})')
     if not raw_linked.value:
-        return None
+        raise OSError('limited token has no linked token')
 
     primary = wintypes.HANDLE()
     try:
         if advapi.DuplicateTokenEx(raw_linked, _MAXIMUM_ALLOWED, None, _SECURITY_IMPERSONATION,
                                    _TOKEN_PRIMARY, ctypes.byref(primary)):
             return primary
-        return None
+        raise OSError(f'DuplicateTokenEx(linked) failed (error {ctypes.get_last_error()})')
     finally:
         kernel.CloseHandle(raw_linked)
 
@@ -246,8 +255,8 @@ def _create_process_as_user(primary_token: wintypes.HANDLE, session_id: int, com
             pid = int(pi.dwProcessId)
             kernel.CloseHandle(pi.hThread)
             kernel.CloseHandle(pi.hProcess)
-            role = 'admin' if elevated else 'user'
-            return True, pid, f'launched agent ({role}, pid={pid}) in session {session_id}'
+            policy = 'admin required' if elevated else 'admin optional'
+            return True, pid, f'created agent process ({policy}, pid={pid}) in session {session_id}'
         err = ctypes.get_last_error()
         return False, 0, f'CreateProcessAsUserW failed for session {session_id} (error {err})'
     finally:
@@ -276,25 +285,24 @@ def _launch_from_token(token: wintypes.HANDLE, session_id: int, command_line: st
 
     advapi = _advapi32()
     kernel = _kernel32()
-    linked = None
     primary = wintypes.HANDLE()
     try:
-        if elevate:
-            linked = _try_get_linked_elevated_token(token)
-            if linked is not None:
-                ok, pid, msg = _create_process_as_user(linked, session_id, command_line, work_dir, elevated=True)
-                if ok:
-                    return ok, pid, msg
-        if not advapi.DuplicateTokenEx(token, _MAXIMUM_ALLOWED, None, _SECURITY_IMPERSONATION,
-                                       _TOKEN_PRIMARY, ctypes.byref(primary)):
-            err = ctypes.get_last_error()
-            return False, 0, f'DuplicateTokenEx failed (error {err})'
-        return _create_process_as_user(primary, session_id, command_line, work_dir, elevated=False)
+        # A full or unsplit token can already be elevated. Verify the exact
+        # primary token passed to CreateProcessAsUserW in either case.
+        linked = _try_get_linked_elevated_token(token) if elevate else None
+        if linked is not None:
+            primary = linked
+        elif not advapi.DuplicateTokenEx(token, _MAXIMUM_ALLOWED, None, _SECURITY_IMPERSONATION,
+                                        _TOKEN_PRIMARY, ctypes.byref(primary)):
+            return False, 0, f'DuplicateTokenEx failed for session {session_id} (error {ctypes.get_last_error()})'
+        if elevate and not _token_dword(primary, _TOKEN_ELEVATION):
+            return False, 0, f'admin rights required but the token for session {session_id} is not elevated'
+        return _create_process_as_user(primary, session_id, command_line, work_dir, elevated=elevate)
+    except OSError as exc:
+        return False, 0, f'could not launch agent in session {session_id}: {exc}'
     finally:
         if primary.value:
             kernel.CloseHandle(primary)
-        if linked is not None and linked.value:
-            kernel.CloseHandle(linked)
 
 
 def _find_anchor_pids(session_id: int) -> list[int]:
@@ -333,15 +341,14 @@ def launch_in_session(session_id: int, executable: str, arguments: str,
             ok, pid, msg = _launch_from_token(wts_token, session_id, command_line, work_dir, elevate=elevate)
             if ok:
                 return ok, pid, msg
+            wts_error = f'WTS token: {msg}'
         finally:
             kernel.CloseHandle(wts_token)
+    else:
+        wts_error = f'WTSQueryUserToken failed (error {ctypes.get_last_error()})'
 
-    anchor_pids = _find_anchor_pids(session_id)
-    if not anchor_pids:
-        return False, 0, f'no interactive desktop process found yet in session {session_id}'
-
-    last_error = 'launch not attempted'
-    for pid in anchor_pids:
+    last_error = 'no interactive desktop process found yet'
+    for pid in _find_anchor_pids(session_id):
         h_proc = kernel.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
         if not h_proc:
             last_error = f'OpenProcess(pid={pid}) failed (error {ctypes.get_last_error()})'
@@ -359,13 +366,14 @@ def launch_in_session(session_id: int, executable: str, arguments: str,
             if h_token.value:
                 kernel.CloseHandle(h_token)
             kernel.CloseHandle(h_proc)
-    return False, 0, last_error
+    return False, 0, f'session {session_id}: {wts_error}, desktop: {last_error}'
 
 
 def _agent_launch_args(project_dir: str, elevate: bool = True) -> str:
-    # Always pass --elevated so the spawned agent does not pop a UAC prompt inside the child session;
-    # elevation is already granted via the linked token when elevate=True.
-    return f'"{host.agent_script()}" --project "{project_dir}" --elevated'
+    # Only Startup may prompt inside the child session. Keep the host's requirement
+    # explicit even if another launch updates the configuration before this one runs.
+    flag = '--elevated' if elevate else '--no-elevate'
+    return f'"{host.agent_script()}" --project "{project_dir}" {flag}'
 
 
 def _build_system_task_xml(executable: str, arguments: str, working_dir: str) -> str:
@@ -448,44 +456,59 @@ def launch_via_system_task(session_id: int, project_dir: str, elevate: bool = Tr
                 pass
 
 
-def _launch_via_host_uac(session_id: int, project_dir: str, elevate: bool = True) -> tuple[bool, str]:
-    """Elevate a short-lived helper on the host so it can create the one-shot SYSTEM task."""
+def request_elevation(executable, params, project_dir):
+    """Return the process handle to the caller or the extended Windows failure."""
     shell32 = ctypes.WinDLL('shell32', use_last_error=True)
     shell32.ShellExecuteExW.restype = wintypes.BOOL
     shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_SHELLEXECUTEINFOW)]
-    kernel = _kernel32()
-
-    no_elev = '' if elevate else ' --no-elevate'
-    params = f'"{host.agent_script()}" --launch-helper {int(session_id)} --project "{project_dir}"{no_elev}'
     sei = _SHELLEXECUTEINFOW()
     sei.cbSize = ctypes.sizeof(_SHELLEXECUTEINFOW)
     sei.fMask = _SEE_MASK_NOCLOSEPROCESS
     sei.lpVerb = 'runas'
-    sei.lpFile = host._pythonw()
+    sei.lpFile = executable
     sei.lpParameters = params
     sei.lpDirectory = project_dir
     sei.nShow = 0
 
+    ctypes.set_last_error(0)
     if not shell32.ShellExecuteExW(ctypes.byref(sei)):
         err = ctypes.get_last_error()
-        if err == _ERROR_CANCELLED:
-            return False, 'host UAC cancelled while starting child-session agent'
-        return False, f'ShellExecuteExW(runas) failed (error {err})'
-
+        reason = {_ERROR_CANCELLED: 'UAC cancelled', 5: 'access denied'}.get(err, 'elevation failed')
+        return None, f'{reason} (ShellExecuteExW, error {err})'
     if not sei.hProcess:
-        return False, 'elevated helper did not return a process handle'
+        return None, 'elevation request did not return a process handle'
+    return sei.hProcess, ''
+
+
+def _launch_via_host_uac(session_id: int, project_dir: str, elevate: bool = True) -> tuple[bool, str]:
+    """Elevate a short-lived helper on the host so it can create the one-shot SYSTEM task."""
+    no_elev = '' if elevate else ' --no-elevate'
+    params = f'"{host.agent_script()}" --launch-helper {int(session_id)} --project "{project_dir}"{no_elev}'
+    kernel = _kernel32()
+    process, error = request_elevation(host._pythonw(), params, project_dir)
+    if not process:
+        return False, f'host helper: {error}'
     try:
-        kernel.WaitForSingleObject(sei.hProcess, 30000)
+        wait = kernel.WaitForSingleObject(process, 30000)
+        if wait == _WAIT_TIMEOUT:
+            return False, 'timed out waiting for the elevated launch helper'
+        if wait != 0:
+            return False, f'waiting for the elevated launch helper failed (error {ctypes.get_last_error()})'
         exit_code = wintypes.DWORD()
-        if kernel.GetExitCodeProcess(sei.hProcess, ctypes.byref(exit_code)) and exit_code.value == 0:
-            return True, f'launched child-session agent via host UAC helper into session {session_id}'
+        if not kernel.GetExitCodeProcess(process, ctypes.byref(exit_code)):
+            return False, f'GetExitCodeProcess failed for the elevated helper (error {ctypes.get_last_error()})'
+        if exit_code.value == 0:
+            return True, f'host UAC helper scheduled a SYSTEM launch for session {session_id}'
         return False, f'elevated helper exited with code {exit_code.value}'
     finally:
-        kernel.CloseHandle(sei.hProcess)
+        kernel.CloseHandle(process)
 
 
 def launch_agent_in_session(session_id: int, project_dir: str, elevate: bool = True) -> tuple[bool, str]:
-    """Launch the agent directly inside ``session_id`` with no UAC prompt inside the child session.
+    """Request an agent launch without a UAC prompt inside the child session.
+
+    Success means a process was created or a launch was scheduled. Only the
+    client's handshake can confirm the agent's session and elevation.
 
     1. Tries direct CreateProcessAsUserW (succeeds if already SYSTEM).
     2. If running as Administrator, creates a one-shot SYSTEM scheduled task.
@@ -500,6 +523,7 @@ def launch_agent_in_session(session_id: int, project_dir: str, elevate: bool = T
     )
     if ok:
         return True, msg
+    logger.info(f'direct agent launch failed (session={session_id}, elevate={elevate}): {msg}')
     if win_api.is_elevated():
         return launch_via_system_task(session_id, project_dir, elevate=elevate)
     return _launch_via_host_uac(session_id, project_dir, elevate=elevate)

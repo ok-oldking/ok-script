@@ -1,7 +1,6 @@
 """The agent's work inside the child session. Started by ``agent.py``."""
 
 import ctypes
-import json
 import os
 import secrets
 import socket
@@ -203,6 +202,7 @@ class Agent:
         self.exit_event = threading.Event()
         self.window = GameWindow(self.exit_event, log)
         self.token = secrets.token_hex(16)
+        self.instance = secrets.token_hex(16)
         self.session = win_api.current_session_id()
         self.elevated = win_api.is_elevated()
         self._capture = None
@@ -210,9 +210,7 @@ class Agent:
         self._capture_lock = threading.Lock()
         from ok.child_session.agent_input import Input
         self.input = Input(log, self.window)
-        config = protocol.read_json(protocol.config_file(project_dir)) or {}
-        self.window.configure(config.get('window') or {})
-        self.close_apps = [name.lower() for name in config.get('close_apps') or []]
+        self.close_apps = []
 
     # --- capture --------------------------------------------------------------
 
@@ -241,10 +239,14 @@ class Agent:
         win32gui.EnumWindows(collect, None)
         return result[:limit]
 
+    def _identity(self):
+        return {'project': protocol.project_key(self.project_dir), 'agent_pid': os.getpid(), 'instance': self.instance,
+                'session': self.session, 'elevated': self.elevated}
+
     def window_info(self):
         import win32gui
         hwnd = self.window.hwnd
-        info = {'session': self.session, 'elevated': self.elevated, 'hwnd': hwnd, 'exists': bool(hwnd)}
+        info = dict(self._identity(), hwnd=hwnd, exists=bool(hwnd))
         if hwnd:
             width, height = self.window.client_size()
             foreground = win32gui.GetForegroundWindow()
@@ -318,9 +320,9 @@ class Agent:
     # --- commands -------------------------------------------------------------
 
     def handle(self, cmd, req):
-        hwnd = self.window.hwnd
         if cmd in ('hello', 'ping'):
-            return {'ok': True, 'version': AGENT_VERSION, 'session': self.session, 'elevated': self.elevated}, None
+            return dict(self._identity(), ok=True, version=AGENT_VERSION), None
+        hwnd = self.window.hwnd
         if cmd == 'configure':
             self.window.configure(req.get('window') or {})
             return {'ok': True}, None
@@ -409,7 +411,7 @@ class Agent:
                 line = reader.readline()
                 if not line:
                     return
-                req = json.loads(line)
+                req = protocol.parse_message_line(line)
                 cmd = req.pop('cmd', None)
                 if not authed:
                     if cmd != 'hello' or req.get('token') != self.token:
@@ -422,31 +424,47 @@ class Agent:
                     self.log(f'command {cmd} failed: {e!r}')
                     reply, payload = {'error': f'{cmd} failed: {e!r}'}, None
                 protocol.send_message(conn, reply, payload)
-                if cmd == 'quit' or cmd == 'restart':
+                if cmd in ('quit', 'restart') or (
+                        cmd == 'hello' and req.get('require_admin') and not self.elevated):
                     return
         except (OSError, ValueError) as e:
             self.log(f'connection closed: {e!r}')
         finally:
+            reader.close()
             conn.close()
 
-    def serve(self):
+    def _listen(self):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        server.bind((protocol.HOST, 0))
-        server.listen(4)
-        server.settimeout(1)
-        port = server.getsockname()[1]
         try:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            server.bind((protocol.HOST, 0))
+            server.listen(4)
+            server.settimeout(1)
+            port = server.getsockname()[1]
             protocol.write_json(protocol.agent_file(self.project_dir), {
-                'port': port, 'token': self.token, 'pid': os.getpid(), 'session': self.session,
+                'port': port, 'token': self.token, 'instance': self.instance, 'pid': os.getpid(), 'session': self.session,
                 'elevated': self.elevated, 'version': AGENT_VERSION, 'started': time.time()})
+            return server, port
         except OSError as exc:
             server.close()
             self.log(f'cannot publish agent state: session={self.session} elevated={self.elevated} '
                      f'integrity={win_api.process_integrity_sid()} error={exc}')
             raise
+
+    def serve(self):
+        # Input initialization may take time. Check the current policy again and
+        # publish under the same lock as the host's config replacement.
+        with protocol.config_lock(self.project_dir):
+            config = _startup_config(self.project_dir)
+            if not self.elevated and config.get('elevate') is not False:
+                raise PermissionError('agent requires admin rights before listening')
+            self.window.configure(config.get('window') or {})
+            self.close_apps = [name.lower() for name in config.get('close_apps') or []]
+            server, port = self._listen()
         self.log(f'listening on {port}, session={self.session} elevated={self.elevated}')
         try:
+            threading.Thread(target=self.close_startup_apps, daemon=True).start()
+            threading.Thread(target=self.dismiss_system_app_errors, daemon=True).start()
             while not self.exit_event.is_set():
                 try:
                     conn, _ = server.accept()
@@ -455,36 +473,62 @@ class Agent:
                 conn.settimeout(None)
                 threading.Thread(target=self.serve_connection, args=(conn,), daemon=True).start()
         finally:
+            self.exit_event.set()
             server.close()
-            info = protocol.read_json(protocol.agent_file(self.project_dir)) or {}
-            if info.get('pid') == os.getpid():
-                try:
-                    os.remove(protocol.agent_file(self.project_dir))
-                except OSError:
-                    pass
             if self._capture is not None:
-                self._capture.close()
+                with self._capture_lock:
+                    self._capture.close()
+            with protocol.config_lock(self.project_dir):
+                info = protocol.read_json(protocol.agent_file(self.project_dir)) or {}
+                if (info.get('pid') == os.getpid() and info.get('token') == self.token
+                        and info.get('instance') == self.instance):
+                    os.remove(protocol.agent_file(self.project_dir))
             self.log('agent stopped')
 
 
+def _startup_config(project_dir):
+    config = protocol.read_json(protocol.config_file(project_dir))
+    return config if isinstance(config, dict) else {}
+
+
 def _relaunch_elevated(project_dir, log) -> bool:
+    from ok.child_session import launcher
     agent = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'agent.py')
     params = f'"{agent}" --project "{project_dir}" --elevated'
-    result = ctypes.windll.shell32.ShellExecuteW(None, 'runas', sys.executable, params, project_dir, 0)
-    if result > 32:
-        log('relaunched elevated (UAC prompt in the child session)')
-        return True
-    log(f'elevated relaunch declined or failed ({result}); continuing without admin')
-    return False
+    process, error = launcher.request_elevation(sys.executable, params, project_dir)
+    if not process:
+        log(f'Startup elevation request failed: {error}')
+        return False
+    launcher._kernel32().CloseHandle(process)
+    log('Startup elevation request accepted, waiting for publication')
+    return True
+
+
+def _mutex_name(project_dir):
+    return f'Local\\ok-script-child-session-agent-{protocol.project_key(project_dir)}'
+
+
+def _already_starting(project_dir):
+    """Observe the service mutex without creating it from an ordinary Startup process."""
+    import win32con
+    import win32event
+    import winerror
+    try:
+        handle = win32event.OpenMutex(win32con.SYNCHRONIZE, False, _mutex_name(project_dir))
+    except win32event.error as exc:
+        if exc.winerror == winerror.ERROR_FILE_NOT_FOUND:
+            return False
+        raise
+    handle.Close()
+    return True
 
 
 def _single_instance(project_dir):
     """A per-session mutex so only one agent of a project runs in a session."""
-    name = f'Local\\ok-script-child-session-agent-{protocol.project_key(project_dir)}'
     import win32api
     import win32event
     import winerror
-    handle = win32event.CreateMutex(None, False, name)
+    handle = win32event.CreateMutex(None, False, _mutex_name(project_dir))
     if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
         # Keeping this handle open would keep the old mutex alive across our retry.
         handle.Close()
@@ -492,34 +536,65 @@ def _single_instance(project_dir):
     return handle
 
 
-def run(project_dir, elevated_relaunch=False, any_session=False):
+def run(project_dir, elevated_relaunch=False, any_session=False, no_elevate=False):
     log = AgentLog(project_dir)
     is_child, reason = win_api.in_child_session()
+    elevated = win_api.is_elevated()
     log(f'agent start pid={os.getpid()} session={win_api.current_session_id()} child={is_child} ({reason}) '
-        f'elevated={win_api.is_elevated()}')
+        f'project={protocol.project_key(project_dir)} elevated={elevated}')
     if not is_child and not any_session:
         log('not in a child session, exiting')
         return 0
-    config = protocol.read_json(protocol.config_file(project_dir)) or {}
-    if config.get('elevate', True) and not win_api.is_elevated() and not elevated_relaunch:
-        if _relaunch_elevated(project_dir, log):
-            return 0
-    mutex = _single_instance(project_dir)
-    if mutex is None:
-        # A restart may still be shutting down the previous agent; try again briefly.
-        time.sleep(3)
-        mutex = _single_instance(project_dir)
-        if mutex is None:
+    if elevated_relaunch and not elevated:
+        log('agent launched with --elevated lacks admin rights, exiting')
+        return 1
+    mutex = None
+    try:
+        for attempt in range(2):
+            if attempt:
+                # A restart may still be shutting down the previous agent.
+                time.sleep(3)
+            with protocol.config_lock(project_dir):
+                requirement = _startup_config(project_dir).get('elevate')
+                log(f'admission attempt={attempt + 1} admin_required={requirement is not False} '
+                    f'elevated={elevated} relaunch={elevated_relaunch} no_prompt={no_elevate}')
+                if elevated or requirement is False:
+                    mutex = _single_instance(project_dir)
+                    if mutex is not None:
+                        break
+                    log('service mutex already held for this project and session')
+                    continue
+            # Never hold the configuration lock across a UAC prompt.
+            if requirement is not True:
+                log('missing or invalid elevation setting, refusing to start an ordinary agent')
+                return 1
+            if no_elevate:
+                log('configuration requires admin rights but --no-elevate prevents a prompt, exiting')
+                return 1
+            session = win_api.current_session_id()
+            with protocol.launch_lock(project_dir, session):
+                if _already_starting(project_dir):
+                    log('Startup skipped elevation: another agent already holds the service mutex')
+                    return 0
+                if _startup_config(project_dir).get('elevate') is not True:
+                    continue
+                previous = protocol.published_instance(project_dir, session)
+                if not _relaunch_elevated(project_dir, log):
+                    return 1
+                protocol.wait_for_publication(project_dir, session, previous_instance=previous)
+                return 0
+        else:
             log('another agent of this project is running in this session, exiting')
             return 0
-    try:
         agent = Agent(project_dir, log)
-        threading.Thread(target=agent.close_startup_apps, daemon=True).start()
-        threading.Thread(target=agent.dismiss_system_app_errors, daemon=True).start()
+        if elevated_relaunch and not agent.elevated:
+            log('agent lost admin rights during startup, exiting')
+            return 1
         agent.serve()
     except Exception:
         log('agent failed:\n' + traceback.format_exc())
         return 1
     finally:
-        mutex.Close()
+        if mutex is not None:
+            mutex.Close()
     return 0

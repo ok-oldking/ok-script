@@ -57,6 +57,16 @@ def _load():
     return json.loads(data)
 
 
+def backup_stamp():
+    return (directory() / 'pending.json').stat().st_mtime_ns
+
+
+def unconfirmed_runs():
+    """Expose names only, never the saved Run command or its arguments."""
+    return [(r['row'][1], r['row'][2]) for r in _load()
+            if r['row'][0] == 'Run' and r.get('intent') and not r.get('applied') and not r.get('done')]
+
+
 def _held(index):
     return directory() / f'held-{index}.lnk'
 

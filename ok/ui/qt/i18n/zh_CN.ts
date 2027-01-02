@@ -3730,6 +3730,10 @@ Critical: sound even in silent mode</source>
             <source>Switch</source>
             <translation>切换</translation>
         </message>
+        <message>
+            <source>Update checking is not supported in this environment.</source>
+            <translation>当前运行环境不支持检查更新。</translation>
+        </message>
     </context>
     <context>
         <name>ProjectCard</name>
@@ -4105,6 +4109,22 @@ Critical: sound even in silent mode</source>
     <context>
         <name>ChildSessionTab</name>
         <message>
+            <source>Could not start the child-session agent: {error}</source>
+            <translation>无法启动子会话代理程序，原因是 {error}</translation>
+        </message>
+        <message>
+            <source>The agent is busy. Stop tasks, release held input and close other clients before retrying.</source>
+            <translation>代理程序正忙。请停止任务、松开按住的按键和鼠标按钮，并关闭其他客户端后重试。</translation>
+        </message>
+        <message>
+            <source>Timed out waiting for a ready agent.</source>
+            <translation>等待代理程序就绪超时。</translation>
+        </message>
+        <message>
+            <source>Administrator rights are required. Close the old agent when idle and retry.</source>
+            <translation>需要管理员权限。请在旧代理程序空闲时将其关闭，然后重试。</translation>
+        </message>
+        <message>
             <source>Enable</source>
             <translation>启用</translation>
         </message>
@@ -4141,8 +4161,8 @@ Critical: sound even in silent mode</source>
             <translation>以管理员身份运行代理程序</translation>
         </message>
         <message>
-            <source>Needed when the game runs as admin; Windows asks once per session sign-in.</source>
-            <translation>游戏以管理员身份运行时需要；每次会话登录时 Windows 会询问一次。</translation>
+            <source>Needed when the game runs as admin. Windows may show a UAC prompt on the host or in the child session.</source>
+            <translation>游戏以管理员身份运行时需要开启此选项。Windows 可能在主机或子会话中显示 UAC 提示。</translation>
         </message>
         <message>
             <source>Close in the child session</source>
@@ -4457,6 +4477,14 @@ Critical: sound even in silent mode</source>
     </context>
     <context>
         <name>StartupIsolation</name>
+        <message>
+            <source>Run entries to verify</source>
+            <translation>需要核对的 Run 启动项</translation>
+        </message>
+        <message>
+            <source>Could not read the recovery backup.</source>
+            <translation>无法读取恢复备份。</translation>
+        </message>
         <message>
             <source>Advanced</source>
             <translation>高级</translation>

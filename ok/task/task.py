@@ -10,6 +10,7 @@ from ok.core.icons import Icon
 from ok.device.capabilities import (
     DeviceCapabilities, MissingDeviceCapabilitiesError, NO_DEVICE_CAPABILITIES,
 )
+from ok.device.interaction_methods.child_session import ChildSessionInteraction
 from ok.core.notifications import alert_error
 from ok.feature.Box import find_boxes_by_name, find_boxes_within_boundary, Box, find_box_by_name, relative_box, \
     sort_boxes, find_highest_confidence_box
@@ -1302,7 +1303,12 @@ class BaseTask(OCR):
             self.sleep(1)
 
     def unpause(self):
-        if not self.get_device_capabilities().foreground_only:
+        if not self.enabled and isinstance(self.executor.interaction, ChildSessionInteraction):
+            # Stop buttons also call unpause. Wake the cancelled task without
+            # resuming other queued work through an unchecked child agent.
+            self._paused = False
+            self.executor._wake_executor()
+        elif not self.get_device_capabilities().foreground_only:
             self._paused = False
             self.executor.start()
         elif not self.enabled:

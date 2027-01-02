@@ -23,8 +23,11 @@ class TestMainWindowStartupTab(unittest.TestCase):
         self.assertTrue(game_starting_or_started(executor=SimpleNamespace(paused=False)))
 
     @staticmethod
-    def _window(starting):
-        about_tab = SimpleNamespace(update_card=object(), check_for_updates=Mock())
+    def _window(starting, update_card=None):
+        about_tab = SimpleNamespace(
+            update_card=object() if update_card is None else update_card,
+            check_for_updates=Mock(),
+        )
         return SimpleNamespace(about_tab=about_tab, _game_starting_or_started=lambda: starting)
 
     def test_startup_update_check_runs_immediately_when_idle(self):
@@ -40,6 +43,36 @@ class TestMainWindowStartupTab(unittest.TestCase):
         MainWindow._startup_update_check(window)
 
         window.about_tab.check_for_updates.assert_not_called()
+
+    def test_startup_update_check_skipped_in_local_checkout(self):
+        window = self._window(
+            starting=False,
+            update_card=SimpleNamespace(local_checkout=True, auto_check_enabled=False),
+        )
+
+        MainWindow._startup_update_check(window)
+
+        window.about_tab.check_for_updates.assert_not_called()
+
+    def test_startup_update_check_skipped_when_auto_check_disabled(self):
+        window = self._window(
+            starting=False,
+            update_card=SimpleNamespace(local_checkout=False, auto_check_enabled=False),
+        )
+
+        MainWindow._startup_update_check(window)
+
+        window.about_tab.check_for_updates.assert_not_called()
+
+    def test_startup_update_check_runs_for_packaged_or_test_update_card(self):
+        window = self._window(
+            starting=False,
+            update_card=SimpleNamespace(local_checkout=False, auto_check_enabled=True),
+        )
+
+        MainWindow._startup_update_check(window)
+
+        window.about_tab.check_for_updates.assert_called_once_with(automatic=True)
 
     @patch("ok.ui.qt.MainWindow.pyappify.kill_pyappify")
     @patch("ok.ui.qt.MainWindow.pyappify.is_package_install", return_value=True, create=True)
