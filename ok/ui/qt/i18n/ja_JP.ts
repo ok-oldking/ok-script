@@ -3728,6 +3728,10 @@ Critical: sound even in silent mode</source>
             <source>Switch</source>
             <translation>切り替え</translation>
         </message>
+        <message>
+            <source>Update checking is not supported in this environment.</source>
+            <translation>現在の環境では更新の確認に対応していません。</translation>
+        </message>
     </context>
     <context>
         <name>ProjectCard</name>

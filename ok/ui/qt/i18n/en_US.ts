@@ -3734,6 +3734,10 @@ Critical: sound even in silent mode</translation>
             <source>Switch</source>
             <translation>Switch</translation>
         </message>
+        <message>
+            <source>Update checking is not supported in this environment.</source>
+            <translation>Update checking is not supported in this environment.</translation>
+        </message>
     </context>
     <context>
         <name>ProjectCard</name>

@@ -1,3 +1,4 @@
+import importlib
 import inspect
 import os
 import threading
@@ -12,6 +13,7 @@ from ok.ui.qt.kit.feedback import ProgressRing
 from ok.ui.qt.kit.inputs import ComboBox
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.theme import theme
+from ok.util.GlobalConfig import is_portable_install
 from ok.util.logger import Logger
 
 
@@ -54,6 +56,82 @@ def _is_local_checkout(pyappify_module):
     except Exception as error:
         logger.warning(f"pyappify.is_local_checkout failed: {error}")
         return False
+
+
+def _is_supported_pyappify_version(version):
+    """Whether a PyAppify launcher version supports version-list queries."""
+    if not isinstance(version, str) or not version:
+        return False
+    normalized = version[1:] if version.startswith("v") else version
+    parts = normalized.split(".")
+    if not parts or any(not part.isdigit() for part in parts):
+        return False
+    return tuple(int(part) for part in parts) >= (1, 2, 2)
+
+
+def _get_standalone_module(pyappify_module):
+    standalone = getattr(pyappify_module, "standalone", None)
+    if standalone is not None:
+        return standalone
+    if getattr(pyappify_module, "__name__", None) == "pyappify":
+        try:
+            return importlib.import_module("pyappify.standalone")
+        except Exception:
+            return None
+    return None
+
+
+def _update_environment_state(pyappify_module, local_checkout):
+    """Return ``(supported, auto_check, unsupported_reason)`` for ``pyappify_module``.
+
+    Packaged modes (supported launcher, update-package/portable install, managed
+    launcher repo+working layout) and ``PYAPPIFY_PYTHON_TEST`` allow both startup
+    and manual checks. Plain git checkouts allow manual checks and branch/PR
+    switching while skipping automatic startup checks. Environments without a
+    supported launcher, package install, or usable git checkout disable update
+    checks without raising errors.
+    """
+    test_mode = "PYAPPIFY_PYTHON_TEST" in os.environ
+    pyappify_version = getattr(pyappify_module, "pyappify_version", None)
+    pyappify_executable = getattr(pyappify_module, "pyappify_executable", None)
+    uses_launcher = bool(pyappify_version or pyappify_executable)
+
+    if is_portable_install(pyappify_module):
+        return True, True, None
+
+    if uses_launcher:
+        if _is_supported_pyappify_version(pyappify_version):
+            return True, True, None
+        return False, False, "launcher"
+
+    if test_mode:
+        return True, True, None
+
+    if local_checkout:
+        return True, False, None
+
+    standalone = _get_standalone_module(pyappify_module)
+    if standalone is not None and callable(getattr(standalone, "find_repo_path", None)):
+        try:
+            repo_path = standalone.find_repo_path()
+        except Exception as error:
+            logger.info(f"standalone update checking is unavailable in this environment: {error}")
+            return False, False, "environment"
+        is_launcher_layout = getattr(standalone, "is_launcher_layout", None)
+        if callable(is_launcher_layout):
+            try:
+                if is_launcher_layout(repo_path):
+                    return True, True, None
+                return True, False, None
+            except Exception as error:
+                logger.warning(f"pyappify.standalone.is_launcher_layout failed: {error}")
+                return True, False, None
+        return True, False, None
+
+    if getattr(pyappify_module, "__name__", None) == "pyappify":
+        return False, False, "launcher"
+
+    return True, True, None
 
 
 # A checkout's versions say how they relate to the checked-out commit, since a
@@ -105,6 +183,9 @@ class UpdateCard(QWidget):
             self.current_version = "v0.0.0"
         self.pyappify_module = pyappify_module
         self.local_checkout = _is_local_checkout(pyappify_module)
+        self.update_supported, self.auto_check_enabled, self._unsupported_reason = _update_environment_state(
+            pyappify_module, self.local_checkout
+        )
         self.exit_event = exit_event
         self.download_url = download_url
         self.versions = []
@@ -114,7 +195,8 @@ class UpdateCard(QWidget):
             f"initialized current_version={self.current_version!r}, "
             f"pyappify_module={getattr(pyappify_module, '__file__', type(pyappify_module).__name__)!r}, "
             f"pyappify_app_version={getattr(pyappify_module, 'app_version', None)!r}, "
-            f"test_mode={'PYAPPIFY_PYTHON_TEST' in os.environ}, local_checkout={self.local_checkout}"
+            f"test_mode={'PYAPPIFY_PYTHON_TEST' in os.environ}, local_checkout={self.local_checkout}, "
+            f"update_supported={self.update_supported}, auto_check_enabled={self.auto_check_enabled}"
         )
 
         self.version_label = Label(self.tr("Version"), "secondary", self)
@@ -167,10 +249,19 @@ class UpdateCard(QWidget):
 
         self._versions_loaded.connect(self._apply_versions)
         self._update_finished.connect(self._apply_update_result)
+        if not self.update_supported:
+            self.check_button.setEnabled(False)
+            self.test_version_checkbox.setEnabled(False)
+            self._set_status(self._unsupported_message(), error=False)
+
+    def _unsupported_message(self):
+        if self._unsupported_reason == "launcher":
+            return self.tr("Update checking is not supported by this PyAppify version.")
+        return self.tr("Update checking is not supported in this environment.")
 
     def check_for_updates(self, automatic=False):
         """Load the version list; ``automatic`` checks announce a newer version."""
-        if self._busy:
+        if self._busy or not self.update_supported:
             return
         get_versions = getattr(self.pyappify_module, "get_version_list", None)
         if not callable(get_versions):

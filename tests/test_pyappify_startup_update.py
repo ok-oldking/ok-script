@@ -800,6 +800,204 @@ class TestPyappifyStartupUpdate(unittest.TestCase):
         card.deleteLater()
         app.processEvents()
 
+    def test_local_checkout_skips_startup_auto_check_but_allows_manual_check(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        import time
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        get_versions = Mock(return_value=self.CHECKOUT_VERSIONS)
+        module = SimpleNamespace(
+            app_ref="master",
+            app_version=None,
+            is_local_checkout=lambda: True,
+            is_package_install=lambda: False,
+            get_version_list=get_versions,
+            is_greater_version=lambda left, right: False,
+            calculate_update_notes=Mock(side_effect=self._calculate_update_notes),
+        )
+        with patch("ok.ui.qt.about.UpdateCard.logger") as update_logger:
+            tab = AboutTab({"version": "dev", "links": {}}, pyappify_module=module)
+            card = tab.update_card
+            self.assertTrue(card.local_checkout)
+            self.assertTrue(card.update_supported)
+            self.assertFalse(card.auto_check_enabled)
+            self.assertTrue(card.check_button.isEnabled())
+            self.assertTrue(card.test_version_checkbox.isChecked())
+
+            window = SimpleNamespace(about_tab=tab, _game_starting_or_started=lambda: False)
+            MainWindow._startup_update_check(window)
+            get_versions.assert_not_called()
+            update_logger.error.assert_not_called()
+
+            card.check_for_updates()
+            for _ in range(100):
+                app.processEvents()
+                if not card._busy:
+                    break
+                time.sleep(0.01)
+
+            get_versions.assert_called_once_with(release_only=False, exit_event=None)
+            self.assertEqual(len(self.CHECKOUT_VERSIONS), card.version_combo.count())
+            update_logger.error.assert_not_called()
+        tab.deleteLater()
+        app.processEvents()
+
+    def test_non_git_directory_disables_update_card_without_error_or_network(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        get_versions = Mock(side_effect=AssertionError("network must not be called"))
+        module = SimpleNamespace(
+            pyappify_version=None,
+            pyappify_executable=None,
+            is_local_checkout=lambda: False,
+            is_package_install=lambda: False,
+            get_version_list=get_versions,
+            standalone=SimpleNamespace(
+                find_repo_path=Mock(side_effect=RuntimeError("not inside a git checkout")),
+            ),
+        )
+        with patch("ok.ui.qt.about.UpdateCard.logger") as update_logger:
+            tab = AboutTab({"version": "dev", "links": {}}, pyappify_module=module)
+            card = tab.update_card
+            self.assertFalse(card.update_supported)
+            self.assertFalse(card.auto_check_enabled)
+            self.assertFalse(card.check_button.isEnabled())
+            self.assertFalse(card.test_version_checkbox.isEnabled())
+            self.assertFalse(card.update_button.isEnabled())
+            self.assertEqual("Update checking is not supported in this environment.", card.status_label.text())
+            self.assertEqual("", card.status_label.styleSheet())
+
+            window = SimpleNamespace(about_tab=tab, _game_starting_or_started=lambda: False)
+            MainWindow._startup_update_check(window)
+            card.check_for_updates()
+            get_versions.assert_not_called()
+            update_logger.error.assert_not_called()
+        tab.deleteLater()
+        app.processEvents()
+
+    def test_missing_or_unsupported_launcher_version_disables_update_card_without_error(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        for pyappify_version in (None, "1.2.0"):
+            with self.subTest(pyappify_version=pyappify_version):
+                get_versions = Mock(side_effect=AssertionError("launcher API must not be called"))
+                module = SimpleNamespace(
+                    pyappify_version=pyappify_version,
+                    pyappify_executable=r"C:\app\demo.exe",
+                    is_local_checkout=lambda: False,
+                    is_package_install=lambda: False,
+                    get_version_list=get_versions,
+                )
+                with patch("ok.ui.qt.about.UpdateCard.logger") as update_logger:
+                    tab = AboutTab({"version": "v1.0.0", "links": {}}, pyappify_module=module)
+                    card = tab.update_card
+                    self.assertFalse(card.update_supported)
+                    self.assertFalse(card.auto_check_enabled)
+                    self.assertFalse(card.check_button.isEnabled())
+                    self.assertFalse(card.test_version_checkbox.isEnabled())
+                    self.assertEqual(
+                        "Update checking is not supported by this PyAppify version.",
+                        card.status_label.text(),
+                    )
+                    self.assertEqual("", card.status_label.styleSheet())
+
+                    window = SimpleNamespace(about_tab=tab, _game_starting_or_started=lambda: False)
+                    MainWindow._startup_update_check(window)
+                    card.check_for_updates()
+                    get_versions.assert_not_called()
+                    update_logger.error.assert_not_called()
+                tab.deleteLater()
+                app.processEvents()
+
+    def test_packaged_modes_keep_startup_auto_check_enabled(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        cases = (
+            ("launcher", SimpleNamespace(
+                pyappify_version="1.2.2",
+                pyappify_executable=r"C:\app\demo.exe",
+                is_local_checkout=lambda: False,
+                is_package_install=lambda: False,
+                get_version_list=Mock(return_value=[]),
+            )),
+            ("package_install", SimpleNamespace(
+                pyappify_version=None,
+                pyappify_executable=None,
+                is_local_checkout=lambda: False,
+                is_package_install=lambda: True,
+                get_version_list=Mock(return_value=[]),
+            )),
+            ("managed_standalone_layout", SimpleNamespace(
+                pyappify_version=None,
+                pyappify_executable=None,
+                is_local_checkout=lambda: False,
+                is_package_install=lambda: False,
+                get_version_list=Mock(return_value=[]),
+                standalone=SimpleNamespace(
+                    find_repo_path=lambda: "/app/repo",
+                    is_launcher_layout=lambda _repo: True,
+                ),
+            )),
+        )
+        for name, module in cases:
+            with self.subTest(mode=name):
+                tab = AboutTab({"version": "v1.0.0", "links": {}}, pyappify_module=module)
+                card = tab.update_card
+                self.assertTrue(card.update_supported)
+                self.assertTrue(card.auto_check_enabled)
+                self.assertTrue(card.check_button.isEnabled())
+                window = SimpleNamespace(about_tab=tab, _game_starting_or_started=lambda: False)
+                with patch.object(tab, "check_for_updates") as check_mock:
+                    MainWindow._startup_update_check(window)
+                check_mock.assert_called_once_with(automatic=True)
+                tab.deleteLater()
+                app.processEvents()
+
+    def test_python_test_env_keeps_startup_auto_check_enabled(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from ok.ui.qt.MainWindow import MainWindow
+        from ok.ui.qt.about.AboutTab import AboutTab
+
+        app = QApplication.instance() or QApplication([])
+        module = SimpleNamespace(
+            pyappify_version=None,
+            pyappify_executable=None,
+            is_local_checkout=lambda: False,
+            is_package_install=lambda: False,
+            get_version_list=Mock(return_value=[]),
+            standalone=SimpleNamespace(
+                find_repo_path=Mock(side_effect=RuntimeError("not inside a git checkout")),
+            ),
+        )
+        with patch.dict(os.environ, {"PYAPPIFY_PYTHON_TEST": "1"}):
+            tab = AboutTab({"version": "dev", "links": {}}, pyappify_module=module)
+            card = tab.update_card
+            self.assertTrue(card.update_supported)
+            self.assertTrue(card.auto_check_enabled)
+            self.assertTrue(card.check_button.isEnabled())
+            window = SimpleNamespace(about_tab=tab, _game_starting_or_started=lambda: False)
+            with patch.object(tab, "check_for_updates") as check_mock:
+                MainWindow._startup_update_check(window)
+            check_mock.assert_called_once_with(automatic=True)
+        tab.deleteLater()
+        app.processEvents()
+
     @staticmethod
     def _version_tuple(version):
         return tuple(int(part) for part in version.lstrip("v").split("."))
