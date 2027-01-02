@@ -95,6 +95,22 @@ keep the underlying buffer alive and prevent reuse until all references are
 released. Retaining more frames allocates temporary buffers. A client crop
 performed in Python can still be a strided view.
 
+## Native frame timestamps
+
+After requesting a frame, call `session.wait_with_timestamp(timeout)` **instead
+of** `session.wait(timeout)` to consume the result and its WGC
+`SystemRelativeTime` together. The second value is an integer in 100 ns ticks
+on the system performance counter timeline, not Unix time. Only full or region
+images carry timestamps. GPU recognition results, `None` and the resize sentinel
+`[]` return `None` for the timestamp. If metadata is unavailable, the image is
+still returned with a `None` timestamp. Older native builds only provide `wait()`.
+
+In Python, check `WindowsGraphicsCaptureMethod.supports_native_timestamps()`
+and set `capture.on_frame_timestamp` to a callable taking `(image, ticks)`.
+It runs synchronously on the final client image or region before return.
+Keep it short. Callback exceptions are logged and the image is still returned.
+Without a callback the capture method continues to use `wait()`.
+
 ## GPU stalls and recovery in 0.5.1
 
 The native session queues a copy into a private texture and returns the

@@ -38,11 +38,27 @@ struct Apartment {
 
 using Pixels = std::shared_ptr<uint8_t[]>;
 
+template<class ReadTicks>
+int64_t optional_timestamp(ReadTicks read_ticks) {
+    try {
+        return read_ticks();
+    } catch (const winrt::hresult_error&) {
+        return 0;  // Missing metadata must not discard usable pixels.
+    }
+}
+
 struct Frame {
     Pixels data;
     int height, width;
     Answers answers;
     bool size_changed = false;
+    int64_t system_relative_time = 0;
+
+    py::tuple with_timestamp() {
+        if (!data || system_relative_time <= 0)
+            return py::make_tuple(array(), py::none());
+        return py::make_tuple(array(), system_relative_time);
+    }
 
     py::object array() {
         if (size_changed) return py::list();
@@ -411,7 +427,11 @@ class Session : public std::enable_shared_from_this<Session> {
                 }
             }
             Frame output{};
+            int64_t timestamp = 0;
             if (!ticket.cancelled()) {
+                if (!work.count) {
+                    timestamp = optional_timestamp([&] { return frame.SystemRelativeTime().count(); });
+                }
                 auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
                 com_ptr<ID3D11Texture2D> texture;
                 check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
@@ -420,7 +440,10 @@ class Session : public std::enable_shared_from_this<Session> {
             // Return the borrowed texture before any packing or GPU waits.
             frame.Close();
             if (ticket.cancelled()) return;
-            if (!output.size_changed) output = converter.read(work, ticket);
+            if (!output.size_changed) {
+                output = converter.read(work, ticket);
+                if (output.data) output.system_relative_time = timestamp;
+            }
             std::lock_guard lock(mutex);
             if (ticket.cancelled()) return;
             result = std::move(output);
@@ -535,7 +558,7 @@ public:
         ready.notify_all();
     }
 
-    py::object wait(double seconds) {
+    Frame wait_result(double seconds) {
         Frame frame{};
         {
             py::gil_scoped_release release;
@@ -545,7 +568,15 @@ public:
             if (!failure.empty()) throw std::runtime_error(failure);
             if (!stopped) frame = std::move(result);
         }
-        return frame.array();
+        return frame;
+    }
+
+    py::object wait(double seconds) {
+        return wait_result(seconds).array();
+    }
+
+    py::tuple wait_with_timestamp(double seconds) {
+        return wait_result(seconds).with_timestamp();
     }
 
     bool closed() {
@@ -565,6 +596,16 @@ void bind_desktop(py::module_&);
 PYBIND11_MODULE(ok_script_native, m) {
     bind_vision(m);
     bind_desktop(m);
+    // Exercise the WinRT failure path without a window or GPU.
+    m.def("_frame_with_failed_timestamp", [] {
+        Frame frame{};
+        frame.system_relative_time = optional_timestamp([]() -> int64_t {
+            throw winrt::hresult_error(E_FAIL);
+        });
+        frame.height = frame.width = 1;
+        frame.data = Pixels(new uint8_t[3]{17, 42, 93});
+        return frame.with_timestamp();
+    });
     m.def("_convert", &Converter::convert, py::arg("source"), py::arg("x") = 0, py::arg("y") = 0,
           py::arg("width") = 0, py::arg("height") = 0,
           py::arg("colors") = py::list(), py::arg("templates") = py::list(), py::arg("region") = py::list());
@@ -586,6 +627,9 @@ PYBIND11_MODULE(ok_script_native, m) {
         .def("request_region", &Session::request_region)
         .def("request_recognition", &Session::request_recognition)
         .def("wait", &Session::wait)
+        .def("wait_with_timestamp", &Session::wait_with_timestamp,
+             "Consume a result like wait(), returning (result, SystemRelativeTime in 100 ns ticks). "
+             "Only pixel results with available timing metadata have a timestamp; otherwise it is None.")
         .def("cancel", &Session::cancel)
         .def("close", &Session::close, py::call_guard<py::gil_scoped_release>())
         .def_property_readonly("closed", &Session::closed)
